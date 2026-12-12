@@ -75,7 +75,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.230</title>
+<title>GeoExplorer V5.231</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -794,6 +794,7 @@ html.phone-mode .study-btn-compact{padding:8px 10px !important; min-height:36px 
 .dr-train{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel2);font-size:13px;line-height:1.45;}
 .dr-train-btn{padding:8px 14px;min-height:40px;border:0;border-radius:8px;background:var(--ink);color:var(--on-ink);font:500 13.5px var(--sans);cursor:pointer;}
 .mg-back{margin-top:14px;padding:10px 16px;min-height:44px;border:1px solid var(--line-strong);background:var(--panel2);color:var(--text);border-radius:10px;font:500 14px var(--sans);cursor:pointer;} .mg-back:hover{border-color:var(--ink);}
+.mg-due{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--red);}
 .q-train button em.mg-m{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--muted);opacity:.85;}
 .mg-card .mg-lvl{color:var(--muted);}
 .q-sum{font-family:var(--mono);font-size:12.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:12px 0 4px;line-height:1.5;}
@@ -12687,6 +12688,8 @@ function quickRefresh(){
   const sel = document.getElementById('quickBasin'); if(sel) sel.value = menuConfig.basinType;
   const br = document.getElementById('quickBrief'); if(br) br.textContent = BASIN_BRIEFS[menuConfig.basinType] || '';
   { // V5.82 : état de chaque jeu (nouveau, commencé, réussi à 75 % et plus, parfait), progression et suggestion
+    let missAll = {}; try { missAll = JSON.parse(localStorage.getItem('geoexplorer_quiz_miss')||'{}') || {}; } catch(e){}   // V5.231 : questions à revoir par quiz
+    const dueOf = k => Object.keys(missAll[k] || {}).length;
     const btns = [...document.querySelectorAll('#quickTrain button[data-quiz], #quickTrain button[data-open]')], st = [];
     btns.forEach(btn=>{ const i = btn.querySelector('i[data-best]'); if(!i){ btn.dataset.state = 'na'; return; }
       const best = mgBest(i.dataset.best), g0 = MG_BY_KEY[i.dataset.best];
@@ -12694,13 +12697,15 @@ function quickRefresh(){
       i.classList.toggle('rec', !!best);
       const r = best && best.n ? (best.done ? 0.75 : best.s/best.n) : null; btn.dataset.state = r===null ? 'new' : (r>=1 && !best.done) ? 'perfect' : r>=0.75 ? 'done' : 'started'; btn.dataset.newlab = TR('NOUVEAU','NEW');
       btn.title = r===null ? TR('Pas encore joué','Not played yet') : TR(`Meilleur score ${best.s} sur ${best.n}`,`Best score ${best.s} out of ${best.n}`);
-      st.push({ btn, r }); });
+      const dn = dueOf(btn.dataset.quiz || btn.dataset.open); btn.dataset.due = dn; let du = btn.querySelector('.mg-due');
+      if(dn>0){ if(!du){ du = document.createElement('span'); du.className = 'mg-due'; btn.appendChild(du); } du.textContent = TR(`↻ ${dn} à revoir`,`↻ ${dn} to review`); } else if(du) du.remove();
+      st.push({ btn, r, dn }); });
     const tried = st.filter(x=>x.r!==null).length, mastered = st.filter(x=>x.r!==null && x.r>=0.75).length, pg = document.getElementById('mgProg');
     if(pg) pg.innerHTML = `<b>${TR(`${mastered} réussis sur ${st.length} jeux notés`,`${mastered} of ${st.length} scored games passed`)}</b><span class="mg-sub">${TR(`${tried} essayés · réussi = 75 % de bonnes réponses ou plus`,`${tried} tried · passed = 75 % correct or more`)}${btns.length>st.length ? TR(` · ${btns.length-st.length} jeux sans score`,` · ${btns.length-st.length} unscored games`) : ''}</span><div class="mg-bar"><span style="width:${st.length ? Math.round(100*mastered/st.length) : 0}%"></span></div>`;
     const nx = document.getElementById('mgNext');
-    if(nx){ const fresh = st.find(x=>x.r===null), weak = st.filter(x=>x.r!==null && x.r<0.75).sort((u,w)=>u.r-w.r)[0], hint = (typeof G!=='undefined' && G && G.mgHint) ? st.find(x=>x.btn.matches(`[data-quiz="${G.mgHint.key}"],[data-open="${G.mgHint.key}"]`) && (x.r===null || x.r<0.75)) : null, pick = hint || fresh || weak || null;   // V5.183 : le dernier puits sec désigne le jeu qui s'y rapporte
+    if(nx){ const fresh = st.find(x=>x.r===null), weak = st.filter(x=>x.r!==null && x.r<0.75).sort((u,w)=>u.r-w.r)[0], hint = (typeof G!=='undefined' && G && G.mgHint) ? st.find(x=>x.btn.matches(`[data-quiz="${G.mgHint.key}"],[data-open="${G.mgHint.key}"]`) && (x.r===null || x.r<0.75)) : null, due = st.filter(x=>x.dn>0).sort((u,w)=>w.dn-u.dn)[0], pick = hint || due || fresh || weak || null;   // V5.183 : le dernier puits sec désigne le jeu qui s'y rapporte
       if(!pick) nx.style.display = 'none';
-      else { const raw = pick.btn.firstChild ? pick.btn.firstChild.textContent.trim() : '', dEn = window.__htmlEn && window.__htmlEn.dict, name = TR(raw, (dEn && dEn[raw]) || raw), why = (pick===hint && hint) ? TR(`Votre dernier puits sec, bloc (${G.mgHint.x},${G.mgHint.y}) : ${G.mgHint.cause}. Ce jeu s'y entraîne.`,`Your last dry hole, block (${G.mgHint.x},${G.mgHint.y}): ${G.mgHint.causeEn}. This game trains it.`) : pick.r===null ? TR('Pas encore joué.','Not played yet.') : TR(`Votre meilleur score est ${Math.round(pick.r*100)} % : à retravailler.`,`Your best score is ${Math.round(pick.r*100)} %: worth another go.`);
+      else { const raw = pick.btn.firstChild ? pick.btn.firstChild.textContent.trim() : '', dEn = window.__htmlEn && window.__htmlEn.dict, name = TR(raw, (dEn && dEn[raw]) || raw), why = (pick===hint && hint) ? TR(`Votre dernier puits sec, bloc (${G.mgHint.x},${G.mgHint.y}) : ${G.mgHint.cause}. Ce jeu s'y entraîne.`,`Your last dry hole, block (${G.mgHint.x},${G.mgHint.y}): ${G.mgHint.causeEn}. This game trains it.`) : (pick===due && due) ? TR(`${due.dn} question${due.dn>1?'s':''} ratée${due.dn>1?'s':''} à revoir : elles reviennent en tête de la manche.`,`${due.dn} missed question${due.dn>1?'s':''} to review: they come back first in the round.`) : pick.r===null ? TR('Pas encore joué.','Not played yet.') : TR(`Votre meilleur score est ${Math.round(pick.r*100)} % : à retravailler.`,`Your best score is ${Math.round(pick.r*100)} %: worth another go.`);
         nx.innerHTML = `<b>▶ ${TR('Pour vous','Next for you')} : ${name}</b><span>${why}</span>`; nx.style.display = ''; nx.onclick = ()=>pick.btn.click(); } }
   }
   const seed = document.getElementById('geoSeed')?.value.trim();
