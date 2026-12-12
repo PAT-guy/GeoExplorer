@@ -1473,3 +1473,6 @@ Quatre questions : Z = V·T/2 avec une vitesse moyenne, conversion couche par co
 
 ## V5.235 : mini-jeu « Lire une anomalie gravimétrique »
 Cinq questions : quatre profils d'anomalie de Bouguer à rattacher à un type de structure (dôme de sel, bassin profond, haut de socle, corps dense : signe = contraste de densité, largeur = profondeur ou extension), puis une profondeur par la règle de la demi-largeur d'une sphère (z = 1,305 x½). Modèle simplifié : sphère enterrée, profil g(x) = A / (1 + (x/z)²)^1,5. Les amplitudes sont d'ordre de grandeur, non calibrées sur un cas réel. Test : `tools/tests/minijeux_gravimetrie.js`.
+
+## V5.236 : textes justifiés, sans coupure de mots
+Bloc final du style : `text-align:justify` sur le corps et les conteneurs de texte (y compris les règles « à gauche » du téléphone, du glossaire et de l'interprétation), `hyphens:none`, `word-break:normal`, `overflow-wrap:normal` partout. Les boutons, champs et en-têtes de tableau gardent leur alignement. Sur écran étroit, la justification sans césure peut laisser des espaces larges entre les mots.

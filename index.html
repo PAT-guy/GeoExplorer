@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.235</title>
+<title>GeoExplorer V5.236</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -18911,6 +18911,11 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
 #wsgModal .wsg-cfg label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;}
 #wsgModal input[type=range]{width:100%;accent-color:var(--amber);height:30px;}
 #wsgModal .wsg-time{font-size:12.5px;color:var(--muted);}
+/* V5.236 : tous les textes sont justifiés et aucun mot n'est coupé (ni césure automatique, ni retour à la ligne au milieu d'un mot). Les boutons, champs et en-têtes de tableau gardent leur alignement propre. */
+html,body,body *{hyphens:none !important;-webkit-hyphens:none !important;word-break:normal !important;overflow-wrap:normal !important;}
+body{text-align:justify;text-justify:inter-word;}
+body :where(p,div,span,li,td,summary,label,small,em,strong,b,i,blockquote,figcaption,.tip,.tip-s,.k-txt,.mode-desc,.sc-desc,.q-brief,.lab-note,.pc-note,.fb-sub,.glossary-term,#tutoSlideBody,#lmText,#basinBrief,.ps-detail,.wl-read,.wl-note,#sectionInterpret div){text-align:justify !important;text-justify:inter-word;}
+body :where(button,input,select,textarea,th,[role=button],.cg-close,.mg-grid button,.study-btn,.tp-ch button,.gr-ch button,.pf-card,.mw-ctl) {text-align:revert-layer;}
 </style>
 <div id="wsgModal" role="dialog" aria-modal="true" aria-label="Géologue de sonde">
   <div class="wsg-head"><div class="qz-title">🪨 Géologue de sonde</div><button class="cg-close" id="wsgClose">✕ Fermer</button></div>
