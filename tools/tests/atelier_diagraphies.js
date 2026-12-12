@@ -48,7 +48,7 @@ const { chromium } = require('playwright'); const path = require('path');
     o.paths.sw=await play('sw', perfect);
     o.wrong = await play('outils', wrong);
     return o; });
-  ok(R.btn && R.card && /18 jeux/.test(R.chip),'accueil : bouton, carte, pastille « '+R.chip+' »');
+  ok(R.btn && R.card && /19 jeux/.test(R.chip),'accueil : bouton, carte, pastille « '+R.chip+' »');
   ok(R.menu===5,'cinq parcours dans le menu ('+R.menu+')');
   { const p=R.paths.sw; ok(p.pts===p.max && p.max===4,'parcours « sw » (saturation et épaisseur utile) joué parfaitement : '+p.pts+' / '+p.max+' '+JSON.stringify(p.log.slice(0,6))); }
   for(const n of ['outils','az','correl']){ const p=R.paths[n]; ok(p.pts===p.max && p.max>=3,'parcours « '+n+' » joué parfaitement : '+p.pts+' / '+p.max+' '+JSON.stringify(p.log.slice(0,6))); }

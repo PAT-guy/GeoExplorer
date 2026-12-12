@@ -1464,3 +1464,6 @@ La liste des mini-jeux affiche « ↻ N à revoir » sur chaque quiz qui a des q
 
 ## V5.232 : « Choisir son portefeuille »
 18e mini-jeu : cinq prospects tirés au hasard (chance, coût, valeur), un budget qui ne permet pas de tout forer, trois manches. Le score compare le gain espéré du choix au meilleur sous-ensemble (32 combinaisons calculées). Le tirage réel est montré pour séparer qualité de décision et chance. Prospects fictifs, pas ceux de la partie en cours. Test : `node tools/tests/minijeux_portefeuille.js`.
+
+## V5.233 : « Fenêtre de boue et tubage »
+19e mini-jeu. Même modèle de pression que le programme de forage du jeu (pores hydrostatiques puis surpression en rampe `PROG_RAMP`, fracturation d'Eaton `PROG_KF`, contrainte verticale `progSv`). Le joueur voit les courbes prévues et une bande d'incertitude (±100 m sur le toit de la surpression, -0,03 à +0,08 sg sur son niveau) ; la vérité est tirée dans la bande. Le score est calculé sur la vérité, avec les mêmes seuils d'incident que `progEvaluate` (sans tirage d'éruption : le jeu note les marges). Un programme robuste existe toujours (vérifié sur 150 mondes, pas de 0,02 sg comme le curseur). Test : `node tools/tests/minijeux_fenetre_boue.js`.

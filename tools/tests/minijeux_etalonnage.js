@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
     const ctx=await br.newContext({viewport:{width:390,height:844}}); const pg=await ctx.newPage(); pg.on('pageerror',e=>errs.push(e.message));
     await pg.addInitScript(l=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1'); if(l==='en') localStorage.setItem('geoexplorer_lang','en');}catch(e){}},lang);
     await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
-    ok(await pg.evaluate(()=>MINIGAMES.length===18 && document.querySelectorAll('#quickTrain .mg-grid button').length===18), lang+' : 18 jeux dans la liste');
+    ok(await pg.evaluate(()=>MINIGAMES.length===19 && document.querySelectorAll('#quickTrain .mg-grid button').length===19), lang+' : 19 jeux dans la liste');
     await pg.locator('#quickMiniBtn').click(); await pg.waitForTimeout(150);
     await pg.locator('#quickTrain button[data-open="calib"]').click(); await pg.waitForTimeout(300);
     ok(await pg.evaluate(()=>document.getElementById('calGameModal').classList.contains('open')), lang+' : le jeu s\'ouvre depuis la liste');

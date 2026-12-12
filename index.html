@@ -22,12 +22,13 @@ const MINIGAMES = [
   { k:'faille', grp:'risque', fr:'Cette faille scelle-t-elle ?', en:'Does this fault seal?', min:'3', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
   { k:'analyses', grp:'risque', fr:"Atelier d'analyses", en:'Analysis workshop', min:'3', fmt:'Quiz', lvl:2, sub:['8 questions','8 questions'] },
   { k:'forage', grp:'forer', fr:'Dimensionner son forage', en:'Size your well', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
+  { k:'fenetre', btn:'mwOpenBtn', grp:'forer', fr:'Fenêtre de boue et tubage', en:'Mud window and casing', min:'4', fmt:'Réglage', lvl:1, sub:['3 puits','3 wells'] },
   { k:'wsg', btn:'wsgOpenBtn', grp:'forer', fr:'Géologue de sonde', en:'Wellsite geologist', min:'5-12', fmt:'Simulation', lvl:2, sub:['',''] },
   { k:'rig', btn:'rigOpenBtn', grp:'forer', fr:'Console de forage', en:'Drilling console', min:'6', fmt:'Simulation', lvl:2, sub:['',''] },
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
 // V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
-const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
 const MG_SIMS = ['rigModal','wsgModal'];
 function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
 function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
@@ -76,7 +77,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.232</title>
+<title>GeoExplorer V5.233</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1686,6 +1687,11 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div class="mode-name">Cette faille scelle-t-elle ?</div>
         <div class="mode-desc">Faites les calculs d'étanchéité d'une faille : fenêtre de fuite du diagramme d'Allan, SGR, verdict, rejet critique, marche ou rampe, piège ou drain. Sur de vraies colonnes du jeu, avec la correction détaillée.</div>
         <div class="mode-stats">Durée <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="mwOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Fenêtre de boue et tubage" data-en="Mud window and casing">Fenêtre de boue et tubage</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Réglez la densité de la boue et posez des tubages entre la pression des pores et la pression de fracturation, avec les mêmes règles que le programme de forage du jeu. Les courbes sont prévues avec une bande d'incertitude : trop légère, la boue laisse entrer l'effluent, trop lourde elle fuit dans la roche. Trois puits, bilan et comparaison avec un programme robuste." data-en="Set the mud density and casing points between pore pressure and fracture pressure, with the same rules as the game's drilling programme. The curves are forecasts with an uncertainty band: too light and the mud lets formation fluid in, too heavy and it leaks into the rock. Three wells, summary and comparison with a robust programme.">Réglez la densité de la boue et posez des tubages entre la pression des pores et la pression de fracturation, avec les mêmes règles que le programme de forage du jeu. Les courbes sont prévues avec une bande d'incertitude : trop légère, la boue laisse entrer l'effluent, trop lourde elle fuit dans la roche. Trois puits, bilan et comparaison avec un programme robuste.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~4 min</span> · Format <span><span class="i18n" data-fr="Réglage" data-en="Tuning">Réglage</span></span></div>
       </div>
       <div class="mode-card mg-card" id="pfOpenBtn" style="cursor:pointer;">
         <div class="mode-name"><span class="i18n" data-fr="Choisir son portefeuille" data-en="Pick your portfolio">Choisir son portefeuille</span></div>
@@ -13685,6 +13691,113 @@ function _doStartGame(){
   });
   document.getElementById('cgNewHandBtn').addEventListener('click', cgRenderHand);
   document.getElementById('cgDrillBtn').addEventListener('click', cgResolve);
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Fenêtre de boue et tubage » (V5.233) : même modèle de pression que le programme de forage du jeu
+     (pores hydrostatiques puis surpression en rampe, fracturation d'Eaton, constantes PROG_KF, PROG_RAMP et progSv).
+     Le joueur voit des courbes prévues avec une bande d'incertitude ; la vérité est tirée dans cette bande.
+     ===================================================================== -->
+<style>
+#mwGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#mwGameModal.open{display:flex;}
+#mwGameModal .mw-rule{font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 8px;}
+.mw-chart{width:100%;max-width:420px;height:auto;display:block;margin:6px auto 4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.mw-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);justify-content:center;margin-bottom:8px;} .mw-leg i{display:inline-block;width:14px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px;}
+.mw-row{display:grid;grid-template-columns:1fr;gap:3px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px;} .mw-row label{display:flex;justify-content:space-between;gap:8px;font-weight:600;} .mw-row input[type=range]{width:100%;min-height:32px;accent-color:var(--ink);}
+.mw-m{font-size:12.5px;line-height:1.45;} .mw-ok{color:var(--green);} .mw-bad{color:var(--red);}
+.mw-shoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;} .mw-shoes button{min-width:44px;min-height:44px;border:1px solid var(--line-strong);background:var(--panel2);color:var(--text);border-radius:10px;font:600 15px var(--sans);cursor:pointer;} .mw-shoes button[aria-pressed=true]{background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
+.mw-inc{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5;}
+</style>
+<div id="mwGameModal" role="dialog" aria-modal="true" aria-label="Fenêtre de boue et tubage">
+  <div class="qz-header"><div class="qz-title" id="mwTitle">Fenêtre de boue et tubage</div><button class="cg-close" id="mwClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="mwBar"></i></div>
+  <div class="qz-question" id="mwQ"></div>
+  <div class="qz-feedback" id="mwFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="mwGo">Forer</button><span class="qz-pill" id="mwScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const ROUNDS = 3, DZM = 100, X0 = 0.9, X1 = 2.05; let rnd = 0, scores = [], W = null, P = null, phase = 'set', seed = null;
+  const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ramp = (zo, z) => z<=zo ? 0 : Math.min(1, (z-zo)/PROG_RAMP);
+  const gpOf = (zo, Ge) => z => 1.0 + (Ge-1.0)*ramp(zo, z);
+  const gfOf = gp => z => gp(z) + PROG_KF*(progSv(z) - gp(z));
+  const f2 = x => x.toFixed(2);
+  function sections(){ const cuts = [0, ...P.shoes, W.TD]; return P.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
+  function build(){
+    const over = rng() < 0.75, TD = Math.round((2400 + rng()*1800)/10)*10, Gmax = over ? 1.22 + 0.28*rng() : 1.0, zopP = over ? Math.round((0.45 + 0.2*rng())*TD/10)*10 : 1e9;
+    const dz = over ? Math.round((rng()*2-1)*DZM/10)*10 : 0, dG = over ? -0.03 + 0.11*rng() : 0, zop = over ? zopP + dz : 1e9;
+    const pred = gpOf(zopP, Gmax), truth = gpOf(zop, Gmax + dG);
+    const scen = over ? [[zopP-DZM, Gmax-0.03],[zopP+DZM, Gmax-0.03],[zopP-DZM, Gmax+0.08],[zopP+DZM, Gmax+0.08]].map(a=>gpOf(a[0],a[1])) : [pred];
+    const hi = z => Math.max(...scen.map(g=>g(z))), lo = z => Math.min(...scen.map(g=>g(z)));
+    const W0 = { TD, over, zopP, zop, Gmax, pred, truth, gfPred:gfOf(pred), gfTruth:gfOf(truth), gpHi:hi, gpLo:lo, gfLo:z=>Math.min(...scen.map(g=>gfOf(g)(z))), gfHi:z=>Math.max(...scen.map(g=>gfOf(g)(z))) };
+    W0.best = solve(W0); return W0;
+  }
+  // meilleur programme robuste (bande d'incertitude) : 0, 1 ou 2 sabots, boue au-dessus du haut de la bande des pores, sous le bas de la bande de fracturation
+  function solve(w){ const win = (a,b)=>{ let lo = 0, hi = Infinity; for(let z=Math.max(a,10); z<=b; z+=10){ lo = Math.max(lo, w.gpHi(z)); hi = Math.min(hi, w.gfLo(z)); } return { lo, hi }; };
+    let best = null; const tryShoes = sh => { const cuts = [0, ...sh, w.TD], mud = []; for(let i=0;i<cuts.length-1;i++){ const q = win(cuts[i], cuts[i+1]), g = Math.round(Math.ceil((q.lo+0.03)*50-1e-9))/50; if(g > q.hi-0.005 || g < 0.9 || g > 2.0) return; mud.push(g); }   // sur la grille du curseur (0,02 sg), avec une marge de 0,03 au-dessus du pire cas des pores
+      const cost = sh.length; if(!best || cost < best.cost) best = { shoes:sh, mud, cost }; };
+    tryShoes([]); for(let a=200; a<=w.TD-100; a+=20) tryShoes([a]); if(!best) for(let a=200; a<=w.TD-300; a+=60) for(let b=a+100; b<=w.TD-100; b+=60) tryShoes([a,b]); return best; }
+  function fresh(){ let w, n = 0; do { w = build(); n++; } while((!w.best || n<1) && n<60); return w; }
+  function newRound(){ W = fresh(); P = { shoes:[], mud:[1.10] }; }
+  function setShoes(k){ const t = W.TD; P.shoes = []; for(let i=1;i<=k;i++) P.shoes.push(Math.round(t*i/(k+1)/10)*10); P.mud = P.shoes.concat([t]).map(()=>1.10); draw(); }
+  function analyse(w){ // marge prévue (bande d'incertitude) par section
+    return sections().map(s=>{ let up = -Infinity, dn = Infinity; for(let z=Math.max(s.z0,10); z<=s.z1; z+=10){ up = Math.max(up, w.gpHi(z)); dn = Math.min(dn, w.gfLo(z)); } return { ...s, kick:s.w-up, loss:dn-s.w }; }); }
+  function chart(reveal){
+    const L = 38, R = 10, T = 10, B = 26, Wd = 320, H = 300, x = d => L + (Wd-L-R)*(d-X0)/(X1-X0), y = z => T + (H-T-B)*z/W.TD, pts = (f, a, b) => { const o = []; for(let z=a; z<=b; z+=20) o.push(x(Math.min(X1,Math.max(X0,f(z))))+','+y(z)); return o; };
+    const band = (flo, fhi, col) => { const a = pts(flo, 0, W.TD), b = pts(fhi, 0, W.TD).reverse(); return `<polygon points="${a.concat(b).join(' ')}" fill="${col}" opacity=".18"/>`; };
+    let g = band(W.gpLo, W.gpHi, 'var(--blue)') + band(W.gfLo, W.gfHi, 'var(--red)');
+    g += `<polyline fill="none" stroke="var(--blue)" stroke-width="1.8" points="${pts(W.pred,0,W.TD).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1.8" points="${pts(W.gfPred,0,W.TD).join(' ')}"/>`;
+    if(reveal) g += `<polyline fill="none" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="4 3" points="${pts(W.truth,0,W.TD).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1.4" stroke-dasharray="4 3" points="${pts(W.gfTruth,0,W.TD).join(' ')}"/>`;
+    sections().forEach(s=>{ g += `<polyline fill="none" stroke="var(--ink)" stroke-width="3.2" points="${x(s.w)},${y(s.z0)} ${x(s.w)},${y(s.z1)}"/>`; if(s.z0>0) g += `<line x1="${L}" x2="${Wd-R}" y1="${y(s.z0)}" y2="${y(s.z0)}" stroke="var(--ink)" stroke-dasharray="4 3"/><text x="${L+3}" y="${y(s.z0)-3}" font-size="10" fill="var(--ink)">${TR('sabot','shoe')} ${s.z0} m</text>`; });
+    for(let d=1.0; d<=2.0; d+=0.2) g += `<line x1="${x(d)}" x2="${x(d)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width=".6"/><text x="${x(d)}" y="${H-B+13}" font-size="10" text-anchor="middle" fill="var(--muted)">${d.toFixed(1)}</text>`;
+    for(let z=0; z<=W.TD; z+=1000) g += `<text x="${L-4}" y="${y(z)+3}" font-size="10" text-anchor="end" fill="var(--muted)">${z}</text>`;
+    g += `<text x="${(L+Wd-R)/2}" y="${H-3}" font-size="10" text-anchor="middle" fill="var(--muted)">${TR('densité équivalente (sg)','equivalent density (sg)')}</text>`;
+    return `<svg class="mw-chart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${TR('Fenêtre de pression : pores, fracturation et boue choisie','Pressure window: pore, fracture and chosen mud')}">${g}</svg>`;
+  }
+  function controls(){
+    const an = analyse(W); return `<div class="mw-shoes"><span>${TR('Tubages intermédiaires','Intermediate casings')}</span>${[0,1,2].map(k=>`<button type="button" data-k="${k}" aria-pressed="${P.shoes.length===k}">${k}</button>`).join('')}</div>`
+      + P.shoes.map((z,i)=>`<div class="mw-row"><label><span>${TR('Sabot','Shoe')} ${i+1}</span><b id="mwShV${i}">${z} m</b></label><input type="range" data-shoe="${i}" min="${i? P.shoes[i-1]+100 : 200}" max="${i<P.shoes.length-1 ? P.shoes[i+1]-100 : W.TD-100}" step="10" value="${z}" aria-label="${TR('Profondeur du sabot','Shoe depth')} ${i+1}"></div>`).join('')
+      + an.map((s,i)=>`<div class="mw-row"><label><span>${TR('Boue, section','Mud, section')} ${i+1} (${s.z0}-${s.z1} m)</span><b id="mwMdV${i}">${f2(s.w)} sg</b></label><input type="range" data-mud="${i}" min="0.9" max="2.0" step="0.02" value="${s.w}" aria-label="${TR('Densité de boue','Mud density')} ${i+1}"><div class="mw-m" id="mwM${i}"></div></div>`).join('');
+  }
+  function margins(){ analyse(W).forEach((s,i)=>{ const el = $('mwM'+i); if(!el) return; const ok = s.kick>=0.02 && s.loss>=0.02;
+      el.innerHTML = `<span class="${s.kick>=0.02?'mw-ok':'mw-bad'}">${TR('Au-dessus des pores (pire cas) : ','Above pore pressure (worst case): ')}${s.kick>=0?'+':''}${f2(s.kick)} sg</span> · <span class="${s.loss>=0.02?'mw-ok':'mw-bad'}">${TR('Sous la fracturation : ','Below fracture: ')}${s.loss>=0?'+':''}${f2(s.loss)} sg</span>`; }); }
+  function draw(){ $('mwQ').innerHTML = head() + chart(false) + legend() + `<div id="mwCtl">${controls()}</div>`; wire(); margins(); $('mwGo').textContent = TR('Forer','Drill'); }
+  function head(){ return `<span class="qz-kind">${TR('Puits','Well')} ${rnd+1}/${ROUNDS} · ${TR('profondeur finale','total depth')} ${W.TD} m</span><p class="mw-rule">${TR('La boue doit rester au-dessus de la pression des pores (sinon le puits « souffle ») et sous la pression de fracturation (sinon elle fuit dans la roche). Les courbes sont prévues : la vraie est quelque part dans la bande grisée. Un tubage isole le haut du trou et permet de changer de densité, mais il coûte.','The mud must stay above the pore pressure (otherwise the well kicks) and below the fracture pressure (otherwise it is lost to the rock). The curves are forecasts: the true one lies somewhere in the shaded band. A casing isolates the upper hole and lets you change density, but it costs money.')}</p>`; }
+  function legend(){ return `<div class="mw-leg"><span><i style="border-color:var(--blue)"></i>${TR('pores prévus','forecast pore')}</span><span><i style="border-color:var(--red)"></i>${TR('fracturation prévue','forecast fracture')}</span><span><i style="border-color:var(--ink)"></i>${TR('votre boue','your mud')}</span></div>`; }
+  function wire(){ $('mwQ').querySelectorAll('.mw-shoes button').forEach(b=>b.addEventListener('click', ()=>{ if(phase==='set') setShoes(+b.dataset.k); }));
+    $('mwQ').querySelectorAll('input[data-mud]').forEach(r=>r.addEventListener('input', ()=>{ P.mud[+r.dataset.mud] = +r.value; $('mwMdV'+r.dataset.mud).textContent = f2(+r.value)+' sg'; refresh(); }));
+    $('mwQ').querySelectorAll('input[data-shoe]').forEach(r=>r.addEventListener('input', ()=>{ P.shoes[+r.dataset.shoe] = +r.value; $('mwShV'+r.dataset.shoe).textContent = r.value+' m'; refresh(true); })); }
+  function refresh(full){ const c = $('mwQ').querySelector('.mw-chart'); if(c) c.outerHTML = chart(false); margins(); if(full){ const ctl = $('mwCtl'), act = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.shoe : null; ctl.querySelectorAll('input[data-mud]').forEach((r,i)=>{ const s = sections()[i]; $('mwMdV'+i).previousElementSibling; const lab = r.parentElement.querySelector('label span'); if(lab) lab.textContent = TR('Boue, section','Mud, section')+' '+(i+1)+' ('+s.z0+'-'+s.z1+' m)'; }); ctl.querySelectorAll('input[data-shoe]').forEach((r,i)=>{ r.min = i? P.shoes[i-1]+100 : 200; r.max = i<P.shoes.length-1 ? P.shoes[i+1]-100 : W.TD-100; }); } }
+  function evaluate(){ const inc = []; let score = 100;
+    sections().forEach((s,i)=>{ let under = -Infinity, over = -Infinity; for(let z=Math.max(s.z0,10); z<=s.z1; z+=10){ under = Math.max(under, W.truth(z)-s.w); over = Math.max(over, s.w-W.gfTruth(z)); }
+      if(under>0.005){ score -= 35 + 150*under; inc.push(TR(`Venue d'effluents en section ${i+1} : la boue (${f2(s.w)} sg) est sous la pression des pores de ${f2(under)} sg.`,`Kick in section ${i+1}: the mud (${f2(s.w)} sg) is ${f2(under)} sg below pore pressure.`)); }
+      if(over>0){ score -= 25 + 150*over; inc.push(TR(`Pertes de circulation en section ${i+1} : la boue (${f2(s.w)} sg) dépasse la fracturation de ${f2(over)} sg.`,`Lost circulation in section ${i+1}: the mud (${f2(s.w)} sg) exceeds fracture pressure by ${f2(over)} sg.`)); } });
+    const last = sections().slice(-1)[0], ob = last.w - W.truth(W.TD); if(ob>0.12){ score -= 8; inc.push(TR(`Boue trop lourde en fond de trou (+${f2(ob)} sg au-dessus des pores) : risque de coincement.`,`Mud too heavy at the bottom (+${f2(ob)} sg over pore pressure): sticking risk.`)); }
+    score -= 6*P.shoes.length; return { score:Math.max(0, Math.round(score)), inc }; }
+  function drill(){ phase = 'result'; const r = evaluate(); scores.push(r.score); $('mwQ').querySelectorAll('input,button').forEach(e=>{ e.disabled = true; }); const c = $('mwQ').querySelector('.mw-chart'); c.outerHTML = chart(true);
+    const bs = W.best, bestTxt = bs ? TR(`Un programme robuste existait avec ${bs.shoes.length} sabot${bs.shoes.length>1?'s':''}${bs.shoes.length ? ' ('+bs.shoes.join(', ')+' m)' : ''} et des boues de ${bs.mud.map(f2).join(', ')} sg.`,`A robust programme existed with ${bs.shoes.length} shoe${bs.shoes.length>1?'s':''}${bs.shoes.length ? ' ('+bs.shoes.join(', ')+' m)' : ''} and muds of ${bs.mud.map(f2).join(', ')} sg.`) : '';
+    $('mwFb').className = 'qz-feedback show ' + (r.score>=85 ? 'ok' : 'ko');
+    $('mwFb').innerHTML = `<span class="qz-verdict">${r.score>=85 ? TR('Puits foré sans incident majeur','Well drilled without major incident') : TR('Incidents au forage','Drilling incidents')} : ${r.score} / 100</span>`
+      + (r.inc.length ? `<ul class="mw-inc">${r.inc.map(t=>`<li>${t}</li>`).join('')}</ul>` : TR('Aucun incident : la boue est restée dans la fenêtre sur toute la profondeur.','No incident: the mud stayed in the window over the whole depth.'))
+      + `<p class="mw-rule" style="margin:8px 0 0;">${TR('Pointillés : le vrai profil de ce puits. ','Dashed: the true profile of this well. ')}${bestTxt} ${TR('Chaque sabot coûte 6 points.','Each shoe costs 6 points.')}</p>`;
+    $('mwGo').textContent = rnd+1<ROUNDS ? TR('Puits suivant →','Next well →') : TR('Voir le bilan','See the summary'); $('mwScore').textContent = TR(`Puits : ${scores.join(', ')}`,`Wells: ${scores.join(', ')}`); }
+  function finish(){ const avg = Math.round(scores.reduce((a,b)=>a+b,0)/scores.length), r = mgScore('fenetre', avg, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = avg>=85 ? TR('Très bon réflexe : vous gardez une marge vers le haut de la bande des pores et sous la fracturation, et vous ne tubez que quand la fenêtre se ferme.','Very good reflex: you keep a margin above the pore band and below fracture, and only case off when the window closes.')
+      : avg>=60 ? TR('Correct. Regardez les incidents : une boue qui suit seulement la courbe prévue, sans marge, tombe dans la bande d\'incertitude.','Fair. Look at the incidents: mud that merely follows the forecast curve, with no margin, falls into the uncertainty band.')
+      : TR('Beaucoup d\'incidents. Visez le haut de la bande bleue pour les pores et restez sous le bas de la bande rouge ; si les deux bandes se touchent dans une section, posez un tubage avant la surpression.','Many incidents. Aim for the top of the blue band for pore pressure and stay under the bottom of the red band; if the two bands touch within a section, set a casing before the overpressure.');
+    $('mwBar').style.width = '100%'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = '';
+    $('mwQ').innerHTML = mgResultHtml({ score:avg, max:100, verdict, kicker:TR('Bilan du programme de forage','Drilling programme summary'), best, record:r.record });
+    $('mwGo').textContent = TR('Rejouer','Play again'); phase = 'end'; }
+  function start(){ rnd = 0; scores = []; $('mwTitle').textContent = TR('Fenêtre de boue et tubage','Mud window and casing'); $('mwClose').textContent = TR('✕ Fermer','✕ Close'); newRound(); phase = 'set'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = ''; $('mwBar').style.width = '0'; $('mwScore').textContent = ''; draw(); }
+  $('mwGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='set') return drill(); if(rnd+1<ROUNDS){ rnd++; newRound(); phase = 'set'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = ''; $('mwBar').style.width = Math.round(100*rnd/ROUNDS)+'%'; draw(); } else finish(); });
+  $('mwOpenBtn').addEventListener('click', ()=>{ $('mwGameModal').classList.add('open'); start(); });
+  $('mwClose').addEventListener('click', ()=>$('mwGameModal').classList.remove('open'));
+  $('mwGameModal').setAttribute('aria-label', TR('Fenêtre de boue et tubage','Mud window and casing')); $('mwTitle').textContent = TR('Fenêtre de boue et tubage','Mud window and casing'); $('mwClose').textContent = TR('✕ Fermer','✕ Close'); $('mwGo').textContent = TR('Forer','Drill');
+  window.__mw = { world:()=>W, prog:()=>P, setSeed:v=>{ seed = v; }, build, solve, evaluate, sections };
 })();
 </script>
 
