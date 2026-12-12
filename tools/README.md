@@ -1479,3 +1479,6 @@ Bloc final du style : `text-align:justify` sur le corps et les conteneurs de tex
 
 ## V5.237 : écran de résultat de forage défilable
 `#drillRevealBox` n'avait pas de hauteur maximale : sur téléphone, un résultat long (carte « Décision contre résultat », conseils) dépassait l'écran et le bouton Continuer devenait inatteignable. La boîte défile maintenant (`max-height` en dvh, `overflow-y:auto`) et les boutons restent collés en bas. Les lignes de la carte de décision ne sont plus étirées par la justification. Test : `tools/tests/reveal_defilement.js`.
+
+## V5.238 : derrick de l'accueil et audit de partie complète
+Le derrick de l'accueil (écran large) se place à droite de tous les textes de description des niveaux, avant les repères de durée alignés à droite, pour ne plus traverser le texte. `tools/tests/partie_complete_audit.js [mode] [graine]` joue une partie complète sur un écran de 390×844 et signale erreurs JS, débordement horizontal, fenêtres sans défilement, boutons hors écran et cibles tactiles trop petites. Limite : il pilote le jeu par son API (pas par des clics) et joue un forage naïf, donc peu de puits productifs.
