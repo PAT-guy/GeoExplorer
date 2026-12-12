@@ -1467,3 +1467,6 @@ La liste des mini-jeux affiche « ↻ N à revoir » sur chaque quiz qui a des q
 
 ## V5.233 : « Fenêtre de boue et tubage »
 19e mini-jeu. Même modèle de pression que le programme de forage du jeu (pores hydrostatiques puis surpression en rampe `PROG_RAMP`, fracturation d'Eaton `PROG_KF`, contrainte verticale `progSv`). Le joueur voit les courbes prévues et une bande d'incertitude (±100 m sur le toit de la surpression, -0,03 à +0,08 sg sur son niveau) ; la vérité est tirée dans la bande. Le score est calculé sur la vérité, avec les mêmes seuils d'incident que `progEvaluate` (sans tirage d'éruption : le jeu note les marges). Un programme robuste existe toujours (vérifié sur 150 mondes, pas de 0,02 sg comme le curseur). Test : `node tools/tests/minijeux_fenetre_boue.js`.
+
+## V5.234 : mini-jeu « Du temps à la profondeur »
+Quatre questions : Z = V·T/2 avec une vitesse moyenne, conversion couche par couche (on retire d'abord le temps de la couche connue), puis le faux haut en temps dû à un corps rapide (pull-up), puis la profondeur réelle sous ce corps. Réponses numériques tolérées à 3 % (point entier) et 8 % (demi-point). Vitesses d'ordre de grandeur (sédiments 2 000 à 2 600 m/s, carbonate 5 500 m/s). Test : `tools/tests/minijeux_temps_profondeur.js`.

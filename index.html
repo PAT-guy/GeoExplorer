@@ -13,6 +13,7 @@ const MINIGAMES = [
   { k:'maturation', grp:'roches', fr:'Quiz maturation', en:'Maturation quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'logs', btn:'logGameOpenBtn', grp:'mesures', fr:'Lire un log', en:'Read a log', min:'3', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'dg', btn:'dgOpenBtn', grp:'mesures', fr:'Atelier diagraphies', en:'Well-log workshop', min:'5', fmt:'Interactif', lvl:2, sub:['5 parcours','5 paths'] },
+  { k:'tempsprof', btn:'tpOpenBtn', grp:'mesures', fr:'Du temps à la profondeur', en:'From time to depth', min:'3', fmt:'Quiz', lvl:1, sub:['4 questions','4 questions'] },
   { k:'seismic', grp:'mesures', fr:'Quiz sismique', en:'Seismic quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'sei', btn:'seiOpenBtn', grp:'mesures', fr:'Interpréter une coupe sismique', en:'Interpret a seismic section', min:'4', fmt:'Pointé', lvl:2, sub:['6 questions','6 questions'] },
   { k:'gs', btn:'gsOpenBtn', grp:'risque', fr:'Portée et variogramme', en:'Range and variogram', min:'4', fmt:'Réglage', lvl:2, sub:['',''] },
@@ -28,7 +29,7 @@ const MINIGAMES = [
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
 // V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
-const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['tpGameModal','tpClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
 const MG_SIMS = ['rigModal','wsgModal'];
 function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
 function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
@@ -77,7 +78,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.233</title>
+<title>GeoExplorer V5.234</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1687,6 +1688,11 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div class="mode-name">Cette faille scelle-t-elle ?</div>
         <div class="mode-desc">Faites les calculs d'étanchéité d'une faille : fenêtre de fuite du diagramme d'Allan, SGR, verdict, rejet critique, marche ou rampe, piège ou drain. Sur de vraies colonnes du jeu, avec la correction détaillée.</div>
         <div class="mode-stats">Durée <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="tpOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Du temps à la profondeur" data-en="From time to depth">Du temps à la profondeur</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé." data-en="Seismic is in two-way time, drilling in depth. Convert a reflector with an average velocity, then layer by layer, then face the fast-body trap: a time high that is not a depth high (pull-up). Four questions with the worked calculation.">La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span>Quiz</span></div>
       </div>
       <div class="mode-card mg-card" id="mwOpenBtn" style="cursor:pointer;">
         <div class="mode-name"><span class="i18n" data-fr="Fenêtre de boue et tubage" data-en="Mud window and casing">Fenêtre de boue et tubage</span></div>
@@ -13691,6 +13697,94 @@ function _doStartGame(){
   });
   document.getElementById('cgNewHandBtn').addEventListener('click', cgRenderHand);
   document.getElementById('cgDrillBtn').addEventListener('click', cgResolve);
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Du temps à la profondeur » (V5.234) : conversion temps double → profondeur, puis le piège du corps rapide (pull-up).
+     Indépendant de G. Vitesses d'ordre de grandeur (sédiments 2 000 à 2 600 m/s, carbonate 5 500, sel 4 500) cohérentes avec le jeu.
+     ===================================================================== -->
+<style>
+#tpGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#tpGameModal.open{display:flex;}
+#tpGameModal .tp-ask{font-size:15.5px;line-height:1.55;margin:2px 0 6px;} #tpGameModal .tp-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0;}
+.tp-fact{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;} .tp-fact span{font-size:12px;color:var(--muted);} .tp-fact b{font:600 15px var(--mono);}
+.tp-in{display:flex;gap:10px;align-items:center;margin-top:10px;} .tp-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;max-width:200px;box-sizing:border-box;} .tp-in span{font-size:14px;color:var(--muted);}
+.tp-ch{display:grid;gap:8px;margin-top:10px;} .tp-ch button{text-align:left;padding:12px 14px;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14.5px var(--sans);cursor:pointer;} .tp-ch button:hover{border-color:var(--ink);} .tp-ch button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--panel);}
+.tp-svg{width:100%;max-width:360px;height:auto;display:block;margin:8px auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.tp-calc{font-family:var(--mono);font-size:13px;line-height:1.6;margin-top:6px;}
+</style>
+<div id="tpGameModal" role="dialog" aria-modal="true" aria-label="Du temps à la profondeur">
+  <div class="qz-header"><div class="qz-title" id="tpTitle">Du temps à la profondeur</div><button class="cg-close" id="tpClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="tpBar"></i></div>
+  <div class="qz-question" id="tpQ"></div>
+  <div class="qz-feedback" id="tpFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="tpGo">Valider</button><span class="qz-pill" id="tpScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let seed = null; const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = (a, b, st) => a + st*Math.floor(rng()*((b-a)/st+1));
+  const fmt0 = x => Math.round(x).toLocaleString(TR('fr-FR','en-GB')), N = 4;
+  let Q = [], i = 0, pts = [], phase = 'ask', sel = null;
+  function make(){
+    // 1) vitesse moyenne unique
+    const V1 = pick(2000, 3200, 100), T1 = pick(800, 2400, 50), z1 = V1*T1/2000;
+    // 2) deux couches : on enlève d'abord le temps de la première
+    const h = pick(600, 1200, 100), va = pick(2000, 2400, 100), vb = pick(3200, 4000, 100), Z = h + pick(400, 1500, 100), T2 = Math.round(2000*(h/va + (Z-h)/vb));
+    // 3 et 4) corps rapide au-dessus de A seulement : le réservoir est plat ou un peu plus profond sous A
+    const vs = pick(2200, 2600, 100), vf = 5500, b = pick(400, 700, 100), ZB = pick(2200, 3000, 100), rel = rng() < 0.5 ? 0 : 30, ZA = ZB + rel;
+    const tB = Math.round(2000*ZB/vs), tA = Math.round(2000*(b/vf + (ZA-b)/vs));
+    return [
+      { kind:'num', V:V1, T:T1, ans:z1, steps:[`Z = V × T / 2`, `Z = ${fmt0(V1)} × ${T1/1000} / 2 = ${fmt0(z1)} m`] },
+      { kind:'num', h, va, vb, T:T2, ans:Z, steps:[`${TR('Temps dans la couche 1','Time in layer 1')} = 2 × ${h} / ${va} = ${(2000*h/va).toFixed(0)} ms`, `${TR('Temps restant','Remaining time')} = ${T2} − ${(2000*h/va).toFixed(0)} = ${(T2-2000*h/va).toFixed(0)} ms`, `${TR('Épaisseur couche 2','Layer 2 thickness')} = ${vb} × ${((T2-2000*h/va)/1000).toFixed(3)} / 2 = ${fmt0(vb*(T2-2000*h/va)/2000)} m`, `Z = ${h} + ${fmt0(vb*(T2-2000*h/va)/2000)} = ${fmt0(Z)} m`] },
+      { kind:'choice', vs, vf, b, ZA, ZB, rel, tA, tB, ans: rel===0 ? 1 : 2 },
+      { kind:'num', vs, vf, b, ZA, ZB, rel, tA, tB, ans:ZA, steps:[`${TR('Temps dans le corps rapide','Time in the fast body')} = 2 × ${b} / ${vf} = ${(2000*b/vf).toFixed(0)} ms`, `${TR('Temps restant','Remaining time')} = ${tA} − ${(2000*b/vf).toFixed(0)} = ${(tA-2000*b/vf).toFixed(0)} ms`, `${TR('Épaisseur sédiments','Sediment thickness')} = ${vs} × ${((tA-2000*b/vf)/1000).toFixed(3)} / 2 = ${fmt0(vs*(tA-2000*b/vf)/2000)} m`, `Z = ${b} + ${fmt0(vs*(tA-2000*b/vf)/2000)} = ${fmt0(ZA)} m`] }
+    ];
+  }
+  const facts = a => `<div class="tp-facts">${a.map(x=>`<div class="tp-fact"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>`;
+  function scene(q){ // deux colonnes : A (corps rapide) et B (sédiments seuls)
+    const H = 200, zmax = Math.max(q.ZA, q.ZB)*1.08, y = z => 14 + (H-24)*z/zmax;
+    const col = (x0, body, Z, lab) => `<rect x="${x0}" y="${y(0)}" width="110" height="${y(Z)-y(0)}" fill="var(--panel)" stroke="var(--line-strong)"/>${body ? `<rect x="${x0}" y="${y(0)}" width="110" height="${y(q.b)-y(0)}" fill="var(--blue)" opacity=".35"/><text x="${x0+55}" y="${(y(0)+y(q.b))/2+4}" font-size="11" text-anchor="middle" fill="var(--text)">${TR('corps rapide','fast body')} ${q.vf}</text>` : ''}<line x1="${x0}" x2="${x0+110}" y1="${y(Z)}" y2="${y(Z)}" stroke="var(--red)" stroke-width="2.4"/><text x="${x0+55}" y="${y(Z)+15}" font-size="11" text-anchor="middle" fill="var(--text)">${lab}</text><text x="${x0+55}" y="${(body? (y(q.b)+y(Z))/2+4 : (y(0)+y(Z))/2+4)}" font-size="11" text-anchor="middle" fill="var(--muted)">${TR('sédiments','sediments')} ${q.vs} m/s</text>`;
+    return `<svg class="tp-svg" viewBox="0 0 360 ${H}" role="img" aria-label="${TR('Deux colonnes : A avec un corps rapide, B sans','Two columns: A with a fast body, B without')}">${col(30, true, q.ZA, 'A · '+q.tA+' ms')}${col(220, false, q.ZB, 'B · '+q.tB+' ms')}<text x="180" y="${H/2}" font-size="11" text-anchor="middle" fill="var(--muted)">↔</text></svg>`;
+  }
+  function render(){
+    const q = Q[i]; phase = 'ask'; sel = null; $('tpBar').style.width = Math.round(100*i/N)+'%'; $('tpFb').className = 'qz-feedback'; $('tpFb').innerHTML = '';
+    const kind = `<span class="qz-kind">${TR('Question','Question')} ${i+1}/${N}</span>`; let h = '';
+    if(i===0) h = `${kind}<div class="tp-ask">${TR('Un réflecteur arrive à un temps double (aller-retour) donné. Avec une vitesse moyenne constante, à quelle profondeur est-il ?','A reflector arrives at a given two-way time (round trip). With a constant average velocity, how deep is it?')}</div>${facts([[TR('Vitesse moyenne','Average velocity'), fmt0(q.V)+' m/s'],[TR('Temps double','Two-way time'), q.T+' ms']])}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    else if(i===1) h = `${kind}<div class="tp-ask">${TR('Le puits voisin donne deux couches. Le réflecteur du réservoir est à la base de la couche 2. À quelle profondeur est-il ?','The neighbouring well shows two layers. The reservoir reflector is at the base of layer 2. How deep is it?')}</div>${facts([[TR('Couche 1','Layer 1'), q.h+' m · '+fmt0(q.va)+' m/s'],[TR('Couche 2','Layer 2'), fmt0(q.vb)+' m/s'],[TR('Temps double au réflecteur','Two-way time to reflector'), q.T+' ms']])}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    else if(i===2) h = `${kind}<div class="tp-ask">${TR(`Sur la carte en temps, le réservoir est à ${q.tA} ms en A et ${q.tB} ms en B : A paraît plus haut de ${q.tB-q.tA} ms. Un puits montre qu'au-dessus de A un corps de carbonate rapide épais de ${q.b} m remplace des sédiments. Le réservoir est-il vraiment plus haut en A ?`,`On the time map the reservoir is at ${q.tA} ms in A and ${q.tB} ms in B: A looks ${q.tB-q.tA} ms higher. A well shows that above A a fast carbonate body ${q.b} m thick replaces sediments. Is the reservoir really higher at A?`)}</div>${scene(q)}<div class="tp-ch" role="group">${[TR('Oui, A est vraiment plus haut : le haut en temps est un haut en profondeur.','Yes, A is really higher: a time high is a depth high.'),TR('Non, ils sont à peu près à la même profondeur : le décalage vient du corps rapide.','No, they are at about the same depth: the offset comes from the fast body.'),TR('Non, A est en réalité plus bas, malgré ce que montre la carte en temps.','No, A is actually deeper, despite what the time map shows.')].map((t,k)=>`<button type="button" data-k="${k}" aria-pressed="false">${t}</button>`).join('')}</div>`;
+    else h = `${kind}<div class="tp-ask">${TR(`Même situation. Vitesse des sédiments ${fmt0(q.vs)} m/s, corps rapide ${fmt0(q.vf)} m/s sur ${q.b} m. En A, le réflecteur est à ${q.tA} ms. Quelle est sa profondeur réelle ?`,`Same situation. Sediment velocity ${fmt0(q.vs)} m/s, fast body ${fmt0(q.vf)} m/s over ${q.b} m. At A the reflector is at ${q.tA} ms. What is its true depth?`)}</div>${scene(q)}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    $('tpQ').innerHTML = h; $('tpGo').textContent = TR('Valider','Check'); $('tpScore').textContent = pts.length ? TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`) : '';
+    $('tpQ').querySelectorAll('.tp-ch button').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='ask') return; sel = +b.dataset.k; $('tpQ').querySelectorAll('.tp-ch button').forEach(x=>x.setAttribute('aria-pressed', x===b)); }));
+    setTimeout(()=>{ const v = $('tpVal'); if(v) v.focus(); }, 50);
+  }
+  function check(){
+    const q = Q[i], fb = $('tpFb'); let p = 0, verdict = '', body = '';
+    if(q.kind==='choice'){ if(sel===null){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Choisissez une réponse','Pick an answer')}</span>`; return; }
+      p = sel===q.ans ? 1 : 0; verdict = p ? TR('Juste','Right') : TR('Pas tout à fait','Not quite');
+      body = q.rel===0 ? TR(`En réalité le réservoir est plat : ${fmt0(q.ZA)} m en A comme en B. Le corps rapide fait arriver l'écho plus tôt (${q.tA} ms au lieu de ${Math.round(2000*q.ZA/q.vs)} ms sans lui) : c'est un faux haut, un pull-up.`,`In reality the reservoir is flat: ${fmt0(q.ZA)} m at A as at B. The fast body makes the echo arrive earlier (${q.tA} ms instead of ${Math.round(2000*q.ZA/q.vs)} ms without it): a false high, a pull-up.`)
+        : TR(`En réalité A est ${q.rel} m plus bas que B (${fmt0(q.ZA)} m contre ${fmt0(q.ZB)} m), alors que la carte en temps montre un haut de ${q.tB-q.tA} ms. Le corps rapide l'emporte sur le relief réel : la carte en temps peut même inverser le signe.`,`In reality A is ${q.rel} m deeper than B (${fmt0(q.ZA)} m versus ${fmt0(q.ZB)} m), while the time map shows a ${q.tB-q.tA} ms high. The fast body outweighs the real relief: the time map can even reverse the sign.`); }
+    else { const v = parseFloat(String($('tpVal').value).replace(/\s/g,'').replace(',','.')); if(!isFinite(v)){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Entrez une profondeur en mètres','Enter a depth in metres')}</span>`; return; }
+      const e = Math.abs(v-q.ans)/q.ans; p = e<=0.03 ? 1 : e<=0.08 ? 0.5 : 0; verdict = p===1 ? TR('Juste','Right') : p ? TR('Proche : à moins de 8 %','Close: within 8 %') : TR('Écart trop grand','Too far off');
+      body = `${TR('Réponse : ','Answer: ')}<b>${fmt0(q.ans)} m</b> (${TR('vous : ','you: ')}${fmt0(v)} m).<div class="tp-calc">${q.steps.join('<br>')}</div>`; }
+    pts.push(p); phase = 'done'; fb.className = 'qz-feedback show ' + (p===1 ? 'ok' : 'ko'); fb.innerHTML = `<span class="qz-verdict">${verdict}</span>${body}`;
+    $('tpQ').querySelectorAll('input,button').forEach(x=>{ x.disabled = true; }); $('tpGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary'); $('tpScore').textContent = TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`);
+  }
+  function finish(){ const tot = pts.reduce((a,b)=>a+b,0), pct = Math.round(100*tot/N), r = mgScore('tempsprof', pct, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = pct>=85 ? TR('Bonne lecture du temps à la profondeur : vous pensez en couches et vous vous méfiez d\'un haut en temps.','Good time-to-depth reading: you think in layers and distrust a time high.')
+      : pct>=50 ? TR('Correct. Retenez la méthode : on retire d\'abord le temps passé dans les couches connues, puis on convertit le reste avec la vitesse de la couche suivante.','Fair. Remember the method: first remove the time spent in the known layers, then convert the rest with the next layer\'s velocity.')
+      : TR('Reprenez le principe : le temps double est un aller-retour, donc Z = V × T / 2, couche par couche. Une vitesse moyenne unique ne vaut que si les couches se ressemblent.','Start from the principle: two-way time is a round trip, so Z = V × T / 2, layer by layer. A single average velocity only holds if the layers are alike.');
+    $('tpBar').style.width = '100%'; $('tpFb').className = 'qz-feedback'; $('tpFb').innerHTML = '';
+    $('tpQ').innerHTML = mgResultHtml({ score:tot, max:N, verdict, kicker:TR('Bilan temps-profondeur','Time-depth summary'), best, record:r.record }); $('tpGo').textContent = TR('Rejouer','Play again'); $('tpScore').textContent = ''; phase = 'end'; }
+  function start(){ Q = make(); i = 0; pts = []; $('tpTitle').textContent = TR('Du temps à la profondeur','From time to depth'); $('tpClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  $('tpGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='ask') return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('tpGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); $('tpGo').click(); } });
+  $('tpOpenBtn').addEventListener('click', ()=>{ $('tpGameModal').classList.add('open'); start(); });
+  $('tpClose').addEventListener('click', ()=>$('tpGameModal').classList.remove('open'));
+  $('tpGameModal').setAttribute('aria-label', TR('Du temps à la profondeur','From time to depth')); $('tpTitle').textContent = TR('Du temps à la profondeur','From time to depth'); $('tpClose').textContent = TR('✕ Fermer','✕ Close'); $('tpGo').textContent = TR('Valider','Check');
+  window.__tp = { setSeed:v=>{ seed = v; }, make, questions:()=>Q, index:()=>i };
 })();
 </script>
 
