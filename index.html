@@ -70,6 +70,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 (function(){ let L = 'fr'; try { if(localStorage.getItem('geoexplorer_lang')==='en') L = 'en'; } catch(e){}
   document.documentElement.lang = L; window.LANG0 = L;
   window.TR = function(fr, en){ return document.documentElement.lang==='en' ? en : fr; };
+  window.MONTHS_ABBR = function(){ return TR(['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'],['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']); };
   // Noms de roches et de formations : en anglais, on retient le nom français d'origine pour que le classement (regex sur les mots-clés) donne exactement le même résultat dans les deux langues.
   const FRMAP = Object.create(null);
   window.TRN = function(fr, en){ if(document.documentElement.lang==='en'){ FRMAP[en] = fr; return en; } return fr; };
@@ -79,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.242</title>
+<title>GeoExplorer V5.243</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -11321,9 +11322,8 @@ function updateHud(){
   if(typeof renderEndGisementsPanel==='function') renderEndGisementsPanel();
   const m=modeCfg();
   const d=new Date(2026,0,1); d.setMonth(d.getMonth()+G.month);
-  document.getElementById('hudDate').textContent=[
-    'Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'
-  ][d.getMonth()]+' '+d.getFullYear();
+  document.getElementById('hudDate').textContent=MONTHS_ABBR()
+  [d.getMonth()]+' '+d.getFullYear();
   document.getElementById('hudBudget').textContent=formatM(G.budget);
   document.getElementById('hudBudget').style.color=G.budget<2e6?'var(--red)':G.budget<5e6?'var(--amber)':'var(--text)';
   const brandSub=document.getElementById('brandSub');
@@ -12012,7 +12012,7 @@ function addLog(msg, type=''){
   const div=document.createElement('div');
   div.className='log-entry'+(type?' '+type:'');
   const d=new Date(2026,0,1); d.setMonth(d.getMonth()+G.month);
-  const months=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+  const months=MONTHS_ABBR();
   div.innerHTML=`<span class="le-date">${months[d.getMonth()]} ${d.getFullYear()}</span> <span class="le-msg">${msg}</span>`;
   // un clic ouvre le détail : description, et rapport de forage si l'événement concerne un bloc (repéré par ses coordonnées « (x,y) »)
   { const m = /\((\d+)\s*,\s*(\d+)\)/.exec(String(msg).replace(/<[^>]+>/g,'')); const bk = m ? blocks.find(b=>b.x===+m[1] && b.y===+m[2]) : null; if(bk) div.dataset.bid = bk.id; div.dataset.type = type; div.dataset.month = G.month; div.dataset.date = months[d.getMonth()]+' '+d.getFullYear();
@@ -18907,6 +18907,9 @@ body{text-align:justify;text-justify:inter-word;}
 body :where(p,div,span,li,td,summary,label,small,em,strong,b,i,blockquote,figcaption,.tip,.tip-s,.k-txt,.mode-desc,.sc-desc,.q-brief,.lab-note,.pc-note,.fb-sub,.glossary-term,#tutoSlideBody,#lmText,#basinBrief,.ps-detail,.wl-read,.wl-note,#sectionInterpret div){text-align:justify !important;text-justify:inter-word;}
 body :where(button,input,select,textarea,th,[role=button],.cg-close,.mg-grid button,.study-btn,.tp-ch button,.gr-ch button,.pf-card,.mw-ctl) {text-align:revert-layer;}
 body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-kind,.qz-verdict,.mg-lv,.mg-m){text-align:left !important;}
+
+/* V5.243 : les boîtes centrées défilent quand leur contenu dépasse l'écran */
+#confirmBox,#alertBox,#fbModal>*,#eorModal>*{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box}
 </style>
 <div id="wsgModal" role="dialog" aria-modal="true" aria-label="Géologue de sonde">
   <div class="wsg-head"><div class="qz-title">🪨 Géologue de sonde</div><button class="cg-close" id="wsgClose">✕ Fermer</button></div>

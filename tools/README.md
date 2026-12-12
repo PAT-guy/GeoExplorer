@@ -1494,3 +1494,7 @@ La carte RIG (installer un RIG ou une plateforme, voir la portée et les puits r
 
 ## V5.242 : guide masqué en Découverte, audits de modes
 En Découverte, `guideCoachApply` sortait sans remettre `G.guideWaiting` à faux quand le guide était masqué (la légende n'existe plus) : le temps restait figé pour toujours. Corrigé, test `guide_masque_temps.js`. `partie_eco_audit.js [mode] [graine]` joue l'économie d'un champ (carotte, lame mince, 3 puits de développement, RIG, satellites horizontaux, 36 mois) sur écran de téléphone.
+
+## V5.243
+- `audit_fenetres_generique.js` : force l'affichage de chaque fenêtre fixe, ajoute 3 000 px de contenu et vérifie qu'un conteneur défile. Résultat : les boîtes centrées de confirmation, d'alerte, de retours et de récupération assistée ne défilaient pas (corrigé par max-height + overflow-y). Le menu burger et l'écran de chargement restent sans défilement (contenu court).
+- `audit_anglais_partie.js [mode] [graine]` : partie complète en anglais, recherche de français dans le texte produit à la volée. A trouvé les mois « Fév », « Aoû », « Déc » dans la date et le journal (corrigé, `MONTHS_ABBR`).
