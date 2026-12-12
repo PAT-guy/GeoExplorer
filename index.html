@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.240</title>
+<title>GeoExplorer V5.241</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2073,7 +2073,6 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <button class="btn" id="toolSection"><svg class="ico"><use href="#i-route"/></svg> Coupe A→B</button>
         <button class="btn" id="toolWells" title="Trace une coupe en ligne brisée qui relie vos forages (2 à 6), par le chemin le plus court"><svg class="ico"><use href="#i-route"/></svg><span class="l-full">Coupe entre forages</span><span class="l-short">Forages</span></button>
         <button class="btn" id="toolZone" title="Sismique 3D sur une zone"><svg class="ico"><use href="#i-target"/></svg><span class="l-full">Zone 3D</span><span class="l-short">3D</span></button>
-        <button class="btn" id="toolPlan"><svg class="ico"><use href="#i-target"/></svg><span class="l-full">Planifier un forage</span><span class="l-short">Forage</span></button>
       </div>
       <span id="toolLabel" class="idle">Mode : Sélection</span>
       <div style="margin-left:auto; display:flex; gap:6px; align-items:center;">
@@ -5189,29 +5188,6 @@ function gsProdRange(b, estProd){
   const at = z => estProd * clamp(post.m + z*post.sd, 0, 100) / q0;
   return { p90: at(GS_Z.p90), p50: at(0), p10: at(GS_Z.p10), sd: post.sd };
 }
-// Campagne planifiée : gain net sur 10 ans P90/P50/P10 par simulation conditionnelle (400 tirages, déterministes pour un plan donné)
-function gsCampaign(nSim=400){
-  const list = blocks.filter(b=>b.planned && !b.well && !b.dryHole && b.estimate?.prob!==undefined && b.estimate?.quality!==undefined);
-  if(list.length<2) return null;
-  const D=gsQualityData(), nomRes=STRAT.find(l=>l.role==='reservoir'), me=METHODS.vertical;
-  const plans=list.map(b=>{ const pl=drillPlan(b,'vertical'); return pl && pl.equip ? { b, pl, rel:eqReliability(EQUIPMENT[pl.equip], pl.depth) } : null; }).filter(Boolean);
-  if(plans.length<2) return null;
-  const rng=SR('gscamp', plans.map(p=>p.b.id).join(',')+'|'+D.pts.length);
-  const sims=GEO.condSim(D.pts, D.vals, plans.map(p=>p.b), GS_MODEL.m, GS_MODEL.a, nSim, rng), tot=[];
-  // Dépendances entre puits : (1) l'effet de voisinage du jeu, appliqué dans l'ordre des blocs (un succès rend les voisins plus prometteurs, un puits sec utile moins) ; (2) un cours du brut commun à tout le programme (lognormal, 22 %).
-  // Les erreurs d'estimation de chaque bloc sont indépendantes dans le jeu : elles ne créent pas de corrélation.
-  const wcs = plans.map(p=>waterCfg(p.b,false)), fcs = plans.map(p=>fluidCfg(p.b,false)), base = plans.map(p=>discoveryBoost(p.b)), near = plans.map((p,i)=>plans.map((q,j)=>{ if(j>=i) return 0; const d=Math.hypot(p.b.x-q.b.x, p.b.y-q.b.y); return d<=DISC_RADIUS ? Math.exp(-(d-1)/1.5) : 0; }));
-  for(const s of sims){ let g=0; const pr = G.price*Math.exp(0.22*GEO.gauss(rng) - 0.024), out = [];
-    plans.forEach((p,i)=>{ const q=clamp(D.mu+D.sd*s[i],0,100), b=p.b; let f=base[i];
-      for(let j=0;j<i;j++){ if(near[i][j]>0){ if(out[j]===1) f *= 1 + 0.6*near[i][j]; else if(out[j]===2) f *= 1 - 0.2*near[i][j]; } }
-      const geo = rng() < clamp(b.estimate.prob*clamp(f,0.5,2.2), 0, 0.95), tech = rng() < p.rel, ok = geo && tech, cost=G.mode==='sandbox'?0:p.pl.cost;
-      out[i] = ok ? 1 : (!geo ? 2 : 0);   // 1 : puits productif, 2 : sec utile (la géologie a été testée), 0 : échec technique (ne prouve rien)
-      if(ok){ const prod=prodIdx(q, nomRes?.thickness||40, undefined, drillDepthEstimate(b)*0.0098)*me.prodMult*prodSite(b)*resProdMult(); g += projectWell(prod, pr, b.isOffshore, b.estimate.isGas, cost, 120, undefined, wcs[i], fcs[i]).cum - cost; } else g -= cost; });
-    tot.push(g); }
-  tot.sort((a,b)=>a-b); const at=f=>tot[Math.min(tot.length-1, Math.floor(f*tot.length))];
-  return { n:plans.length, p90:at(0.10), p50:at(0.5), p10:at(0.90), ruin:tot.filter(v=>v<0).length/tot.length };
-}
-
 function updateBlockEstimate(b){
   const logStudy  = b.studies.find(s=>s.type==='welllog');
   const seis3dStudy = b.studies.find(s=>s.type==='seismic3d');
@@ -8221,7 +8197,6 @@ function renderBlock(b){
     // Corps salifère : seulement si la gravimétrie l'a signalé, ou une fois foré
     // (avant, la teinte révélait gratuitement la position des diapirs).
     if(est?.saltHint || (b.inSalt && !b.revealPending && (b.well || b.dryHole))) div.classList.add('salt');
-    if(b.planned) div.style.outline='2px solid var(--green)';
   }
   if(b.isOffshore) div.classList.add('offshore','sea');
 
@@ -8644,6 +8619,7 @@ function renderGeoPanel(b){
 
   html += reentryHtml(b);
   html += devHtml(b);
+  if(b.well && b.well.status==='producing') html += rigCardHtml(b);   // V5.241 : le RIG n'était que dans l'onglet Études, introuvable depuis le Bloc
   html += anaPanelHtml(b);
   el.innerHTML=tipifyBlock(html);
 }
@@ -9391,7 +9367,6 @@ function updateDrillSummary(blockId){
     ${!G.advOn ? '' : (()=>{ const p=waterPrior(b,false); return `<div class="tr"><span class="tl">${TR('BSW attendu','Expected BSW')}</span><span>${Math.round(bswAt(p,0)*100)} % ${TR('au départ','at start')}, ~${Math.round(bswAt(p,60)*100)} % ${TR('à 5 ans','at 5 years')}<br><span style="font-size:12.5px;color:var(--muted);">${p.informed ? TR(`d'après ${p.informed} puits voisin(s) : percée vers le mois ${p.tb}`,`from ${p.informed} neighbouring well(s): breakthrough around month ${p.tb}`) : TR('a priori régional : un puits voisin ou le log précisent le contact eau-huile','regional prior: a neighbouring well or the log pins down the water-oil contact')}</span></span></div>`; })()}
     <div class="tr"><span class="tl">${TR(`Profit mensuel net au départ`,`Net monthly profit at start`)}</span><span style="color:${netMonth>0?'var(--green)':'var(--red)'};">${formatM(netMonth)}${TR(`${TR(`/mois`,`/month`)}`,`/month`)}</span></div>
     ${evNet===null?'':`<div class="tr"><span class="tl">${TR(`Gain net espéré sur 10 ans`,`Expected net gain over 10 years`)}</span><span style="color:${evNet>0?'var(--green)':'var(--red)'};">${formatM(evNet)}</span></div>`}
-    ${(()=>{ if(G.simple) return ''; const c=gsCampaign(); return c ? `<div class="tr"><span class="tl">${TR(`Campagne planifiée (${c.n} blocs), gain net sur 10 ans`,`Planned campaign (${c.n} blocks), net gain over 10 years`)}</span><span style="text-align:right;">P90 ${formatM(c.p90)}<br>P50 ${formatM(c.p50)}<br>P10 ${formatM(c.p10)}<br><span style="font-size:12.5px;color:var(--muted);">${TR(`Perte dans ${Math.round(c.ruin*100)} % des tirages`,`Loss in ${Math.round(c.ruin*100)} % of draws`)}</span></span></div>` : ''; })()}
     <div class="${beClass}" style="margin-top:4px;">${beText}${probKnown?'':TR(' (projection à prendre avec prudence : la probabilité de succès n\'est pas encore estimée sur ce bloc)',' (projection to be taken with caution: the probability of success is not yet estimated on this block)')}</div>
   `;
   if(drillBtn) drillBtn.disabled=!canAfford;
@@ -12155,10 +12130,6 @@ function onBlockClick(id){
       }
       rerenderAllBlocks();
       break;
-    case 'plan':
-      b.planned=!b.planned;
-      renderBlock(b);
-      break;
     case 'zone':
       if(typeof z3dClick==='function') z3dClick(id);
       break;
@@ -12224,14 +12195,13 @@ function updateToolLabel(){
   el.textContent = {
     select:T('Mode : Sélection','Mode: Select'),
     section:T('Mode : Coupe A→B : cliquez deux blocs','Mode: Section A→B: click two blocks'),
-    plan:T('Mode : Planifier forage','Mode: Plan a well'),
     zone:T('Mode : Zone 3D : cliquez deux coins','Mode: 3D zone: click two corners'),
   }[G.tool];
 }
 function setTool(name){
   G.tool=name;
   updateToolLabel();
-  ['toolSelect','toolSection','toolPlan','toolZone'].forEach(id=>{
+  ['toolSelect','toolSection','toolZone'].forEach(id=>{
     document.getElementById(id).classList.toggle('active',
       id==='tool'+name.charAt(0).toUpperCase()+name.slice(1));
   });
@@ -12262,7 +12232,6 @@ document.getElementById('toolWells').addEventListener('click', sectionBetweenWel
   const lift = () => { if(!fab) return; fab.style.bottom = (document.body.classList.contains('mobile-layout') && sh && sh.classList.contains('show')) ? (sh.offsetHeight + 62) + 'px' : ''; };
   if(sh && fab && window.MutationObserver){ new MutationObserver(lift).observe(sh, { attributes:true, childList:true, subtree:true }); window.addEventListener('resize', lift); } }
 document.getElementById('secClosChk').addEventListener('change', e=>{ SEC_SHOWCLOS = e.target.checked; try{ renderSection(); }catch(err){} });
-document.getElementById('toolPlan').addEventListener('click',()=>setTool('plan'));
 document.getElementById('toolZone').addEventListener('click',()=>setTool('zone'));
 
 // Zoom
@@ -12983,7 +12952,7 @@ document.getElementById('phoneModePickerInGame')?.querySelectorAll('button').for
 // les nœuds texte (l'original est mémorisé pour pouvoir revenir au français).
 const EN_AUTO = {
   'Tout voir':'Fit','Date':'Date','Cash flow/mois':'Cash flow/month','Brut':'Crude','Puits':'Wells',
-  'Sélection':'Select','Coupe A→B':'Section A→B','Planifier un forage':'Plan a well','Forage':'Drill',
+  'Sélection':'Select','Coupe A→B':'Section A→B','Forage':'Drill',
   'Légende':'Legend','Relief structural · gravimétrie':'Structural relief · gravity','bas':'low','haut':'high',
   'Terre en ocre, mer en bleu. Un haut structural piège plus souvent les hydrocarbures.':'Land in ochre, sea in blue. A structural high traps hydrocarbons more often.',
   'Probabilité estimée · sismique 3D':'Estimated probability · 3D seismic',
@@ -16838,7 +16807,7 @@ html.no-anim .dra.ok .oil{transform:scaleY(1);} html.no-anim .dra.dry .dryx{opac
 /* LISIBILITÉ ET ERGONOMIE (V5.70) : cibles de 34 px au moins sur ordinateur (30 px et 22 px avant sur la barre du haut, les outils de carte et le guide), liseré de focus visible, pliage des sections secondaires de la fiche du bloc (résumé = ce qui change le prochain geste). */
 @media (min-width:721px){   /* sur téléphone, les règles tactiles existantes (40 px) s'appliquent déjà */
 button, .btn, .cg-close, .tg button, .lab-pick, .study-btn{ min-height:34px; }
-#btnInformant, #btnPriceAlert, #btnFeedback, #btnPause, #btnX1, #btnX2, #btnX4, #krgBtn, #zoomIn, #zoomOut, #zoomFit, .tool-btn, #toolSelect, #toolSection, #toolZone, #toolPlan{ min-height:34px; min-width:34px; }
+#btnInformant, #btnPriceAlert, #btnFeedback, #btnPause, #btnX1, #btnX2, #btnX4, #krgBtn, #zoomIn, #zoomOut, #zoomFit, .tool-btn, #toolSelect, #toolSection, #toolZone{ min-height:34px; min-width:34px; }
 .guide-hide{ min-height:34px; display:inline-flex; align-items:center; padding:0 8px; }
 }
 button:focus-visible, .btn:focus-visible, summary:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible{ outline:2px solid var(--amber); outline-offset:2px; }

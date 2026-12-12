@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const vis = ids => pg.evaluate(ids=>ids.map(s=>{ const e=document.querySelector(s); return !!e && e.getClientRects().length>0; }), ids);
-  const IDS=['#hudCF','#btnPriceAlert','#secLineChk','#zoomIn','#zoomOut','#zoomLbl','.rtab[data-tab="gisements"]','#priceSparkline','#hudPrice','#hudBudget','#hudDate','#toolSelect','#toolSection','#toolPlan','.rtab[data-tab="log"]'];
+  const IDS=['#hudCF','#btnPriceAlert','#secLineChk','#zoomIn','#zoomOut','#zoomLbl','.rtab[data-tab="gisements"]','#priceSparkline','#hudPrice','#hudBudget','#hudDate','#toolSelect','#toolSection','.rtab[data-tab="log"]'];
   await pg.evaluate(async()=>{ document.getElementById('geoSeed').value='808'; menuConfig.mode='decouverte'; labOptLaunch(); await new Promise(r=>setTimeout(r,900)); monthTick(); });
   let v = await vis(IDS);
   ok(v.slice(0,9).every(x=>!x), 'Découverte : cash flow, alertes, traits de coupe, zoom, onglet Gisements et cours du brut masqués au départ '+JSON.stringify(v));

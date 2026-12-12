@@ -1488,3 +1488,6 @@ Après la carotte d'un sondage stratigraphique, le panneau du bloc affiche « Lo
 
 ## V5.240 : puits de développement lisibles, lame mince d'un puits productif
 Puits de développement : le panneau du bloc annonce le temps restant avant le résultat, un toast donne le résultat à la fin (productif ou infructueux), et un bilan « déjà forés : N productifs, M infructueux » rappelle qu'un puits infructueux compte dans les 3 permis. Un puits productif sans carotte affiche une section « Lame mince » qui explique qu'il faut d'abord l'analyse de carotte, avec le bouton pour la lancer. Test : `tools/tests/puits_developpement.js`.
+
+## V5.241 : RIG dans le Bloc, fin de la planification de forage
+La carte RIG (installer un RIG ou une plateforme, voir la portée et les puits rattachés) s'affiche aussi dans le panneau du Bloc pour un puits productif, en plus de l'onglet Études. L'outil « Planifier un forage » est retiré (bouton, mode de carte, contour vert, ligne « Campagne planifiée » du résumé de forage, fonction `gsCampaign` et ses tests). Le conseil « Planifier le forage » du bloc « Que faire ? » reste : c'est une recommandation, pas l'outil.
