@@ -16,7 +16,7 @@
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.223</title>
+<title>GeoExplorer V5.224</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -567,6 +567,13 @@ body.mobile-layout #mapPanel.has-sheet #mapWrap{padding-bottom:150px;}
 .kcard .k-name{font-weight:600; font-size:13.5px;}
 .k-tag{margin-left:6px; font-size:11px; font-weight:600; padding:1px 7px; border:1px solid var(--ink); border-radius:999px; white-space:nowrap; vertical-align:1px;}
 .kcard .k-txt{font-size:12.5px; color:var(--muted); line-height:1.4; text-align:justify; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:break-word;}
+.kst::before{margin-right:4px;font-weight:700;}
+.kst.conf::before{content:"✓";}
+.kst.ind::before{content:"≈";}
+.kst.inc::before{content:"?";}
+.k-more{margin-top:6px;}
+.k-more summary{cursor:pointer;font-size:12.5px;color:var(--text);font-weight:600;}
+.k-more[open] summary{margin-bottom:4px;}
 .k-legend{font-size:12.5px; color:var(--muted); line-height:1.5; margin-top:8px;}
 .k-legend b{color:var(--text); font-weight:600;}
 .kst{font-size:12.5px; font-weight:600; padding:2px 8px; border-radius:999px; white-space:nowrap;}
@@ -8270,17 +8277,36 @@ function blockKnowledgeTag(b, out){
   { const c = b.estimate && b.estimate.core, r = out.find(k=>k.n===TR('Réservoir','Reservoir'));
     if(c && c.odour && r){ const show = !!c.hcSaturation; r.tag = show ? TR('Indices HC','HC shows') : TR('Traces UV','UV traces');
       r.t += ' ' + (show ? TR('Fluorescence UV sur la carotte : indices d\'hydrocarbures. C\'est un indice, pas une preuve de gisement.','UV fluorescence on the core: hydrocarbon shows. It is a clue, not proof of an accumulation.') : TR('Faibles traces de fluorescence UV : de l\'huile a migré ici sans s\'accumuler.','Faint UV fluorescence traces: oil migrated through without accumulating.')); } }
+  // V5.224 : deux lignes repliées par carte (doute, et ce qui le lèverait, sans dire quoi acheter en premier) et texte long de la faille replié.
+  out.forEach(k=>{
+    const key = /^(Piège|Trap)$/.test(k.n) ? 'trap' : /^(Réservoir|Reservoir)$/.test(k.n) ? 'res' : /^(Faille|Fault)$/.test(k.n) ? 'fault' : k.n==='Couverture' ? 'seal' : 'src';
+    if(key==='fault' && k.t){ const m = k.t.indexOf('. '); if(m>0){ k.fold = k.t.slice(m+2); k.t = k.t.slice(0,m+1); } }
+    if(k.st==='conf') return;
+    const D = {
+      trap:  { inc:[TR('Aucune mesure de la structure.','No measurement of the structure.'), TR('Une gravimétrie donne la position structurale, une sismique précise la géométrie.','Gravity gives the structural position, seismic refines the geometry.')],
+               ind:[TR('Position structurale seulement : fermeture et failles restent à préciser.','Structural position only: closure and faults remain to be defined.'), TR('Une sismique précise la géométrie du piège.','Seismic refines the trap geometry.')] },
+      res:   { inc:[TR('Profondeur et qualité de la roche inconnues.','Depth and rock quality unknown.'), TR('Une sismique donne la profondeur ; seule une carotte mesure porosité et perméabilité.','Seismic gives the depth; only a core measures porosity and permeability.')],
+               ind:[TR('Profondeur approximative, qualité de la roche non mesurée.','Approximate depth, rock quality not measured.'), TR('Une sismique précise la profondeur ; seule une carotte mesure la qualité.','Seismic refines the depth; only a core measures quality.')] },
+      fault: { ind:[TR('Rejet, étanchéité et orientation sont estimés, pas observés.','Throw, seal and orientation are estimated, not observed.'), TR('Une sismique 3D près de la faille en donne la direction.','A 3D seismic near the fault gives its direction.')] },
+      seal:  { inc:[TR('Aucune mesure de la roche de couverture.','No measurement of the cap rock.'), TR('Seul un forage teste vraiment l\'étanchéité.','Only a well really tests the seal.')],
+               ind:[TR('Nature connue au sondage, étanchéité au sommet du piège non testée.','Nature known from the survey hole, seal at the top of the trap not tested.'), TR('Seul un forage au sommet teste l\'étanchéité.','Only a well at the crest tests the seal.')] },
+      src:   { inc:[TR('Richesse et maturité de la roche-mère inconnues.','Source rock richness and maturity unknown.'), TR('Une Rock-Eval, sur une carotte prise dans un forage ou un sondage.','A Rock-Eval, on a core taken in a well or survey hole.')],
+               ind:[TR('Roche-mère traversée mais non mesurée.','Source rock crossed but not measured.'), TR('Une Rock-Eval en mesure le TOC et la maturité.','A Rock-Eval measures TOC and maturity.')] }
+    };
+    const d = D[key] && D[key][k.st]; if(d) k.dl = d;
+  });
   return out;
 }
 function blockKnowledgeRaw(b){
   const e = b.estimate, drilled = !!(b.well || b.dryHole);
   const f = v => Math.round(v*100)+' %';
+  const qual = v => v>=0.66 ? 'favorable' : v>=0.4 ? 'moyen' : 'défavorable', qualEn = v => v>=0.66 ? 'favourable' : v>=0.4 ? 'average' : 'unfavourable';
   if(drilled || G.revealFieldsMode || modeCfg()?.revealAll){
     return [
-      {n:TR('Piège','Trap'),      st:'conf', t:TR(`Facteur réel : ${f(b.trapFactor)}.`,`Actual factor: ${f(b.trapFactor)}.`)},
-      {n:TR('Réservoir','Reservoir'),  st:'conf', t:TR(`Facteur réel : ${f(b.resFactor)}.`,`Actual factor: ${f(b.resFactor)}.`)},
-      {n:'Couverture', st:'conf', t:TR(`Facteur réel : ${f(b.sealFactor)}.`,`Actual factor: ${f(b.sealFactor)}.`)},
-      {n:isRes() ? TR('Socle (charge)','Basement (charge)') : TR('Roche-mère','Source rock'), st:'conf', t:TR(`Charge : ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`,`Charge: ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`) + (b.srcAbsent ? TR(' Pas de roche-mère profonde dans cette province.',' No deep source rock in this province.') : '') + (b.viaFault ? TR(' Chargé par la roche-mère superficielle, au contact de la faille voisine (juxtaposition avec le réservoir).',' Charged by the shallow source rock, at the contact of the neighbouring fault (juxtaposition with the reservoir).') : b.chargeFrom ? (b.chargeFrom.self ? TR(' Le bloc est sa propre cuisine.',' The block is its own kitchen.') : TR(` Alimenté par la cuisine du bloc (${b.chargeFrom.x},${b.chargeFrom.y}), à ${String(b.chargeFrom.dist).replace('.',DEC)} blocs.`,` Fed by the kitchen of block (${b.chargeFrom.x},${b.chargeFrom.y}), ${String(b.chargeFrom.dist).replace('.',DEC)} blocks away.`)) : TR(' Aucune cuisine à portée : charge de fond seulement.',' No kitchen within reach: background charge only.'))},
+      {n:TR('Piège','Trap'),      st:'conf', t:TR(`Testé à cet endroit : piège ${qual(b.trapFactor)} (${f(b.trapFactor)}).`,`Tested at this spot: ${qualEn(b.trapFactor)} trap (${f(b.trapFactor)}).`)},
+      {n:TR('Réservoir','Reservoir'),  st:'conf', t:TR(`Mesuré au forage : réservoir ${qual(b.resFactor)} (${f(b.resFactor)}).`,`Measured by the well: ${qualEn(b.resFactor)} reservoir (${f(b.resFactor)}).`)},
+      {n:'Couverture', st:'conf', t:TR(`Testée au forage : couverture ${qual(b.sealFactor)} (${f(b.sealFactor)}).`,`Tested by the well: ${qualEn(b.sealFactor)} seal (${f(b.sealFactor)}).`)},
+      {n:isRes() ? TR('Socle (charge)','Basement (charge)') : TR('Roche-mère','Source rock'), st:'conf', t:TR(`Charge mesurée : ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`,`Measured charge: ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`) + (b.srcAbsent ? TR(' Pas de roche-mère profonde dans cette province.',' No deep source rock in this province.') : '') + (b.viaFault ? TR(' Chargé par la roche-mère superficielle, au contact de la faille voisine (juxtaposition avec le réservoir).',' Charged by the shallow source rock, at the contact of the neighbouring fault (juxtaposition with the reservoir).') : b.chargeFrom ? (b.chargeFrom.self ? TR(' Le bloc est sa propre cuisine.',' The block is its own kitchen.') : TR(` Alimenté par la cuisine du bloc (${b.chargeFrom.x},${b.chargeFrom.y}), à ${String(b.chargeFrom.dist).replace('.',DEC)} blocs.`,` Fed by the kitchen of block (${b.chargeFrom.x},${b.chargeFrom.y}), ${String(b.chargeFrom.dist).replace('.',DEC)} blocks away.`)) : TR(' Aucune cuisine à portée : charge de fond seulement.',' No kitchen within reach: background charge only.'))},
     ];
   }
   const out = [];
@@ -8410,7 +8436,7 @@ function renderGeoPanel(b){
 
   // Système pétrolier : ce que vous savez
   html += `<div class="ps-section">${isRes() ? TR(`Système ${resKind()==='h2'?'hydrogène':'hélium'} · ce que vous savez`,`${resKind()==='h2'?'Hydrogen':'Helium'} system · what you know`) : TR(`Système pétrolier · ce que vous savez`,`Petroleum system · what you know`)}</div><div class="kgrid">` +
-    blockKnowledge(b).map(k=>`<div class="kcard"><div class="k-top"><span class="k-name">${k.n}${k.tag?`<span class="k-tag">${k.tag}</span>`:''}</span><span class="kst ${k.st}">${{conf:TR('Confirmé','Confirmed'),ind:TR('Indice','Clue'),inc:TR('Inconnu','Unknown')}[k.st]}</span></div><div class="k-txt">${k.t}</div></div>`).join('') + `</div><div class="k-legend"><b>${TR('Confirmé','Confirmed')}</b> : ${TR('mesuré par un forage. ','measured by drilling. ')}<b>${TR('Indice','Clue')}</b> : ${TR('estimé par vos études, avec une marge d\'erreur. ','estimated from your studies, with a margin of error. ')}<b>${TR('Inconnu','Unknown')}</b> : ${TR('aucune étude ne le renseigne encore.','no study covers it yet.')}</div>`;
+    blockKnowledge(b).map(k=>`<div class="kcard"><div class="k-top"><span class="k-name">${k.n}${k.tag?`<span class="k-tag">${k.tag}</span>`:''}</span><span class="kst ${k.st}">${{conf:TR('Mesuré ici','Measured here'),ind:TR('Estimé','Estimated'),inc:TR('Inconnu','Unknown')}[k.st]}</span></div><div class="k-txt">${k.t}</div>${k.fold?`<details class="k-more"><summary>${TR('Détails','Details')}</summary><div class="k-txt">${k.fold}</div></details>`:''}${k.dl?`<details class="k-more"><summary>${TR('Doute et pour lever le doute','Doubt and how to resolve it')}</summary><div class="k-txt"><b>${TR('Doute','Doubt')}</b> : ${k.dl[0]}<br><b>${TR('Pour lever le doute','To resolve it')}</b> : ${k.dl[1]}</div></details>`:''}</div>`).join('') + `</div><div class="k-legend"><b>${TR('Mesuré ici','Measured here')}</b> : ${TR('une carotte, un log ou un forage a vu la roche, au point du trou. ','a core, log or well saw the rock, at the hole. ')}<b>${TR('Estimé','Estimated')}</b> : ${TR('une étude à distance le suggère, avec une marge d\'erreur. ','a remote study suggests it, with a margin of error. ')}<b>${TR('Inconnu','Unknown')}</b> : ${TR('aucune étude ne le renseigne encore.','no study covers it yet.')}</div>`;
 
   html += faultSealHtml(b) + faultRoleHtml(b);
 
@@ -12377,6 +12403,7 @@ document.getElementById('pauseHomeBtn').addEventListener('click', ()=>{
 });
 
 const GLOSSARY_ENTRIES = [
+  {term:TR('Mesuré ici, Estimé, Inconnu','Measured here, Estimated, Unknown'), def:TR('Les trois états de chaque ingrédient du système pétrolier sur la fiche d\'un bloc. Mesuré ici : une carotte, un log ou un forage a vu la roche, au point du trou (un puits sec mesure que ce piège, à cet endroit, n\'a pas livré). Estimé : une étude à distance (gravimétrie, sismique, krigeage) le suggère, avec une marge d\'erreur. Inconnu : aucune étude ne le renseigne. Un sondage stratigraphique mesure le réservoir à son emplacement, mais couverture et charge restent estimées : il est foré à côté du sommet du piège.','The three states of each petroleum-system ingredient on a block sheet. Measured here: a core, log or well saw the rock at the hole (a dry hole only measures that this trap, at this spot, did not deliver). Estimated: a remote study (gravity, seismic, kriging) suggests it, with a margin of error. Unknown: no study covers it. A stratigraphic survey hole measures the reservoir at its location, but seal and charge stay estimated: it is drilled beside the crest of the trap.')},
   {term:TR('Production d\'un puits','Well production'), def:TR('Hors Découverte, la production d\'un puits est proportionnelle au produit perméabilité × épaisseur utile (loi de Darcy), multiplié par la chute de pression disponible, puis plafonnée par la capacité du tubage. Un bloc dix fois plus perméable donne donc jusqu\'à dix fois plus, d\'où l\'intérêt de lire la carotte et les diagraphies avant de forer. Simplification : pas d\'endommagement de paroi (skin), pas de déplétion détaillée.','Outside Discovery, a well\'s production is proportional to permeability × net thickness (Darcy\'s law), times the available pressure drawdown, then capped by tubing capacity. A block ten times more permeable gives up to ten times more, which is why reading core and logs before drilling pays. Simplification: no wellbore skin, no detailed depletion.')},
   {term:'RIG', def:TR('Pad de forage à terre ou plateforme en mer, posé sur un bloc qui a déjà un puits productif. Il sert de point de départ à des forages horizontaux (satellites) vers les blocs voisins, jusqu\'à 1 bloc (2 en Senior et Grande exploration, avec plus de production mais plus de coût). Il économise du temps, une part du coût de forage et, en mer, la charge fixe. Chaque satellite garde son risque géologique, et les puits voisins se partagent le réservoir : la production baisse un peu avec chaque voisin.','Drilling pad onshore or offshore platform, installed on a block that already has a producing well. It is the starting point for horizontal wells (satellites) to neighbouring blocks, up to 1 block away (2 in Senior and Grand exploration, with more production but higher cost). It saves time, part of the drilling cost and, offshore, the fixed charge. Each satellite keeps its geological risk, and neighbouring wells share the reservoir: production drops a little with each neighbour.')},
   {term:TR('Piège','Trap'), def:TR('Configuration géométrique qui empêche les hydrocarbures de continuer à migrer et les retient (anticlinal, faille scellante, biseau stratigraphique, flanc de dôme de sel).','Geometric configuration that stops hydrocarbons from migrating further and holds them (anticline, sealing fault, stratigraphic pinch-out, salt dome flank).')},
