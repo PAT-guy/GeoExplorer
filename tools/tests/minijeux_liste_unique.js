@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
     const ctx=await br.newContext({viewport:{width:1280,height:800}}); const pg=await ctx.newPage(); pg.on('pageerror',e=>errs.push(e.message));
     await pg.addInitScript(l=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1'); if(l==='en') localStorage.setItem('geoexplorer_lang','en');}catch(e){}},lang);
     await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(400);
-    const r = await pg.evaluate(()=>{ quickRefresh(); const idk={logGameOpenBtn:'logs',dgOpenBtn:'dg',seiOpenBtn:'sei',gsOpenBtn:'gs',cardGameOpenBtn:'cards',rigOpenBtn:'rig',wsgOpenBtn:'wsg'};
+    const r = await pg.evaluate(()=>{ quickRefresh(); const idk={logGameOpenBtn:'logs',dgOpenBtn:'dg',seiOpenBtn:'sei',gsOpenBtn:'gs',cardGameOpenBtn:'cards',calOpenBtn:'calib',rigOpenBtn:'rig',wsgOpenBtn:'wsg'};
       const A=[...document.querySelectorAll('#quickTrain button[data-quiz],#quickTrain button[data-open]')].map(b=>b.dataset.quiz||b.dataset.open).sort();
       const B=[...document.querySelectorAll('.mg-card')].map(c=>c.dataset.quiz||idk[c.id]).sort();
       const em=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
