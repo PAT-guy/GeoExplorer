@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.239</title>
+<title>GeoExplorer V5.240</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -6008,7 +6008,7 @@ const devProb = b => clamp(0.72 + 0.18*(b.resFactor ?? 0.5), DEV.pMin, DEV.pMax)
 function devState(b){
   const w = b && b.well; if(!w || w.status!=='producing') return null;
   if(w.method==='frac' || w.method==='strati') return { why:TR('Pas de puits de développement sur un puits fracturé.','No development well on a fracked well.') };
-  if(G.drilling.some(d=>d.blockId===b.id)) return { why:TR('Un forage est en cours sur ce bloc.','A drilling is under way on this block.') };
+  { const dd = G.drilling.find(d=>d.blockId===b.id); if(dd){ const left = Math.max(1, dd.endMonth - G.month); return { why: dd.devwell ? TR(`Puits de développement en forage : résultat dans ${left} mois (le coût est déjà payé).`,`Development well being drilled: result in ${left} month${left>1?'s':''} (the cost is already paid).`) : TR('Un forage est en cours sur ce bloc.','A drilling is under way on this block.') }; } }
   const n = w.devN||0; if(n >= DEV.max) return { why:TR(`Champ saturé : ${DEV.max} puits de développement au plus.`,`Field saturated: ${DEV.max} development wells at most.`) };
   return { ok:true, n, share:DEV.share[n], p:devProb(b) };
 }
@@ -6040,9 +6040,11 @@ function resolveDevWell(d){
     w.comps = w.comps || [{ q0:w.production, t0:0 }]; w.comps.push({ q0:added, t0:w.monthsActive||0, ...(c0.dc ? { dc:c0.dc } : {}) });
     w.devN = n + 1;
     addLog(TR(`✓ Puits de développement productif : bloc (${b.x},${b.y}), +${Math.round(added)} ${w.isGas?'Mcf':'barils'}/mois.`,`✓ Productive development well: block (${b.x},${b.y}), +${Math.round(added)} ${w.isGas?'Mcf':'barrels'}/month.`),'good');
+    toast(TR(`Puits de développement productif (${b.x},${b.y}) : +${Math.round(added)} ${w.isGas?'Mcf':'barils'}/mois`,`Productive development well (${b.x},${b.y}): +${Math.round(added)} ${w.isGas?'Mcf':'barrels'}/month`));
   } else {
     w.devN = n + 1; w.devFailed = (w.devFailed||0) + 1;
     addLog(TR(`✗ Puits de développement infructueux : bloc (${b.x},${b.y}), ${geoOk?'échec technique':'compartiment sec ou réservoir discontinu'}. Le coût est perdu.`,`✗ Unsuccessful development well: block (${b.x},${b.y}), ${geoOk?'technical failure':'dry compartment or discontinuous reservoir'}. The cost is lost.`),'bad');
+    toast(TR(`Puits de développement infructueux (${b.x},${b.y}) : ${geoOk?'échec technique':'compartiment sec ou réservoir discontinu'}, coût perdu`,`Unsuccessful development well (${b.x},${b.y}): ${geoOk?'technical failure':'dry compartment or discontinuous reservoir'}, cost lost`));
   }
   refreshNeighbors(b); updateHud(); renderBlock(b);
 }
@@ -6055,7 +6057,9 @@ function devHtml(b){
   const head = `<div class="ps-section">${TR('Puits de développement','Development wells')}</div>`;
   if(!st.ok) return head + `<div class="lab-note" style="margin-bottom:6px;">${st.why}</div>`;
   const chips = ['leger','standard','renforce'].map(id=>{ const c = devCost(b, id), eq = EQUIPMENT[id]; return `<button class="lab-pick" ${c.tooDeep?'disabled':''} onclick="devTap(${b.id},'${id}')">${eq.label.replace(TR('Matériel ','Equipment '),'')} · ${formatM(c.cost)}</button>`; }).join('');
-  return head + `<div class="lab-note" style="margin-bottom:6px;">${TR(`Champ prouvé : le risque géologique est levé, il reste un risque local. Réussite d'environ ${Math.round(st.p*100)} %, le puits ajoute ${Math.round(st.share*100)} % du débit initial. ${st.n} puits de développement sur ${DEV.max}.`,`Proven field: the geological risk is gone, only local risk remains. About ${Math.round(st.p*100)} % chance of success, the well adds ${Math.round(st.share*100)} % of the initial rate. ${st.n} of ${DEV.max} development wells.`)}</div><div class="lab-chips">${chips}</div>`;
+  const wD = b.well, nD = wD.devN||0, koD = wD.devFailed||0, okD = nD - koD;
+  const histo = nD ? `<div class="lab-note" style="margin-bottom:6px;">${TR(`Déjà forés : ${okD} productif${okD>1?'s':''}, ${koD} infructueux. Un puits infructueux (compartiment sec ou panne) compte dans le nombre de puits permis et son coût est perdu.`,`Already drilled: ${okD} productive, ${koD} unsuccessful. An unsuccessful well (dry compartment or failure) counts toward the allowed number and its cost is lost.`)}</div>` : '';
+  return head + histo + `<div class="lab-note" style="margin-bottom:6px;">${TR(`Champ prouvé : le risque géologique est levé, il reste un risque local. Réussite d'environ ${Math.round(st.p*100)} %, le puits ajoute ${Math.round(st.share*100)} % du débit initial. ${st.n} puits de développement sur ${DEV.max}.`,`Proven field: the geological risk is gone, only local risk remains. About ${Math.round(st.p*100)} % chance of success, the well adds ${Math.round(st.share*100)} % of the initial rate. ${st.n} of ${DEV.max} development wells.`)}</div><div class="lab-chips">${chips}</div>`;
 }
 // Side-track : forer latéralement depuis le puits existant pour atteindre un
 // second réservoir plus profond, moins cher qu'un puits neuf puisqu'on
@@ -8587,6 +8591,10 @@ function renderGeoPanel(b){
     if(c.odour) html+=`<div style="color:var(--amber);font-size:12.5px;margin-top:6px;">${c.odour}</div>`;
     html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id})">🔬 ${TR('Lame mince : fluides et écoulements','Thin section: fluids and flow')}</button>`;
   }
+
+  // V5.240 : un puits productif sans carotte n'offrait aucune lame mince, sans dire pourquoi : la lame mince vient de l'analyse de carotte
+  if(!e?.core && b.well && b.well.status==='producing' && !G.simple && STUDIES.core){ const cc = STUDIES.core.cost*(b.isOffshore?STUDIES.core.offMult:1), free = G.mode==='sandbox';
+    html+=`<div class="ps-section">${TR('Lame mince','Thin section')}</div><div class="lab-note" style="margin-bottom:6px;">${TR('La lame mince se fait sur une carotte de ce puits : lancez d\'abord l\'analyse de carotte.','A thin section is made from a core of this well: run the core analysis first.')}</div><button type="button" class="study-btn study-btn-compact" ${(G.budget>=cc||free)?'':'disabled'} onclick="performStudy(${b.id},'core')">${TR('Analyse de carotte : ','Core analysis: ')}${free?TR('Gratuit','Free'):formatM(cc)}</button>`; }
 
   // Géochimie Rock-Eval
   if(e?.rockeval){

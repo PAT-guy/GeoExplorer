@@ -1485,3 +1485,6 @@ Le derrick de l'accueil (écran large) se place à droite de tous les textes de 
 
 ## V5.239 : lithologie de la carotte et gravimétrie sur la carte
 Après la carotte d'un sondage stratigraphique, le panneau du bloc affiche « Log géologique de la carotte » (colonne lithologique, sans les courbes) sans qu'il faille acheter la diagraphie ; la diagraphie reste une étude à part pour les courbes. La gravimétrie ne laisse plus de repère dans le coin des cases ni de pastille dans la légende « Sondés » (elle couvre presque toute la carte). Test : `tools/tests/sondage_log.js`.
+
+## V5.240 : puits de développement lisibles, lame mince d'un puits productif
+Puits de développement : le panneau du bloc annonce le temps restant avant le résultat, un toast donne le résultat à la fin (productif ou infructueux), et un bilan « déjà forés : N productifs, M infructueux » rappelle qu'un puits infructueux compte dans les 3 permis. Un puits productif sans carotte affiche une section « Lame mince » qui explique qu'il faut d'abord l'analyse de carotte, avec le bouton pour la lancer. Test : `tools/tests/puits_developpement.js`.
