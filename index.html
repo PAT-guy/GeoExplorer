@@ -13770,6 +13770,7 @@ function _doStartGame(){
   $('pfGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='pick') return validate(); if(rnd+1<ROUNDS){ rnd++; R = newRound(); phase = 'pick'; render(); } else finish(); });
   $('pfOpenBtn').addEventListener('click', ()=>{ $('pfGameModal').classList.add('open'); start(); });
   $('pfClose').addEventListener('click', ()=>$('pfGameModal').classList.remove('open'));
+  $('pfGameModal').setAttribute('aria-label', TR('Choisir son portefeuille','Pick your portfolio')); $('pfTitle').textContent = TR('Choisir son portefeuille','Pick your portfolio'); $('pfClose').textContent = TR('✕ Fermer','✕ Close'); $('pfGo').textContent = TR('Valider le portefeuille','Confirm the portfolio');
   window.__pf = { state: ()=>R, setSeed: v=>{ seed = v; }, emv };
 })();
 </script>
@@ -13859,6 +13860,7 @@ function _doStartGame(){
   $('calGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); if(e.target.id==='calLo' && $('calHi') && !$('calHi').value) $('calHi').focus(); else $('calGo').click(); } });
   $('calOpenBtn').addEventListener('click', ()=>{ $('calGameModal').classList.add('open'); start(); });
   $('calClose').addEventListener('click', ()=>$('calGameModal').classList.remove('open'));
+  $('calGameModal').setAttribute('aria-label', TR('Étalonner son incertitude','Calibrate your uncertainty')); $('calTitle').textContent = TR('Étalonner son incertitude','Calibrate your uncertainty'); $('calClose').textContent = TR('✕ Fermer','✕ Close'); $('calGo').textContent = TR('Valider','Check');
   window.__calItems = ITEMS;
 })();
 </script>
