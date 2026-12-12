@@ -1449,3 +1449,12 @@ V5.226 : habillage du modal Mini-jeux : cartes en grille (titre, niveau en trois
 `MINIGAMES` (index.html) est l'unique table des 16 jeux : clé, groupe, noms FR et EN, durée, format, niveau, ligne de repli, bouton d'ouverture. Elle construit la liste de l'accueil (`mgBuildList`), la méta (`mgMetaApply`) et l'ouverture (`mgOpen`). Les cartes de l'onglet Mini-jeux gardent leurs descriptions écrites à la main : la parité des deux listes est vérifiée par `minijeux_liste_unique.js`.
 Scores : `mgBest(k)`, `mgScore(k, s, n, {zero})` et `mgDone(k)` remplacent les cinq copies. Les clés de stockage `geoexplorer_quiz_best_<clé>` sont inchangées, donc les scores existants survivent. Les quatre jeux jusque-là sans note (assembler un prospect, atelier diagraphies, portée et variogramme, géologue de sonde) enregistrent un score ou « terminé ». La progression compte donc 16 jeux sur 16.
 Test : `node tools/tests/minijeux_scores.js`. Tests réalignés : `minijeux_conseil.js` (compteur), `quiz_lames.js` (16 jeux).
+
+## V5.228 : cycle de vie commun des mini-jeux
+Échap ferme le jeu ouvert (`MG_MODALS`), avec confirmation pour les simulations longues (console de forage, géologue de sonde). Un jeu lancé depuis la liste y ramène à sa fermeture. L'écran de fin commun (`mgResultHtml`) porte un bouton « Autres mini-jeux ». Test : `node tools/tests/minijeux_cycle.js`.
+
+## V5.229 : entraînement depuis un puits sec
+La révélation d'un puits sec propose le mini-jeu lié à la cause (`mgTrainHtml`, `G.mgHint`). Le temps de jeu est suspendu pendant l'entraînement et rendu à la fermeture. Test : `node tools/tests/minijeux_depuis_puits.js`.
+
+## V5.230 : « Étalonner son incertitude »
+Nouveau mini-jeu (17e) : dix valeurs de référence à encadrer par un intervalle à 90 %, largeur maximale par valeur pour interdire les intervalles géants, bilan avec tableau. Banque de 16 valeurs, toutes des constantes bien établies ; les trois valeurs approchées portent une tolérance. Test : `node tools/tests/minijeux_etalonnage.js`.

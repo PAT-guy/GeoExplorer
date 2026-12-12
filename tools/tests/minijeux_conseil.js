@@ -20,7 +20,7 @@ const { chromium } = require('playwright'); const path = require('path');
     return o; });
   ok(r.fabList===false,'liste des jeux : pas de calculatrice flottante');
   ok(r.fabGame===true,'un jeu ouvert : la calculatrice est là');
-  ok(/sur 16/.test(r.prog) && !/sans score/.test(r.prog),'compteur : les 16 jeux sont notés ('+r.prog.slice(0,60)+')');
+  ok(/sur 17/.test(r.prog) && !/sans score/.test(r.prog),'compteur : les 17 jeux sont notés ('+r.prog.slice(0,60)+')');
   ok(r.dry && r.hint && ['forage','logs','cards','faille','lames','rockeval'].includes(r.hint.key),'puits sec : un jeu est désigné ('+JSON.stringify(r.hint)+')');
   ok(/dernier puits sec/.test(r.next),'« Pour vous » parle du dernier puits sec : '+r.next.slice(0,100));
   ok(errs.length===0,'aucune erreur JS '+errs.join('|'));

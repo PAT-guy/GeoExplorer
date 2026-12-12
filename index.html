@@ -17,6 +17,7 @@ const MINIGAMES = [
   { k:'sei', btn:'seiOpenBtn', grp:'mesures', fr:'Interpréter une coupe sismique', en:'Interpret a seismic section', min:'4', fmt:'Pointé', lvl:2, sub:['6 questions','6 questions'] },
   { k:'gs', btn:'gsOpenBtn', grp:'risque', fr:'Portée et variogramme', en:'Range and variogram', min:'4', fmt:'Réglage', lvl:2, sub:['',''] },
   { k:'cards', btn:'cardGameOpenBtn', grp:'risque', fr:'Assembler un prospect', en:'Build a prospect', min:'2', fmt:'Jeu de cartes', lvl:0, sub:['',''] },
+  { k:'calib', btn:'calOpenBtn', grp:'risque', fr:'Étalonner son incertitude', en:'Calibrate your uncertainty', min:'3', fmt:'Estimation', lvl:1, sub:['10 estimations','10 estimates'] },
   { k:'faille', grp:'risque', fr:'Cette faille scelle-t-elle ?', en:'Does this fault seal?', min:'3', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
   { k:'analyses', grp:'risque', fr:"Atelier d'analyses", en:'Analysis workshop', min:'3', fmt:'Quiz', lvl:2, sub:['8 questions','8 questions'] },
   { k:'forage', grp:'forer', fr:'Dimensionner son forage', en:'Size your well', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
@@ -24,14 +25,38 @@ const MINIGAMES = [
   { k:'rig', btn:'rigOpenBtn', grp:'forer', fr:'Console de forage', en:'Drilling console', min:'6', fmt:'Simulation', lvl:2, sub:['',''] },
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
+// V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_SIMS = ['rigModal','wsgModal'];
+function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
+function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
+document.addEventListener('keydown', e=>{ if(e.key!=='Escape' || e.defaultPrevented) return;
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+  if(document.getElementById('confirmModal')?.classList.contains('open') || document.querySelector('#lithoLib.open, #z3dModal.open')) return;
+  const m = mgOpenModal(); if(!m) return;
+  e.stopPropagation();   // ce même Échap ne doit pas fermer aussi la liste ou la confirmation qu'on vient d'ouvrir
+  if(MG_SIMS.includes(m[0])){ askConfirm(TR('Quitter la simulation ?','Leave the simulation?'), TR('La progression de cette séance sera perdue.','Progress in this session will be lost.'), TR('Quitter','Leave'), mgCloseCurrent); }
+  else mgCloseCurrent(); }, true);
+document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('.mg-back')) mgCloseCurrent(); });
+window.addEventListener('load', ()=>{ MG_MODALS.forEach(m=>{ const el = document.getElementById(m[0]); if(!el) return;
+  new MutationObserver(()=>{ if(mgOpenModal()) return;
+    if(window.__mgFromList){ window.__mgFromList = false; document.getElementById('quickMiniBtn')?.click(); }
+    if(window.__mgResume){ const sp = window.__mgResume; window.__mgResume = 0; try { if(G.speed===0) setSpeed(sp); } catch(e){} } }).observe(el, { attributes:true, attributeFilter:['class'] }); }); });
 const MG_BY_KEY = {}; MINIGAMES.forEach(g=>{ MG_BY_KEY[g.k] = g; });
-const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Simulation':'Simulation' };
+const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Estimation':'Estimation','Simulation':'Simulation' };
 // Score commun : {s, n} meilleur résultat par clé ; {s:1, n:1, done:true} pour un jeu sans note. Les clés historiques sont conservées.
 function mgBest(k){ try { return JSON.parse(localStorage.getItem('geoexplorer_quiz_best_'+k)||'null'); } catch(e){ return null; } }
 function mgScore(k, s, n, o){ o = o || {}; const prev = mgBest(k), record = (o.zero || s>0) && (!prev || prev.done || s/n > prev.s/prev.n);
   if(record){ try { localStorage.setItem('geoexplorer_quiz_best_'+k, JSON.stringify({s, n})); } catch(e){} }
   return { record, prev, best: record ? {s, n} : prev }; }
 function mgDone(k){ if(!mgBest(k)){ try { localStorage.setItem('geoexplorer_quiz_best_'+k, JSON.stringify({s:1, n:1, done:true})); } catch(e){} } }
+// V5.229 : depuis la révélation d'un puits sec, un bouton ouvre directement le mini-jeu lié à la cause. Le temps de jeu est suspendu pendant l'entraînement.
+function mgTrainHtml(b){ const h = (typeof G!=='undefined' && G) ? G.mgHint : null; if(!h || h.x!==b.x || h.y!==b.y || !MG_BY_KEY[h.key]) return '';
+  const g = MG_BY_KEY[h.key];
+  return `<div class="dr-train"><span>${TR('Cause la plus probable : ','Most likely cause: ')}<b>${TR(h.cause, h.causeEn || h.cause)}</b>.</span><button type="button" class="dr-train-btn" data-mg="${h.key}">${TR('S\'entraîner : ','Practise: ')}${TR(g.fr, g.en)}</button></div>`; }
+function mgOpenFromGame(k){ if(typeof G!=='undefined' && G && G.speed>0){ window.__mgResume = G.speed; try { setSpeed(0); } catch(e){} }
+  window.__mgFromList = false; document.getElementById('drillRevealCloseBtn')?.click(); mgOpen(k); }
+document.addEventListener('click', e=>{ const t = e.target.closest && e.target.closest('.dr-train-btn'); if(t) mgOpenFromGame(t.dataset.mg); });
 function mgOpen(k){ const g = MG_BY_KEY[k]; if(!g) return; if(g.btn) document.getElementById(g.btn)?.click(); else document.querySelector(`.mg-card[data-quiz="${k}"]`)?.click(); }
 function mgBuildList(){ const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   document.querySelectorAll('#quickTrain .mg-grp').forEach(sec=>{ const grid = sec.querySelector('.mg-grid'); if(!grid) return;
@@ -50,7 +75,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.227</title>
+<title>GeoExplorer V5.230</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -766,6 +791,9 @@ html.phone-mode .study-btn-compact{padding:8px 10px !important; min-height:36px 
 .q-train button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:500;}
 .q-train button i{font-style:normal;font-family:var(--mono);font-size:12.5px;color:var(--muted);font-weight:400;}
 .q-train button i.rec{color:var(--green);}
+.dr-train{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel2);font-size:13px;line-height:1.45;}
+.dr-train-btn{padding:8px 14px;min-height:40px;border:0;border-radius:8px;background:var(--ink);color:var(--on-ink);font:500 13.5px var(--sans);cursor:pointer;}
+.mg-back{margin-top:14px;padding:10px 16px;min-height:44px;border:1px solid var(--line-strong);background:var(--panel2);color:var(--text);border-radius:10px;font:500 14px var(--sans);cursor:pointer;} .mg-back:hover{border-color:var(--ink);}
 .q-train button em.mg-m{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--muted);opacity:.85;}
 .mg-card .mg-lvl{color:var(--muted);}
 .q-sum{font-family:var(--mono);font-size:12.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:12px 0 4px;line-height:1.5;}
@@ -1656,6 +1684,11 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div class="mode-name">Cette faille scelle-t-elle ?</div>
         <div class="mode-desc">Faites les calculs d'étanchéité d'une faille : fenêtre de fuite du diagramme d'Allan, SGR, verdict, rejet critique, marche ou rampe, piège ou drain. Sur de vraies colonnes du jeu, avec la correction détaillée.</div>
         <div class="mode-stats">Durée <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="calOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Étalonner son incertitude" data-en="Calibrate your uncertainty">Étalonner son incertitude</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Dix valeurs à encadrer par un intervalle dont vous êtes sûr à 90 %. Un intervalle bien réglé manque la valeur une fois sur dix : la plupart des gens, y compris les professionnels, la manquent bien plus souvent. Le bilan montre où vous étiez trop sûr de vous." data-en="Ten values to bracket with a range you are 90 % sure of. A well-tuned range misses the value once in ten: most people, professionals included, miss far more often. The summary shows where you were overconfident.">Dix valeurs à encadrer par un intervalle dont vous êtes sûr à 90 %. Un intervalle bien réglé manque la valeur une fois sur dix : la plupart des gens, y compris les professionnels, la manquent bien plus souvent. Le bilan montre où vous étiez trop sûr de vous.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span><span class="i18n" data-fr="Estimation" data-en="Estimate">Estimation</span></span></div>
       </div>
       <div class="mode-card mg-card" data-quiz="lames" style="cursor:pointer;">
         <div class="mode-name">Lire une lame mince</div>
@@ -3829,7 +3862,7 @@ function chanHtml(b){
     fold(TR('Pourquoi la qualité saute d\'un bloc à l\'autre','Why quality jumps from block to block'), `<div style="font-size:12.5px;color:var(--muted);margin:0 0 4px;">${reef ? TR(`Teneur en réservoir de récif estimée ${Math.round(c.est*100)} % (± ${Math.round(c.sd*165)} points environ). Le réservoir est concentré dans des constructions récifales isolées, au bord raide, entourées de lagon ou de sédiment fin pauvre : un bloc voisin d'un récif productif peut être sec. La sismique 3D sur une zone dessine les constructions.`,`Estimated reef reservoir content ${Math.round(c.est*100)} % (± about ${Math.round(c.sd*165)} points). The reservoir is concentrated in isolated reef buildups with steep margins, surrounded by poor lagoon or fine sediment: a block next to a productive reef can be dry. 3D seismic over a zone draws the buildups.`) : TR(`Teneur en sable estimée ${Math.round(c.est*100)} % (± ${Math.round(c.sd*165)} points environ). Le sable est rangé en ${b.chan.style==='deltaic'?'chenaux distributaires et barres d\'embouchure':'chenaux sinueux'} : la qualité du réservoir peut changer brusquement d'un bloc au suivant, et l'interpolation entre deux mesures est moins fiable ici qu'ailleurs. La sismique 3D sur une zone cartographie les corps de sable.`,`Estimated sand content ${Math.round(c.est*100)} % (± about ${Math.round(c.sd*165)} points). The sand is arranged in ${b.chan.style==='deltaic'?'distributary channels and mouth bars':'sinuous channels'}: reservoir quality can change abruptly from one block to the next, and interpolation between two measurements is less reliable here than elsewhere. 3D seismic over a zone maps the sand bodies.`)}</div>`);
 }
 // V5.109 : bilan commun des mini-jeux (grand score, verdict, meilleur score, record)
-const mgResultHtml = ({score, max, verdict, kicker, best, record}) => `<div class="mg-res"><span class="qz-kind">${kicker}</span><div class="qz-big"><b>${score}</b><span>/ ${max}</span></div><div class="mg-verdict">${verdict}</div><div class="mg-best">${TR('Meilleur score','Best score')} : <b>${best || TR('aucun pour l\'instant','none yet')}</b>${record ? ` <span class="mg-rec">${TR('nouveau record','new record')}</span>` : ''}</div></div>`;
+const mgResultHtml = ({score, max, verdict, kicker, best, record}) => `<div class="mg-res"><span class="qz-kind">${kicker}</span><div class="qz-big"><b>${score}</b><span>/ ${max}</span></div><div class="mg-verdict">${verdict}</div><div class="mg-best">${TR('Meilleur score','Best score')} : <b>${best || TR('aucun pour l\'instant','none yet')}</b>${record ? ` <span class="mg-rec">${TR('nouveau record','new record')}</span>` : ''}</div>${window.__mgFromList ? `<button type="button" class="mg-back">${TR('← Autres mini-jeux','← Other mini-games')}</button>` : ''}</div>`;
 // V5.101 : texte replié par défaut. tip(id, court, long) : une ligne qui suffit pour décider, le détail s'ouvre en touchant la ligne (chevron visible). L'état ouvert/fermé est mémorisé par identifiant, pas par texte.
 const TIP_OPEN = new Set();
 const tip = (id, short, long) => !long ? `<div class="tip-s">${short}</div>` : `<div class="tip${TIP_OPEN.has(id)?' open':''}" data-tip="${id}"><button type="button" class="tip-b" aria-expanded="${TIP_OPEN.has(id)}" onclick="tipToggle(this)"><span class="tip-s">${short}</span><span class="tip-c" aria-hidden="true">⌄</span></button><div class="tip-l">${long}</div></div>`;
@@ -7929,6 +7962,7 @@ function playNextDrillReveal(){
     if(b.progInc && b.progInc.length) detail.innerHTML += progRevealHtml(b);
     if(calibHtml) detail.innerHTML += calibHtml;
     if(limitingFactor!=='frac' && !G.simple) detail.innerHTML += decisionCardHtml(b, success);
+    if(!success && limitingFactor!=='frac' && !G.simple) detail.innerHTML += mgTrainHtml(b);
     if(G.simple){ const old = detail.innerHTML; detail.innerHTML = simpleTwoLines(b, success, techOk, limitingFactor) + `<details style="margin-top:8px;"><summary style="cursor:pointer;color:var(--muted);">${TR('Voir le détail','Show details')}</summary>${old}${simpleLessonHtml(b, success)}</details>`; }
     closeBtn.style.display = '';
   }, 1500);
@@ -12615,7 +12649,7 @@ const QUICK_BASINS = [['random',TR('🎲 Aléatoire (libre)','🎲 Random (free)
   mgBuildList();
   document.querySelectorAll('#quickTrain button').forEach(b=>b.addEventListener('click', ()=>{
     window.__closeMiniGames && window.__closeMiniGames();
-    mgOpen(b.dataset.quiz || b.dataset.open);
+    window.__mgFromList = true; mgOpen(b.dataset.quiz || b.dataset.open);
   }));
 })();
 function homeDrillUpdate(){
@@ -13640,6 +13674,95 @@ function _doStartGame(){
   });
   document.getElementById('cgNewHandBtn').addEventListener('click', cgRenderHand);
   document.getElementById('cgDrillBtn').addEventListener('click', cgResolve);
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Étalonner son incertitude » (V5.230) : dix valeurs à encadrer par un intervalle à 90 %.
+     Indépendant de G et des blocs. Le test classique d'excès de confiance des géoscientifiques.
+     ===================================================================== -->
+<style>
+#calGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#calGameModal.open{display:flex;}
+#calGameModal .cal-ask{font-size:16px;line-height:1.5;margin:2px 0 4px;} #calGameModal .cal-rule{font-size:13px;color:var(--muted);line-height:1.5;margin:0 0 4px;}
+.cal-in{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;} .cal-in label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted);}
+.cal-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;box-sizing:border-box;} .cal-in input:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.cal-unit{font-size:13px;color:var(--muted);margin-top:6px;}
+.cal-tbl{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px;} .cal-tbl th,.cal-tbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top;} .cal-tbl th{font-weight:600;color:var(--muted);font-size:12px;}
+.cal-tbl tr.miss td:first-child{border-left:3px solid var(--red);padding-left:8px;} .cal-tbl tr.hit td:first-child{border-left:3px solid var(--green);padding-left:8px;}
+@media (max-width:520px){ .cal-in input{font-size:18px;} }
+</style>
+<div id="calGameModal" role="dialog" aria-modal="true" aria-label="Étalonner son incertitude">
+  <div class="qz-header"><div class="qz-title" id="calTitle">Étalonner son incertitude</div><button class="cg-close" id="calClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="calBar"></i></div>
+  <div class="qz-question" id="calQ"></div>
+  <div class="qz-feedback" id="calFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="calGo">Valider</button><span class="qz-pill" id="calScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  // v : valeur de référence ; max : largeur maximale d'un intervalle encore utile ; tol : tolérance relative sur une valeur approchée ; dec : décimales affichées
+  const ITEMS = [
+    { fr:"Âge de la limite Crétacé-Paléogène (fin des dinosaures non aviens)", en:'Age of the Cretaceous-Paleogene boundary', u:'Ma', v:66, max:40, dec:0 },
+    { fr:"Âge du début du Cambrien", en:'Age of the start of the Cambrian', u:'Ma', v:539, max:150, dec:0 },
+    { fr:"Âge du début du Jurassique", en:'Age of the start of the Jurassic', u:'Ma', v:201, max:60, dec:0 },
+    { fr:"Âge de la limite Permien-Trias (la plus grande extinction)", en:'Age of the Permian-Triassic boundary (largest extinction)', u:'Ma', v:252, max:60, dec:0 },
+    { fr:"Âge de la Terre", en:'Age of the Earth', u:TR('milliards d\'années','billion years'), v:4.54, max:2, dec:2 },
+    { fr:"Profondeur du forage le plus profond du monde (Kola SG-3)", en:'Depth of the deepest borehole in the world (Kola SG-3)', u:'m', v:12262, max:8000, dec:0 },
+    { fr:"Volume d'un baril de pétrole", en:'Volume of an oil barrel', u:TR('litres','litres'), v:159, max:120, dec:0 },
+    { fr:"Densité API de l'eau pure", en:'API gravity of pure water', u:'°API', v:10, max:20, dec:0 },
+    { fr:"Vitesse du son dans l'eau de mer", en:'Speed of sound in seawater', u:'m/s', v:1500, max:1500, tol:0.02, dec:0, approx:true },
+    { fr:"Masse volumique de l'eau de mer", en:'Density of seawater', u:'g/cm³', v:1.025, max:0.3, dec:3 },
+    { fr:"Salinité moyenne de l'eau de mer", en:'Mean salinity of seawater', u:'g/L', v:35, max:40, dec:0 },
+    { fr:"Pression due à 3 000 m d'eau de mer", en:'Pressure from 3,000 m of seawater', u:'bar', v:300, max:300, tol:0.02, dec:0, approx:true },
+    { fr:"Masse volumique du quartz", en:'Density of quartz', u:'g/cm³', v:2.65, max:1.5, dec:2 },
+    { fr:"Nombre de barils dans une tonne de brut moyen", en:'Number of barrels in a tonne of average crude', u:TR('barils','barrels'), v:7.33, max:6, dec:2 },
+    { fr:"Rayon de la Terre", en:'Radius of the Earth', u:'km', v:6371, max:5000, dec:0 },
+    { fr:"Altitude de l'Everest", en:'Height of Mount Everest', u:'m', v:8849, max:5000, dec:0 }
+  ];
+  const N = 10; let order = [], i = 0, hits = 0, rows = [], answered = false;
+  const num = t => { const x = parseFloat(String(t).replace(/\s/g,'').replace(',','.')); return isFinite(x) ? x : null; };
+  const fmt = (x, d) => x.toLocaleString(TR('fr-FR','en-GB'), { minimumFractionDigits:d||0, maximumFractionDigits:d||0 });
+  function start(){ order = ITEMS.map((_,k)=>k).sort(()=>Math.random()-.5).slice(0,N); i = 0; hits = 0; rows = []; $('calTitle').textContent = TR('Étalonner son incertitude','Calibrate your uncertainty'); $('calClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  function render(){
+    answered = false; const it = ITEMS[order[i]]; $('calBar').style.width = Math.round(100*i/N)+'%'; $('calFb').className = 'qz-feedback'; $('calFb').innerHTML = '';
+    $('calQ').innerHTML = `<span class="qz-kind">${TR('Estimation','Estimate')} ${i+1}/${N}</span><div class="cal-ask">${TR(it.fr, it.en)}</div>
+      <p class="cal-rule">${TR('Donnez un intervalle dont vous êtes sûr à 90 % qu\'il contient la valeur : ni trop étroit, ni assez large pour ne plus rien dire.','Give a range you are 90 % sure contains the value: not too narrow, and not so wide that it says nothing.')}</p>
+      <div class="cal-in"><label>${TR('Bas de l\'intervalle','Low end')}<input id="calLo" inputmode="decimal" autocomplete="off" aria-label="${TR('Bas de l\'intervalle','Low end')}"></label><label>${TR('Haut de l\'intervalle','High end')}<input id="calHi" inputmode="decimal" autocomplete="off" aria-label="${TR('Haut de l\'intervalle','High end')}"></label></div>
+      <div class="cal-unit">${TR('Unité : ','Unit: ')}<b>${it.u}</b></div>`;
+    $('calGo').textContent = TR('Valider','Check'); $('calScore').textContent = TR(`Dans l'intervalle : ${hits}/${i}`,`Inside the range: ${hits}/${i}`);
+    setTimeout(()=>$('calLo') && $('calLo').focus(), 50);
+  }
+  function check(){
+    const it = ITEMS[order[i]], lo = num($('calLo').value), hi = num($('calHi').value), fb = $('calFb');
+    if(lo===null || hi===null || lo>hi){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Intervalle incomplet','Incomplete range')}</span>${TR('Remplissez les deux bornes, le bas doit être inférieur ou égal au haut.','Fill in both ends; the low end must not exceed the high end.')}`; return; }
+    const tol = (it.tol||0)*it.v, inside = it.v+tol >= lo && it.v-tol <= hi, tooWide = (hi-lo) > it.max, counted = inside && !tooWide;
+    if(counted) hits++; rows.push({ it, lo, hi, inside, tooWide, counted }); answered = true;
+    fb.className = 'qz-feedback show ' + (counted ? 'ok' : 'ko');
+    fb.innerHTML = `<span class="qz-verdict">${counted ? TR('Dans l\'intervalle','Inside your range') : inside ? TR('Dedans, mais trop large pour servir','Inside, but too wide to be useful') : TR('Hors de l\'intervalle','Outside your range')}</span>`
+      + `${TR('Valeur de référence : ','Reference value: ')}<b>${it.approx ? '≈ ' : ''}${fmt(it.v, it.dec)} ${it.u}</b>. ${TR('Votre intervalle : ','Your range: ')}${fmt(lo, it.dec)} ${TR('à','to')} ${fmt(hi, it.dec)}.`
+      + (tooWide ? ` ${TR(`Un intervalle de plus de ${fmt(it.max, it.dec)} ${it.u} ne compte pas : il ne dit presque rien.`,`A range wider than ${fmt(it.max, it.dec)} ${it.u} does not count: it says almost nothing.`)}` : '');
+    $('calGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary');
+    $('calScore').textContent = TR(`Dans l'intervalle : ${hits}/${i+1}`,`Inside the range: ${hits}/${i+1}`);
+    $('calLo').disabled = true; $('calHi').disabled = true;
+  }
+  function finish(){
+    const r = mgScore('calib', hits, N, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = hits>=9 ? TR('Bien réglé. Visez 9 sur 10, pas 10 : si vous captez tout à chaque fois, vos intervalles sont sans doute plus larges que nécessaire.','Well tuned. Aim for 9 out of 10, not 10: if you always capture everything, your ranges are probably wider than needed.')
+      : hits>=7 ? TR('Presque : quelques bornes trop serrées. Élargissez un peu quand vous hésitez.','Close: a few ends were too tight. Widen a little when in doubt.')
+      : TR('Trop sûr de vous : un intervalle à 90 % devrait manquer la valeur environ une fois sur dix, pas trois ou quatre. C\'est le biais le plus courant, y compris chez les professionnels : des tests menés auprès de géoscientifiques et d\'ingénieurs pétroliers (Capen, 1976) l\'ont montré.','Overconfident: a 90 % range should miss about one time in ten, not three or four. This is the most common bias, even among professionals: tests with geoscientists and petroleum engineers (Capen, 1976) showed it.');
+    const tbl = `<table class="cal-tbl"><thead><tr><th>${TR('Grandeur','Quantity')}</th><th>${TR('Votre intervalle','Your range')}</th><th>${TR('Référence','Reference')}</th></tr></thead><tbody>`
+      + rows.map(x=>`<tr class="${x.counted?'hit':'miss'}"><td>${TR(x.it.fr, x.it.en)}</td><td>${fmt(x.lo,x.it.dec)} – ${fmt(x.hi,x.it.dec)}${x.tooWide?' ('+TR('trop large','too wide')+')':''}</td><td>${x.it.approx?'≈ ':''}${fmt(x.it.v,x.it.dec)} ${x.it.u}</td></tr>`).join('') + '</tbody></table>';
+    $('calBar').style.width = '100%'; $('calFb').className = 'qz-feedback'; $('calFb').innerHTML = '';
+    $('calQ').innerHTML = mgResultHtml({ score:hits, max:N, verdict, kicker:TR('Bilan d\'étalonnage','Calibration summary'), best, record:r.record }) + tbl;
+    $('calGo').textContent = TR('Rejouer','Play again'); $('calScore').textContent = ''; answered = 'end';
+  }
+  $('calGo').addEventListener('click', ()=>{ if(answered==='end') return start(); if(!answered) return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('calGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); if(e.target.id==='calLo' && $('calHi') && !$('calHi').value) $('calHi').focus(); else $('calGo').click(); } });
+  $('calOpenBtn').addEventListener('click', ()=>{ $('calGameModal').classList.add('open'); start(); });
+  $('calClose').addEventListener('click', ()=>$('calGameModal').classList.remove('open'));
+  window.__calItems = ITEMS;
 })();
 </script>
 
