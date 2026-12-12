@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.241</title>
+<title>GeoExplorer V5.242</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -11710,7 +11710,7 @@ function coachTagPlace(el){
 }
 function guideCoachApply(g){
   if(_coachEl){ _coachEl.classList.remove('coach-hl','gx-halo'); _coachEl = null; coachTagPlace(null); }
-  const cap = document.getElementById('guideCoach'); if(!cap) return;
+  const cap = document.getElementById('guideCoach'); if(!cap){ G.guideWaiting = false; return; }   // V5.242 : guide masqué = pas de légende, donc plus d'attente (le temps restait figé pour toujours)
   const endOn = document.getElementById('endScreen')?.style.display==='flex', info = (G.simple && !guideHidden && !endOn) ? guideCoachInfo(g) : null;
   cap.textContent = info ? info.text : ''; G.guideWaiting = !!(info && info.el);
   if(info && info.el){ info.el.classList.add('coach-hl','gx-halo'); _coachEl = info.el; coachTagPlace(info.el); const sig = info.text; if(sig!==_coachSig){ _coachSig = sig; try { info.el.scrollIntoView({block:'nearest', inline:'nearest', behavior:'smooth'}); } catch(e){} } }

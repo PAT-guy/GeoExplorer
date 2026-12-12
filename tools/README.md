@@ -1491,3 +1491,6 @@ Puits de développement : le panneau du bloc annonce le temps restant avant le r
 
 ## V5.241 : RIG dans le Bloc, fin de la planification de forage
 La carte RIG (installer un RIG ou une plateforme, voir la portée et les puits rattachés) s'affiche aussi dans le panneau du Bloc pour un puits productif, en plus de l'onglet Études. L'outil « Planifier un forage » est retiré (bouton, mode de carte, contour vert, ligne « Campagne planifiée » du résumé de forage, fonction `gsCampaign` et ses tests). Le conseil « Planifier le forage » du bloc « Que faire ? » reste : c'est une recommandation, pas l'outil.
+
+## V5.242 : guide masqué en Découverte, audits de modes
+En Découverte, `guideCoachApply` sortait sans remettre `G.guideWaiting` à faux quand le guide était masqué (la légende n'existe plus) : le temps restait figé pour toujours. Corrigé, test `guide_masque_temps.js`. `partie_eco_audit.js [mode] [graine]` joue l'économie d'un champ (carotte, lame mince, 3 puits de développement, RIG, satellites horizontaux, 36 mois) sur écran de téléphone.
