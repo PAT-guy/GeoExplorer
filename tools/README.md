@@ -1482,3 +1482,6 @@ Bloc final du style : `text-align:justify` sur le corps et les conteneurs de tex
 
 ## V5.238 : derrick de l'accueil et audit de partie complète
 Le derrick de l'accueil (écran large) se place à droite de tous les textes de description des niveaux, avant les repères de durée alignés à droite, pour ne plus traverser le texte. `tools/tests/partie_complete_audit.js [mode] [graine]` joue une partie complète sur un écran de 390×844 et signale erreurs JS, débordement horizontal, fenêtres sans défilement, boutons hors écran et cibles tactiles trop petites. Limite : il pilote le jeu par son API (pas par des clics) et joue un forage naïf, donc peu de puits productifs.
+
+## V5.239 : lithologie de la carotte et gravimétrie sur la carte
+Après la carotte d'un sondage stratigraphique, le panneau du bloc affiche « Log géologique de la carotte » (colonne lithologique, sans les courbes) sans qu'il faille acheter la diagraphie ; la diagraphie reste une étude à part pour les courbes. La gravimétrie ne laisse plus de repère dans le coin des cases ni de pastille dans la légende « Sondés » (elle couvre presque toute la carte). Test : `tools/tests/sondage_log.js`.
