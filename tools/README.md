@@ -1406,3 +1406,46 @@ Limite connue : la fiche n'existe qu'en français.
 ## V5.216 : menu burger de l'accueil
 
 Le bloc d'outils du bas de l'accueil (qui n'apparaissait qu'après « Plus ») est remplacé par un bouton ☰ fixe en haut à droite (`#homeBurgerBtn`) qui ouvre `#homeBurgerPanel` : Infos et glossaire, Tutoriel, Importer une partie, Faire un retour. Les ids des boutons sont inchangés ; ils ne sont visibles qu'après ouverture du burger, d'où les `click('#homeBurgerBtn')` ajoutés dans `accueil_v209`, `export_import`, `quiz_tuto`, `retours`. Le menu pause en partie est inchangé.
+
+## V5.217 : derrick sur la ligne de forage de l'accueil, « Reprendre » déplacé
+
+La ligne pointillée de l'accueil (`#menu.simple::after`, ordinateur seulement) part désormais 38 px plus bas et un derrick SVG (`#menuDerrick`, couleur rouille, mêmes variables `--dx`/`--dt` que la ligne) occupe cet espace : il se lit comme le trou de forage qui descend vers le mode choisi. `#menuDerrick` est un élément SVG : `hidden` se pose avec `setAttribute`, pas avec la propriété (qui n'existe pas sur SVG). Le bloc `.home-resume` (boutons « Reprendre ») quitte le haut de l'écran, que la ligne traversait, pour se placer juste au-dessus de la barre DÉMARRER.
+
+## V5.218 : log absent après un sondage carotté
+
+Un sondage stratigraphique carotté n'a pas de log tant que la diagraphie (étude payante à part, `stratiLog`, 90 k$) n'est pas faite : c'est voulu (la carotte donne la lithologie, le log donne les courbes). Mais le panneau du bloc n'affichait alors rien, sans explication. Il montre maintenant une carte « Diagraphie du sondage » (`#stratiNoLog`) qui dit pourquoi le log manque et propose l'étude (`#stratiNoLogBtn`). Test : `tools/tests/sondage_log.js`.
+
+Même version : pastilles d'études de la carte. Le sondage stratigraphique n'avait aucun symbole (`b.strati` n'est pas une étude) et les pastilles de `.slot-tl` étaient toutes des carrés identiques, la gravimétrie (présente sur presque tous les blocs) occupant les trois places. Ajouts : type `strati` dans `SOND_TYPES` (anneau creux, donc « trou »), formes propres à chaque étude dans `.slot-tl` (cercle carotte, losange Rock-Eval, barre fine log, barre plate 2D, triangle atténué gravimétrie) et tri `SOND_PRIO` : sondage, log, carotte, Rock-Eval, 3D, 2D, puis gravimétrie en dernier. Limite : aux zooms S, XS et T la case est trop petite, `.slot-tl` reste masqué. Test : `tools/tests/pastilles_sondage.js`.
+
+## V5.219 : cartes « ce que vous savez »
+
+Texte des cartes `.kcard` justifié (césure automatique, la page est en `lang="fr"`). Une ligne `.k-legend` sous la grille définit les trois états : Confirmé (mesuré par un forage), Indice (estimé par les études, avec marge d'erreur), Inconnu (aucune étude). Traduction anglaise de « Indice » corrigée en « Clue » (« Index » était un faux ami) et « Inconnu » devient « Unknown » en anglais.
+
+## V5.220 : couleur UV de la lame mince selon le vrai °API
+
+`lmParams` lisait le °API dans `fluidCfg`, qui ne renvoie que `pf` et `gasPerBbl` : le °API valait donc toujours 35 et la fluorescence était toujours jaune-vert, quelle que soit l'huile. Elle lit maintenant `b.well.fp` (ou `fluidParams` si l'option « fluides avancés » est active). Sans cette option, le jeu ne modélise pas le °API et la lame reste à 35 °API. Test de mesure : `tools/tests/lame_uv_fluorescence.js` (réservoirs fabriqués de l'aquifère au très riche, gaz, couleurs selon le °API, puis vrais blocs forés et carottés).
+
+## V5.221 : halo de fluorescence sur la lame UV
+
+La part de la lame qui fluoresce vaut porosité × saturation en huile (22 % × 70 % donne 15 %) : c'est exact pour une lame mince, mais une photo UV réelle paraît plus lumineuse (films d'huile sur les grains, lumière diffusée). `lmDrawOut` reçoit un paramètre `bloom` : en mode UV avec de l'huile, une copie floue de l'image (réduction puis agrandissement lissé, sans `ctx.filter`, donc aussi sur Safari) est ajoutée en mode `lighter` à 45 %. Effet mesuré modeste (+1 point de surface lumineuse) ; il se voit surtout comme un adoucissement autour des pores.
+
+## V5.222 : « Indices HC » sur la carte Réservoir
+
+Quand la carotte fluoresce sous UV (`estimate.core.odour`, déjà générée), la carte « Réservoir » de « ce que vous savez » porte une pastille : « Indices HC » si la carotte contient de l'huile (saturation mesurée), « Traces UV » sinon (migration passée sans accumulation, piège volontaire du jeu). `blockKnowledge` devient un habillage de `blockKnowledgeRaw` pour couvrir aussi les blocs forés. Aucun tirage aléatoire ajouté, les parties existantes ne changent pas. Test : `tools/tests/indices_hc_reservoir.js` (le cas « traces » n'apparaît pas sur la graine du test : non couvert en pratique).
+
+## V5.223 : cartes « ce que vous savez » après un sondage
+
+Un sondage stratigraphique restait sur « Inconnu » partout. `blockKnowledgeTag` renseigne maintenant la colonne traversée : réservoir **Confirmé** après la carotte (porosité, perméabilité mesurées, toit via le log), couverture et roche-mère **Indice** (nature connue, mais le sondage est foré hors du sommet du piège : étanchéité et charge sous le piège non testées), roche-mère **Confirmée** après une Rock-Eval du sondage. Le piège reste ce que disent gravimétrie et sismique. Correction liée : `updateBlockEstimate` perdait `structPos` dès qu'un log existait, la carte Piège retombait sur « Inconnu » après la diagraphie du sondage. Test : `tools/tests/cartes_sondage.js`. Un bloc foré (puits ou puits sec) était déjà tout en « Confirmé » (`blockKnowledgeRaw`) ; non reproduit.
+
+## V5.224 : trois niveaux « où et comment on sait »
+
+Cartes « ce que vous savez » : « Confirmé / Indice / Inconnu » devient « Mesuré ici / Estimé / Inconnu », avec une forme en plus de la couleur (✓, ≈, ?, en `::before` sur `.kst`). Un puits sec ne « confirme » plus un « facteur réel » : le texte dit ce qui a été testé à cet endroit (piège, réservoir, couverture « favorable / moyen / défavorable » et le pourcentage entre parenthèses). Chaque carte non mesurée reçoit deux lignes repliées (« Doute » et « Pour lever le doute », générales, sans prix et sans désigner l'étude à acheter en premier) ; le texte long de la faille est replié sous « Détails ». Entrée de glossaire et paragraphe de la fiche enseignant ajoutés le même jour. Les classes CSS `conf`, `ind`, `inc` ne changent pas. Tests adaptés : `cartes_sondage`, `ergonomie`.
+
+## V5.225 : liste unique des mini-jeux
+Le modal d'accueil et l'onglet Mini-jeux listent les mêmes 16 jeux (Géologue de sonde et Portée et variogramme manquaient dans le modal). Table `MG_META` (durée, format, niveau Découverte/Courant/Avancé) appliquée aux deux par `mgMetaApply()`. Emoji retirés des titres. Test : `node tools/tests/minijeux_liste_unique.js`. Les niveaux sont une proposition pédagogique, à valider.
+V5.226 : habillage du modal Mini-jeux : cartes en grille (titre, niveau en trois points, questions, durée et format, pastille d'état), bouton « Pour vous » en encre pleine, légende des niveaux, progression sur deux lignes, en-tête collant avec Fermer, couleurs de thèmes tirées de la palette (encre, bleu, rouge, vert, la rouille reste aux probabilités).
+
+## V5.227 : registre des mini-jeux et scores communs
+`MINIGAMES` (index.html) est l'unique table des 16 jeux : clé, groupe, noms FR et EN, durée, format, niveau, ligne de repli, bouton d'ouverture. Elle construit la liste de l'accueil (`mgBuildList`), la méta (`mgMetaApply`) et l'ouverture (`mgOpen`). Les cartes de l'onglet Mini-jeux gardent leurs descriptions écrites à la main : la parité des deux listes est vérifiée par `minijeux_liste_unique.js`.
+Scores : `mgBest(k)`, `mgScore(k, s, n, {zero})` et `mgDone(k)` remplacent les cinq copies. Les clés de stockage `geoexplorer_quiz_best_<clé>` sont inchangées, donc les scores existants survivent. Les quatre jeux jusque-là sans note (assembler un prospect, atelier diagraphies, portée et variogramme, géologue de sonde) enregistrent un score ou « terminé ». La progression compte donc 16 jeux sur 16.
+Test : `node tools/tests/minijeux_scores.js`. Tests réalignés : `minijeux_conseil.js` (compteur), `quiz_lames.js` (16 jeux).

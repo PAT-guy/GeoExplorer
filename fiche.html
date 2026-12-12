@@ -384,6 +384,8 @@ récif       0,6 × sable</div></div>
       <h3 style="margin-top:14px">Couverture <code>sealFactor</code></h3><div class="formula" style="font-size:13px">clamp((0,15 + faciès × 0,8) × litho × fuite ; 0,08 ; 0,95)</div>
       <p style="font-size:14.5px;margin:0"><code>litho</code> : 1,18 pour sel et anhydrite ; argile : 1 + (vshale − 77)/35 × 0,35, borné de 0,78 à 1,15.</p></div>
   </div>
+  <h3 style="margin-top:22px">Ce que le joueur sait : trois niveaux</h3>
+  <p style="font-size:14.5px">Sur la fiche d'un bloc, chaque ingrédient (piège, réservoir, couverture, roche-mère, faille) porte un état, avec une forme en plus de la couleur : <b>✓ Mesuré ici</b> (une carotte, un log ou un forage a vu la roche, au point du trou), <b>≈ Estimé</b> (une étude à distance le suggère, avec une marge d'erreur) et <b>? Inconnu</b> (aucune étude). Un puits sec « mesure » que ce piège, à cet endroit, n'a pas livré : il ne mesure pas le piège voisin. Un sondage stratigraphique mesure le réservoir à son emplacement, mais il est foré à côté du sommet : couverture et charge y restent « estimées ». Sous chaque carte, deux lignes repliées disent le doute et ce qui le lèverait, sans désigner l'étude à acheter en premier.</p>
   <h3 style="margin-top:22px">Étanchéité d'une faille</h3>
   <p>On calcule la part d'argile qui glisse en face du réservoir (Shale Gouge Ratio). Une faille avec <code>s ≥ 0,6</code> piège. Avec <code>s &lt; 0,3</code> et traversant la couverture, elle fait fuir le bloc voisin.</p>
   <div class="formula">SGR = Σ(épaisseur × vshale) / Σ(épaisseur) × gouge
