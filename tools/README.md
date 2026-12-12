@@ -1443,3 +1443,4 @@ Cartes « ce que vous savez » : « Confirmé / Indice / Inconnu » devient « M
 
 ## V5.225 : liste unique des mini-jeux
 Le modal d'accueil et l'onglet Mini-jeux listent les mêmes 16 jeux (Géologue de sonde et Portée et variogramme manquaient dans le modal). Table `MG_META` (durée, format, niveau Découverte/Courant/Avancé) appliquée aux deux par `mgMetaApply()`. Emoji retirés des titres. Test : `node tools/tests/minijeux_liste_unique.js`. Les niveaux sont une proposition pédagogique, à valider.
+V5.226 : habillage du modal Mini-jeux : cartes en grille (titre, niveau en trois points, questions, durée et format, pastille d'état), bouton « Pour vous » en encre pleine, légende des niveaux, progression sur deux lignes, en-tête collant avec Fermer, couleurs de thèmes tirées de la palette (encre, bleu, rouge, vert, la rouille reste aux probabilités).
