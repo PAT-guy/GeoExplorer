@@ -14,7 +14,7 @@ const { chromium } = require('playwright'); const path = require('path');
     return o; });
   console.log(JSON.stringify(R));
   ok(R.locks >= 2 && R.lockCard === 'dashed' && R.lockDesc, 'études verrouillées : ligne compacte, bordure pointillée, sans description ('+R.locks+')');
-  ok(R.kAlign === 'left' || R.kAlign === 'start', 'cartes étroites alignées à gauche sur téléphone ('+R.kAlign+')');
+  ok(R.kAlign === 'justify', 'cartes étroites justifiées sur téléphone, sans césure (V5.236) ('+R.kAlign+')');
   ok(R.short[0] === 'Sables argiles' && R.short[1] === 'Argiles Miocène' && R.short[2] === 'Marnes Crétacé' && R.short[3] === 'Socle de rift', 'noms courts : '+R.short.join(' | '));
   ok(R.short.every(s=>s.length<=15 && !/ et /.test(s)), 'noms courts de 15 signes au plus, sans mot de liaison pendu');
   ok(errs.length===0, 'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();
