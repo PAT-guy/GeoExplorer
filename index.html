@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.237</title>
+<title>GeoExplorer V5.238</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -12687,7 +12687,16 @@ function homeDrillUpdate(){
     if(!sub || !logo || !band || band.dataset.mode==='tp'){ menu.style.setProperty('--dh','0px'); if(der) der.setAttribute('hidden',''); return; }
     const mr = menu.getBoundingClientRect(), sr = sub.getBoundingClientRect(), lr = logo.getBoundingClientRect(), br = band.getBoundingClientRect();
     const y0 = sr.bottom - mr.top + menu.scrollTop + 6 + 38, y1 = br.top - mr.top + menu.scrollTop;
-    menu.style.setProperty('--dx', (lr.left + lr.width/2 - mr.left)+'px'); menu.style.setProperty('--dt', y0+'px'); menu.style.setProperty('--dh', Math.max(0, y1 - y0)+'px'); if(der) der.removeAttribute('hidden');
+    // V5.238 : le derrick se décale à droite des textes des niveaux (descriptions) pour ne pas les traverser, sans passer sur les repères de durée alignés à droite
+    let cx = lr.left + lr.width/2;
+    try {
+      let textR = -1, metaL = Infinity;
+      document.querySelectorAll('#quickModes .q-mode').forEach(m=>{ if(!m.getClientRects().length) return;
+        m.querySelectorAll('b, span:not(.qm-keep)').forEach(e=>{ if(e.closest('i')) return; const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(); if(r.width && r.bottom > sr.bottom - 2) textR = Math.max(textR, r.right); });
+        const it = m.querySelector('i'); if(it){ const rg = document.createRange(); rg.selectNodeContents(it); const r = rg.getBoundingClientRect(); if(r.width) metaL = Math.min(metaL, r.left); } });
+      if(textR > 0 && cx < textR + 18){ const want = textR + 22; cx = (metaL - 18 > want) ? want : (metaL < Infinity && metaL - textR > 40 ? (textR + metaL)/2 : cx); }
+    } catch(e){}
+    menu.style.setProperty('--dx', (cx - mr.left)+'px'); menu.style.setProperty('--dt', y0+'px'); menu.style.setProperty('--dh', Math.max(0, y1 - y0)+'px'); if(der) der.removeAttribute('hidden');
   } catch(e){}
 }
 window.addEventListener('resize', homeDrillUpdate);
