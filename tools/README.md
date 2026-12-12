@@ -1440,3 +1440,6 @@ Un sondage stratigraphique restait sur « Inconnu » partout. `blockKnowledgeTag
 ## V5.224 : trois niveaux « où et comment on sait »
 
 Cartes « ce que vous savez » : « Confirmé / Indice / Inconnu » devient « Mesuré ici / Estimé / Inconnu », avec une forme en plus de la couleur (✓, ≈, ?, en `::before` sur `.kst`). Un puits sec ne « confirme » plus un « facteur réel » : le texte dit ce qui a été testé à cet endroit (piège, réservoir, couverture « favorable / moyen / défavorable » et le pourcentage entre parenthèses). Chaque carte non mesurée reçoit deux lignes repliées (« Doute » et « Pour lever le doute », générales, sans prix et sans désigner l'étude à acheter en premier) ; le texte long de la faille est replié sous « Détails ». Entrée de glossaire et paragraphe de la fiche enseignant ajoutés le même jour. Les classes CSS `conf`, `ind`, `inc` ne changent pas. Tests adaptés : `cartes_sondage`, `ergonomie`.
+
+## V5.225 : liste unique des mini-jeux
+Le modal d'accueil et l'onglet Mini-jeux listent les mêmes 16 jeux (Géologue de sonde et Portée et variogramme manquaient dans le modal). Table `MG_META` (durée, format, niveau Découverte/Courant/Avancé) appliquée aux deux par `mgMetaApply()`. Emoji retirés des titres. Test : `node tools/tests/minijeux_liste_unique.js`. Les niveaux sont une proposition pédagogique, à valider.
