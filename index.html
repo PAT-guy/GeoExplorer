@@ -18,6 +18,7 @@ const MINIGAMES = [
   { k:'gs', btn:'gsOpenBtn', grp:'risque', fr:'Portée et variogramme', en:'Range and variogram', min:'4', fmt:'Réglage', lvl:2, sub:['',''] },
   { k:'cards', btn:'cardGameOpenBtn', grp:'risque', fr:'Assembler un prospect', en:'Build a prospect', min:'2', fmt:'Jeu de cartes', lvl:0, sub:['',''] },
   { k:'calib', btn:'calOpenBtn', grp:'risque', fr:'Étalonner son incertitude', en:'Calibrate your uncertainty', min:'3', fmt:'Estimation', lvl:1, sub:['10 estimations','10 estimates'] },
+  { k:'portefeuille', btn:'pfOpenBtn', grp:'risque', fr:'Choisir son portefeuille', en:'Pick your portfolio', min:'3', fmt:'Décision', lvl:1, sub:['3 manches','3 rounds'] },
   { k:'faille', grp:'risque', fr:'Cette faille scelle-t-elle ?', en:'Does this fault seal?', min:'3', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
   { k:'analyses', grp:'risque', fr:"Atelier d'analyses", en:'Analysis workshop', min:'3', fmt:'Quiz', lvl:2, sub:['8 questions','8 questions'] },
   { k:'forage', grp:'forer', fr:'Dimensionner son forage', en:'Size your well', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
@@ -26,7 +27,7 @@ const MINIGAMES = [
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
 // V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
-const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
 const MG_SIMS = ['rigModal','wsgModal'];
 function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
 function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
@@ -43,7 +44,7 @@ window.addEventListener('load', ()=>{ MG_MODALS.forEach(m=>{ const el = document
     if(window.__mgFromList){ window.__mgFromList = false; document.getElementById('quickMiniBtn')?.click(); }
     if(window.__mgResume){ const sp = window.__mgResume; window.__mgResume = 0; try { if(G.speed===0) setSpeed(sp); } catch(e){} } }).observe(el, { attributes:true, attributeFilter:['class'] }); }); });
 const MG_BY_KEY = {}; MINIGAMES.forEach(g=>{ MG_BY_KEY[g.k] = g; });
-const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Estimation':'Estimation','Simulation':'Simulation' };
+const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Estimation':'Estimation','Décision':'Decision','Simulation':'Simulation' };
 // Score commun : {s, n} meilleur résultat par clé ; {s:1, n:1, done:true} pour un jeu sans note. Les clés historiques sont conservées.
 function mgBest(k){ try { return JSON.parse(localStorage.getItem('geoexplorer_quiz_best_'+k)||'null'); } catch(e){ return null; } }
 function mgScore(k, s, n, o){ o = o || {}; const prev = mgBest(k), record = (o.zero || s>0) && (!prev || prev.done || s/n > prev.s/prev.n);
@@ -75,7 +76,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.231</title>
+<title>GeoExplorer V5.232</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1685,6 +1686,11 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div class="mode-name">Cette faille scelle-t-elle ?</div>
         <div class="mode-desc">Faites les calculs d'étanchéité d'une faille : fenêtre de fuite du diagramme d'Allan, SGR, verdict, rejet critique, marche ou rampe, piège ou drain. Sur de vraies colonnes du jeu, avec la correction détaillée.</div>
         <div class="mode-stats">Durée <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="pfOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Choisir son portefeuille" data-en="Pick your portfolio">Choisir son portefeuille</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Cinq prospects, un budget qui ne permet pas de tout forer, trois manches. Chaque prospect a une chance de succès, un coût et une valeur. Vous choisissez ceux que vous forez, on compare votre gain espéré au meilleur portefeuille possible, puis le tirage montre que le hasard ne juge pas la décision." data-en="Five prospects, a budget too small to drill them all, three rounds. Each prospect has a chance of success, a cost and a value. You pick the ones to drill, your expected gain is compared with the best possible portfolio, then the draw shows that luck does not judge the decision.">Cinq prospects, un budget qui ne permet pas de tout forer, trois manches. Chaque prospect a une chance de succès, un coût et une valeur. Vous choisissez ceux que vous forez, on compare votre gain espéré au meilleur portefeuille possible, puis le tirage montre que le hasard ne juge pas la décision.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span><span class="i18n" data-fr="Décision" data-en="Decision">Décision</span></span></div>
       </div>
       <div class="mode-card mg-card" id="calOpenBtn" style="cursor:pointer;">
         <div class="mode-name"><span class="i18n" data-fr="Étalonner son incertitude" data-en="Calibrate your uncertainty">Étalonner son incertitude</span></div>
@@ -13679,6 +13685,92 @@ function _doStartGame(){
   });
   document.getElementById('cgNewHandBtn').addEventListener('click', cgRenderHand);
   document.getElementById('cgDrillBtn').addEventListener('click', cgResolve);
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Choisir son portefeuille » (V5.232) : cinq prospects, un budget, trois manches.
+     Indépendant de G et des blocs. La valeur espérée n'est pas affichée : c'est au joueur de la juger.
+     ===================================================================== -->
+<style>
+#pfGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#pfGameModal.open{display:flex;}
+#pfGameModal .pf-rule{font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 10px;}
+.pf-budget{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;margin:6px 0 10px;} .pf-budget b{font-family:var(--mono);} .pf-budget.over b.pf-used{color:var(--red);}
+.pf-list{display:grid;gap:8px;}
+.pf-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;text-align:left;width:100%;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14px var(--sans);cursor:pointer;min-height:64px;}
+.pf-card:hover{border-color:var(--ink);} .pf-card:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.pf-card[aria-pressed=true]{border-color:var(--ink);border-left-color:var(--ink);background:var(--panel);box-shadow:inset 0 0 0 1px var(--ink);}
+.pf-card .pf-n{font-weight:600;font-size:14.5px;} .pf-card .pf-d span{white-space:nowrap;margin-right:14px;display:inline-block;} .pf-card .pf-d{grid-column:1;font-size:13px;color:var(--muted);line-height:1.45;} .pf-card .pf-tick{grid-column:2;grid-row:1/3;font-size:12px;font-weight:700;letter-spacing:.05em;border:1px solid var(--line-strong);border-radius:99px;padding:3px 10px;color:var(--muted);}
+.pf-card[aria-pressed=true] .pf-tick{background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
+.pf-tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;} .pf-tbl th,.pf-tbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right;} .pf-tbl th:first-child,.pf-tbl td:first-child{text-align:left;} .pf-tbl th{font-weight:600;color:var(--muted);font-size:12px;}
+.pf-tbl tr.pick td:first-child{border-left:3px solid var(--ink);padding-left:8px;} .pf-pos{color:var(--green);} .pf-neg{color:var(--red);}
+.pf-draw{margin-top:10px;font-size:13.5px;line-height:1.55;}
+</style>
+<div id="pfGameModal" role="dialog" aria-modal="true" aria-label="Choisir son portefeuille">
+  <div class="qz-header"><div class="qz-title" id="pfTitle">Choisir son portefeuille</div><button class="cg-close" id="pfClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="pfBar"></i></div>
+  <div class="qz-question" id="pfQ"></div>
+  <div class="qz-feedback" id="pfFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="pfGo">Valider</button><span class="qz-pill" id="pfScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const NAMES = [['Anticlinal de la plaine','Plain anticline'],['Faille bordière','Border fault'],['Récif frangeant','Fringing reef'],['Biseau stratigraphique','Stratigraphic pinch-out'],['Chenal sableux','Sand channel'],['Dôme de sel','Salt dome'],['Piège mixte nord','Northern combination trap'],['Horst central','Central horst']];
+  const ROUNDS = 3; let rnd = 0, pcts = [], R = null, phase = 'pick', seed = null;
+  const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const shuf = a => { const b = a.slice(); for(let i=b.length-1;i>0;i--){ const j = Math.floor(rng()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; };
+  const m1 = x => x.toLocaleString(TR('fr-FR','en-GB'), { minimumFractionDigits:1, maximumFractionDigits:1 });
+  function emv(x){ return x.p*x.v - x.c; }
+  function newRound(){
+    const ks = shuf([0.6, 0.85, 1.3, 1.7, 2.3]).map(k => k + (rng()-.5)*0.2), nm = shuf(NAMES).slice(0,5);
+    const items = ks.map((k,i)=>{ const p = Math.round((0.08 + rng()*0.52)*100)/100, c = 4 + Math.floor(rng()*21), v = Math.max(c+1, Math.round(c*k/p)); return { id:i, nm:nm[i], p, c, v }; });
+    const sumC = items.reduce((t,x)=>t+x.c,0), maxC = Math.max(...items.map(x=>x.c)), B = Math.max(maxC, Math.round(sumC*0.5));
+    let best = 0, bestSet = [];   // meilleur sous-ensemble : 2^5 possibilités
+    for(let m=0;m<32;m++){ let c = 0, e = 0; for(let i=0;i<5;i++) if(m>>i&1){ c += items[i].c; e += emv(items[i]); } if(c<=B && e>best){ best = e; bestSet = items.filter((_,i)=>m>>i&1).map(x=>x.id); } }
+    return { items, B, best, bestSet, sel:new Set() };
+  }
+  const used = () => [...R.sel].reduce((t,id)=>t+R.items[id].c, 0);
+  function start(){ rnd = 0; pcts = []; $('pfTitle').textContent = TR('Choisir son portefeuille','Pick your portfolio'); $('pfClose').textContent = TR('✕ Fermer','✕ Close'); R = newRound(); phase = 'pick'; render(); }
+  function render(){
+    $('pfBar').style.width = Math.round(100*rnd/ROUNDS)+'%'; $('pfFb').className = 'qz-feedback'; $('pfFb').innerHTML = '';
+    $('pfQ').innerHTML = `<span class="qz-kind">${TR('Manche','Round')} ${rnd+1}/${ROUNDS}</span>
+      <p class="pf-rule">${TR('Vous avez un budget et cinq prospects. Chaque prospect a une chance de succès et, si ça réussit, une valeur. Choisissez ceux que vous forez : le but est le meilleur gain espéré, pas le plus gros lot ni la plus grosse chance.','You have a budget and five prospects. Each has a chance of success and, if it works, a value. Pick the ones you drill: the goal is the best expected gain, not the biggest prize nor the highest chance.')}</p>
+      <div class="pf-budget" id="pfBud"></div><div class="pf-list">${R.items.map(x=>`<button type="button" class="pf-card" data-id="${x.id}" aria-pressed="false"><span class="pf-n">${TR(x.nm[0],x.nm[1])}</span><span class="pf-tick">${TR('FORER','DRILL')}</span><span class="pf-d"><span>${TR('Chance','Chance')} <b>${Math.round(x.p*100)} %</b></span><span>${TR('Coût','Cost')} <b>${x.c} M$</b></span><span>${TR('Valeur si succès','Value if success')} <b>${x.v} M$</b></span></span></button>`).join('')}</div>`;
+    $('pfQ').querySelectorAll('.pf-card').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='pick') return; const id = +b.dataset.id; if(R.sel.has(id)) R.sel.delete(id); else R.sel.add(id); b.setAttribute('aria-pressed', R.sel.has(id)); budget(); }));
+    $('pfGo').textContent = TR('Valider le portefeuille','Confirm the portfolio'); budget();
+  }
+  function budget(){ const u = used(), over = u > R.B; const el = $('pfBud'); if(!el) return; el.className = 'pf-budget' + (over ? ' over' : '');
+    el.innerHTML = `<span>${TR('Budget','Budget')}</span><span><b class="pf-used">${u}</b> / <b>${R.B}</b> M$${over ? ' · ' + TR('dépassé','exceeded') : ''}</span>`; $('pfScore').textContent = rnd ? TR(`Manches : ${pcts.map(p=>p+' %').join(', ')}`,`Rounds: ${pcts.map(p=>p+' %').join(', ')}`) : ''; }
+  function validate(){
+    if(used() > R.B){ $('pfFb').className = 'qz-feedback show ko'; $('pfFb').innerHTML = `<span class="qz-verdict">${TR('Budget dépassé','Budget exceeded')}</span>${TR('Retirez un prospect : le coût total doit rester dans le budget.','Remove a prospect: the total cost must stay within the budget.')}`; return; }
+    phase = 'result'; const ev = [...R.sel].reduce((t,id)=>t+emv(R.items[id]), 0), pct = R.best>0 ? Math.round(100*Math.max(0, ev)/R.best) : 0; pcts.push(pct);
+    const draws = [...R.sel].map(id=>{ const x = R.items[id], ok = rng() < x.p; return { x, ok }; }), real = draws.reduce((t,d)=>t + (d.ok ? d.x.v - d.x.c : -d.x.c), 0);
+    const rows = R.items.map(x=>{ const e = emv(x), pick = R.sel.has(x.id), opt = R.bestSet.includes(x.id); return `<tr class="${pick?'pick':''}"><td>${TR(x.nm[0],x.nm[1])}${opt?' ★':''}</td><td>${Math.round(x.p*100)} %</td><td>${x.c}</td><td>${x.v}</td><td class="${e>=0?'pf-pos':'pf-neg'}">${m1(e)}</td></tr>`; }).join('');
+    const none = R.sel.size===0;
+    $('pfQ').querySelectorAll('.pf-card').forEach(b=>{ b.disabled = true; });
+    $('pfFb').className = 'qz-feedback show ' + (pct>=90 ? 'ok' : 'ko');
+    $('pfFb').innerHTML = `<span class="qz-verdict">${TR('Votre portefeuille vaut','Your portfolio is worth')} ${pct} % ${TR('du meilleur possible','of the best possible')}</span>`
+      + `${TR('Gain espéré du vôtre : ','Expected gain of yours: ')}<b>${m1(ev)} M$</b>. ${TR('Meilleur portefeuille : ','Best portfolio: ')}<b>${m1(R.best)} M$</b> (★).`
+      + `<table class="pf-tbl"><thead><tr><th>${TR('Prospect','Prospect')}</th><th>${TR('Chance','Chance')}</th><th>${TR('Coût','Cost')}</th><th>${TR('Valeur','Value')}</th><th>${TR('Gain espéré','Expected gain')}</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<div class="pf-draw">${none ? TR('Aucun forage : aucun tirage.','No drilling: no draw.') : `<b>${TR('Tirage réel : ','Actual draw: ')}</b>${draws.map(d=>`${TR(d.x.nm[0],d.x.nm[1])} ${d.ok ? TR('productif','productive') : TR('sec','dry')}`).join(', ')}. ${TR('Résultat net : ','Net result: ')}<b class="${real>=0?'pf-pos':'pf-neg'}">${m1(real)} M$</b>. ${TR('Le tirage ne juge pas la décision : un bon portefeuille peut perdre, un mauvais peut gagner.','The draw does not judge the decision: a good portfolio can lose, a poor one can win.')}`}</div>
+      <p class="pf-rule" style="margin-top:8px;">${TR('Gain espéré = chance × valeur − coût. Un prospect à forte chance peut être mauvais si sa valeur est faible, un prospect à 10 % peut être excellent si sa valeur est grande.','Expected gain = chance × value − cost. A high-chance prospect can be poor if its value is low; a 10 % prospect can be excellent if its value is large.')}</p>`;
+    $('pfGo').textContent = rnd+1<ROUNDS ? TR('Manche suivante →','Next round →') : TR('Voir le bilan','See the summary'); budget();
+  }
+  function finish(){
+    const avg = Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length), r = mgScore('portefeuille', avg, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = avg>=90 ? TR('Très bon réflexe : vous jugez la valeur espérée, pas la chance ni le gros lot.','Very good reflex: you judge expected value, not the chance or the big prize.')
+      : avg>=70 ? TR('Correct. Regardez les prospects où votre choix s\'écarte de la ★ : le piège est souvent un prospect à forte chance mais à faible valeur.','Fair. Look at the prospects where your pick differs from the ★: the trap is often a high-chance prospect of low value.')
+      : TR('Vous suivez sans doute la chance de succès ou le plus gros lot. Calculez chance × valeur − coût pour chaque prospect, puis remplissez le budget par ordre de gain espéré.','You probably follow the chance of success or the biggest prize. Compute chance × value − cost for each prospect, then fill the budget in order of expected gain.');
+    $('pfBar').style.width = '100%'; $('pfFb').className = 'qz-feedback'; $('pfFb').innerHTML = '';
+    $('pfQ').innerHTML = mgResultHtml({ score:avg, max:100, verdict, kicker:TR('Bilan du portefeuille','Portfolio summary'), best, record:r.record });
+    $('pfGo').textContent = TR('Rejouer','Play again'); $('pfScore').textContent = TR(`Manches : ${pcts.map(p=>p+' %').join(', ')}`,`Rounds: ${pcts.map(p=>p+' %').join(', ')}`); phase = 'end';
+  }
+  $('pfGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='pick') return validate(); if(rnd+1<ROUNDS){ rnd++; R = newRound(); phase = 'pick'; render(); } else finish(); });
+  $('pfOpenBtn').addEventListener('click', ()=>{ $('pfGameModal').classList.add('open'); start(); });
+  $('pfClose').addEventListener('click', ()=>$('pfGameModal').classList.remove('open'));
+  window.__pf = { state: ()=>R, setSeed: v=>{ seed = v; }, emv };
 })();
 </script>
 

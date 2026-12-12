@@ -1458,3 +1458,9 @@ La révélation d'un puits sec propose le mini-jeu lié à la cause (`mgTrainHtm
 
 ## V5.230 : « Étalonner son incertitude »
 Nouveau mini-jeu (17e) : dix valeurs de référence à encadrer par un intervalle à 90 %, largeur maximale par valeur pour interdire les intervalles géants, bilan avec tableau. Banque de 16 valeurs, toutes des constantes bien établies ; les trois valeurs approchées portent une tolérance. Test : `node tools/tests/minijeux_etalonnage.js`.
+
+## V5.231 : questions à revoir dans la liste
+La liste des mini-jeux affiche « ↻ N à revoir » sur chaque quiz qui a des questions ratées en mémoire (`geoexplorer_quiz_miss`). « Pour vous » propose en priorité le quiz qui en a le plus (après le jeu lié au dernier puits sec). La répétition espacée des questions elle-même existait déjà. Test : `node tools/tests/minijeux_revoir_liste.js`.
+
+## V5.232 : « Choisir son portefeuille »
+18e mini-jeu : cinq prospects tirés au hasard (chance, coût, valeur), un budget qui ne permet pas de tout forer, trois manches. Le score compare le gain espéré du choix au meilleur sous-ensemble (32 combinaisons calculées). Le tirage réel est montré pour séparer qualité de décision et chance. Prospects fictifs, pas ceux de la partie en cours. Test : `node tools/tests/minijeux_portefeuille.js`.
