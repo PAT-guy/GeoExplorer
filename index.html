@@ -79,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.236</title>
+<title>GeoExplorer V5.237</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1062,7 +1062,8 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 #alertIcon{font-size:38px;margin-bottom:8px;}
 #alertTitle{font-size:16px;font-weight:bold;letter-spacing:1px;margin-bottom:8px;color:var(--red);}
 #alertMsg{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:16px;}
-#drillRevealBox{background:var(--panel);border:1px solid var(--line);padding:28px;max-width:420px;width:100%;text-align:center;border-radius:12px;}
+#drillRevealBox{background:var(--panel);border:1px solid var(--line);padding:28px;max-width:420px;width:100%;text-align:center;border-radius:12px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;}
+#drillRevealBox #drillRevealCloseBtn,#drillRevealBox #drillRevealSkipBtn{position:sticky;bottom:0;}
 #drillRevealIcon{font-size:42px;margin-bottom:10px;transition:transform .15s;}
 #drillRevealIcon.pulse{animation:drillPulse 0.6s ease-in-out infinite;}
 @keyframes drillPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.15);}}
@@ -7900,7 +7901,7 @@ function decisionCardHtml(b, success){
     : !success && p>=0.5 ? TR(`Malchance défendable : à ${pc} % de chances, on rate ${Math.round((1-p)*10)} fois sur 10. La décision restait bonne.`,`Defensible bad luck: at ${pc} % chance, you miss ${Math.round((1-p)*10)} times out of 10. The decision was still sound.`)
     : success ? TR(`Résultat conforme à l'estimation de ${pc} %.`,`Outcome in line with the ${pc} % estimate.`)
     : TR(`Échec à ${pc} % de chances : ni surprenant ni aberrant, il fallait le prévoir dans le budget.`,`Failure at ${pc} % chance: neither surprising nor odd, it had to be budgeted for.`);
-  const row = (k,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:var(--muted);">${k}</span><span>${v}</span></div>`;
+  const row = (k,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:var(--muted);text-align:left !important;">${k}</span><span style="text-align:right !important;">${v}</span></div>`;
   return `<div class="dr-decision" style="margin-top:10px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:8px;font-size:13px;line-height:1.45;"><b>${TR('Décision contre résultat','Decision versus outcome')}</b>`
     + row(TR('Études faites avant','Studies done before'), names) + row(TR('Dépensé en études sur ce bloc','Spent on studies for this block'), formatM(d.studyCost))
     + row(TR('Probabilité de succès annoncée','Announced chance of success'), pc===null ? TR('aucune','none') : pc+' %'+(e.own ? TR(' (la vôtre)',' (yours)') : '')) + row(TR('Coût du forage','Well cost'), formatM(wc))

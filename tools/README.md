@@ -1476,3 +1476,6 @@ Cinq questions : quatre profils d'anomalie de Bouguer à rattacher à un type de
 
 ## V5.236 : textes justifiés, sans coupure de mots
 Bloc final du style : `text-align:justify` sur le corps et les conteneurs de texte (y compris les règles « à gauche » du téléphone, du glossaire et de l'interprétation), `hyphens:none`, `word-break:normal`, `overflow-wrap:normal` partout. Les boutons, champs et en-têtes de tableau gardent leur alignement. Sur écran étroit, la justification sans césure peut laisser des espaces larges entre les mots.
+
+## V5.237 : écran de résultat de forage défilable
+`#drillRevealBox` n'avait pas de hauteur maximale : sur téléphone, un résultat long (carte « Décision contre résultat », conseils) dépassait l'écran et le bouton Continuer devenait inatteignable. La boîte défile maintenant (`max-height` en dvh, `overflow-y:auto`) et les boutons restent collés en bas. Les lignes de la carte de décision ne sont plus étirées par la justification. Test : `tools/tests/reveal_defilement.js`.
