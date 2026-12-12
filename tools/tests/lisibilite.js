@@ -9,7 +9,7 @@ const { chromium } = require('playwright'); const path = require('path');
       document.getElementById('lmModal').style.display='none';
       // texte justifié
       const probe=(sel,mk)=>{ const el=document.createElement('div'); mk(el); document.body.appendChild(el); const cs=getComputedStyle(el); const r={ align:cs.textAlign, hyph:cs.hyphens }; el.remove(); return r; };
-      o.just={ glossary:probe('.glossary-term',e=>e.className='glossary-term'), lab:probe('.lab-note',e=>e.className='lab-note'), tuto:(()=>{ const el=document.getElementById('tutoSlideBody'); const cs=getComputedStyle(el); return { align:cs.textAlign, hyph:cs.hyphens }; })(), lm:(()=>{ const cs=getComputedStyle(document.getElementById('lmText')); return { align:cs.textAlign, hyph:cs.hyphens }; })(), guide:probe('.guide-text',e=>e.className='guide-text'), btn:probe('button',e=>{ e.className='cg-close'; }) };
+      o.btnOk=[...document.querySelectorAll('button')].filter(b=>b.offsetParent).every(b=>getComputedStyle(b).textAlign!=='justify'); o.just={ glossary:probe('.glossary-term',e=>e.className='glossary-term'), lab:probe('.lab-note',e=>e.className='lab-note'), tuto:(()=>{ const el=document.getElementById('tutoSlideBody'); const cs=getComputedStyle(el); return { align:cs.textAlign, hyph:cs.hyphens }; })(), lm:(()=>{ const cs=getComputedStyle(document.getElementById('lmText')); return { align:cs.textAlign, hyph:cs.hyphens }; })(), guide:probe('.guide-text',e=>e.className='guide-text'), btn:probe('button',e=>{ e.className='cg-close'; }) };
       o.lang=document.documentElement.lang; return o; });
     await ctx.close(); return o; };
   const o=await run(1300,'fr');
@@ -22,7 +22,7 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(o.leg.gres.flow.ppl===undefined && o.leg.gres.flow.bar && /flux fort/.test(o.leg.gres.flow.txt) && /Pores isolés/.test(o.leg.gres.flow.txt),'écoulement : dégradé de flux et pores isolés');
   ok(o.just.lab.align==='justify' && o.just.tuto.align==='justify' && o.just.lm.align==='justify','texte long justifié avec césure (notes, tutoriel, légende de lame)');
   ok(o.just.glossary.align==='justify' && o.just.glossary.hyph==='none','glossaire justifié, sans césure (V5.236)');
-  ok(o.just.btn.align!=='justify','boutons non justifiés (V5.236 : les textes le sont, pas les boutons)');
+  ok(o.btnOk,'boutons non justifiés (V5.236 : les textes le sont, pas les boutons)');
   const n=await run(390,'fr'); ok(n.just.glossary.align==='justify' && n.just.tuto.align==='justify' && n.just.lm.align==='justify','écran de 390 px : texte justifié, sans césure (V5.236)');
   const e=await run(1300,'en'); ok(/Legend/.test(e.leg.gres.ppl.title) && /Pore/.test(e.leg.gres.ppl.txt) && !/Quartz.*clair|Pore.*résine/.test(e.leg.gres.ppl.txt) && /crossed polars/.test(e.leg.gres.xpl.title),'légendes en anglais');
   ok(errs.length===0,'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

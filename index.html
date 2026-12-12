@@ -1331,7 +1331,7 @@ div[style*="line-height:1.55"]:not([style*="text-align"]):not([style*="display:f
 div[style*="line-height:1.6"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]),
 div[style*="line-height:1.7"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]),
 div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]){text-align:justify;text-justify:inter-word;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;}
-#sectionInterpret button,#sectionInterpret summary,#secNewTrace,#secActions>div:first-child{text-align:left;hyphens:manual;}
+#sectionInterpret button,#sectionInterpret summary{text-align:left;}
 </style>
 </head>
 <body>
@@ -16793,15 +16793,15 @@ html.no-anim .dra.ok .oil{transform:scaleY(1);} html.no-anim .dra.dry .dryx{opac
 /* TEXTE JUSTIFIÉ (V5.69) : paragraphes longs (tutoriel, glossaire, notices, légendes de lame, notes) justifiés avec césure automatique, ce qui évite les « rivières » blanches ; sur les écrans étroits (moins de 480 px) le texte reste aligné à gauche, car peu de mots par ligne et la justification y aère trop. */
 #tutoSlideBody, .glossary-term, #lmText, .lab-note, .q-brief, .mode-desc, .pc-note, .sc-desc, .k-txt, #basinBrief, .fb-sub{ text-align:justify; text-justify:inter-word; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:break-word; }
 /* V5.146 : sur téléphone, les cartes étroites (Bloc, Études, interprétation de la coupe) restent alignées à gauche : la justification y creusait des trous de plusieurs mots */
-@media (max-width:480px){ .kcard .k-txt, .ps-detail, .study-card .sc-desc, #sectionInterpret div, .wl-read, .wl-note{ text-align:left; hyphens:manual; } }
-.kcard .k-txt{text-align:left; hyphens:manual;}   /* V5.150 : cartes étroites du Bloc, même sur grand écran (le panneau de droite est étroit) */
+
+.kcard .k-txt{text-align:justify; hyphens:none;}   /* V5.150 : cartes étroites du Bloc, même sur grand écran (le panneau de droite est étroit) */
 .sc-lock{font-size:12.5px; color:var(--muted); padding-top:2px;}
 .study-card:has(.sc-lock){padding:8px 12px; background:transparent; border-style:dashed;}
 .study-card:has(.sc-lock) .sc-name{margin-bottom:2px; color:var(--muted);}
 .study-card:has(.sc-lock) .sc-desc, .study-card:has(.sc-lock) .sc-meta, .study-card:has(.sc-lock) .tip, .study-card:has(.sc-lock) .tip-s{display:none;}
-@media (max-width:480px){ #tutoSlideBody, .glossary-term, #lmText, .lab-note, .q-brief, .mode-desc, .pc-note, .sc-desc, .k-txt, #basinBrief, .fb-sub{ text-align:left; } }
+
 /* V5.198 : glossaire lisible (alignement à gauche, pas de césure, terme en titre, lignes de 68 caractères au plus) et parcours en surbrillance de la Découverte */
-.glossary-term{ text-align:left !important; hyphens:manual !important; -webkit-hyphens:manual !important; font-size:14px; line-height:1.7; max-width:68ch; margin-bottom:16px; padding-bottom:16px; }
+.glossary-term{ text-align:justify !important; hyphens:none !important; -webkit-hyphens:none !important; font-size:14px; line-height:1.7; max-width:68ch; margin-bottom:16px; padding-bottom:16px; }
 .glossary-term b{ display:block; font-family:var(--serif); font-size:16px; line-height:1.35; margin-bottom:4px; }
 .glossary-term b + br{ display:none; }
 #glSearch{ width:100%; max-width:68ch; box-sizing:border-box; padding:9px 12px; margin:0 0 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--text); font-family:var(--sans); font-size:14px; }
