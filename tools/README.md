@@ -1432,3 +1432,7 @@ La part de la lame qui fluoresce vaut porosité × saturation en huile (22 % × 
 ## V5.222 : « Indices HC » sur la carte Réservoir
 
 Quand la carotte fluoresce sous UV (`estimate.core.odour`, déjà générée), la carte « Réservoir » de « ce que vous savez » porte une pastille : « Indices HC » si la carotte contient de l'huile (saturation mesurée), « Traces UV » sinon (migration passée sans accumulation, piège volontaire du jeu). `blockKnowledge` devient un habillage de `blockKnowledgeRaw` pour couvrir aussi les blocs forés. Aucun tirage aléatoire ajouté, les parties existantes ne changent pas. Test : `tools/tests/indices_hc_reservoir.js` (le cas « traces » n'apparaît pas sur la graine du test : non couvert en pratique).
+
+## V5.223 : cartes « ce que vous savez » après un sondage
+
+Un sondage stratigraphique restait sur « Inconnu » partout. `blockKnowledgeTag` renseigne maintenant la colonne traversée : réservoir **Confirmé** après la carotte (porosité, perméabilité mesurées, toit via le log), couverture et roche-mère **Indice** (nature connue, mais le sondage est foré hors du sommet du piège : étanchéité et charge sous le piège non testées), roche-mère **Confirmée** après une Rock-Eval du sondage. Le piège reste ce que disent gravimétrie et sismique. Correction liée : `updateBlockEstimate` perdait `structPos` dès qu'un log existait, la carte Piège retombait sur « Inconnu » après la diagraphie du sondage. Test : `tools/tests/cartes_sondage.js`. Un bloc foré (puits ou puits sec) était déjà tout en « Confirmé » (`blockKnowledgeRaw`) ; non reproduit.

@@ -16,7 +16,7 @@
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.222</title>
+<title>GeoExplorer V5.223</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -5116,6 +5116,7 @@ function updateBlockEstimate(b){
             quality:r.qualityEst, qualErr:r.qualErr, horizons:r.horizonsPartial,
             maturityClass:r.maturityClass, tempAtRes:r.tempAtRes, pressureRes:r.pressureRes,
             isGas:r.isGas };
+    if(gravStudy){ est.structPos = gravStudy.result.structPos; est.depthPos = gravStudy.result.depthPos; est.saltHint = gravStudy.result.saltHint; }   // V5.223 : le log du sondage effaçait la lecture gravimétrique, la carte Piège retombait sur « Inconnu »
   } else if(seis3dStudy){
     // Meilleure information possible SANS forer : resserre nettement
     // l'estimation via indicateurs directs d'hydrocarbures, mais reste une
@@ -8254,6 +8255,17 @@ function rerenderAllBlocks(){
 // estimé avant le forage.
 function blockKnowledge(b){ return blockKnowledgeTag(b, blockKnowledgeRaw(b)); }
 function blockKnowledgeTag(b, out){
+  // V5.223 : un sondage stratigraphique (carotte, log, Rock-Eval) renseigne la colonne traversée ; les cartes ne restaient pourtant sur « Inconnu ». Le sondage est foré hors du sommet du piège : il ne teste ni le piège ni l'étanchéité au sommet.
+  if(b.strati && !b.well && !b.dryHole){
+    const c = b.estimate && b.estimate.core, cored = labCored(b), logged = stratiHasLog(b), re = b.estimate && b.estimate.rockeval, set = (n, o)=>{ const i = out.findIndex(k=>k.n===n); if(i>=0) out[i] = { n, ...o }; };
+    if(c && !c.noReservoir) set(TR('Réservoir','Reservoir'), { st:'conf', t:TR(`Mesuré sur la carotte du sondage : porosité ${c.porosity.toFixed(1)} %, perméabilité ${c.permeability.toFixed(2)} mD.${logged ? ` Toit traversé vers ${Math.round(b.topOfReservoir)} m (log).` : ''} Le sondage ne dit rien du fluide.`,`Measured on the survey hole core: porosity ${c.porosity.toFixed(1)} %, permeability ${c.permeability.toFixed(2)} mD.${logged ? ` Top crossed at about ${Math.round(b.topOfReservoir)} m (log).` : ''} The survey hole says nothing about the fluid.`) });
+    else if(logged) set(TR('Réservoir','Reservoir'), { st:'conf', t:TR(`Toit du réservoir traversé vers ${Math.round(b.topOfReservoir)} m (log du sondage). Qualité de la roche : carotte requise.`,`Reservoir top crossed at about ${Math.round(b.topOfReservoir)} m (survey hole log). Rock quality: core required.`) });
+    if(cored || logged){
+      set('Couverture', { st:'ind', t:TR('Roche de couverture traversée par le sondage : sa nature est connue. Son étanchéité au sommet du piège ne l\'est pas, le sondage est foré à côté.','Cap rock crossed by the survey hole: its nature is known. Its seal at the top of the trap is not, the hole is drilled off-crest.') });
+      const sn = isRes() ? TR('Socle (charge)','Basement (charge)') : TR('Roche-mère','Source rock');
+      if(!isRes()) set(sn, re && re.toc!==undefined ? { st:'conf', t:TR(`Rock-Eval du sondage : TOC ${re.toc} %, Tmax ${re.tmax} °C. Mesuré ici, pas forcément sous le sommet du piège.`,`Survey hole Rock-Eval: TOC ${re.toc} %, Tmax ${re.tmax} °C. Measured here, not necessarily under the crest.`) } : { st:'ind', t:TR('Roche-mère traversée par le sondage. TOC et maturité ne se mesurent que par la Rock-Eval.','Source rock crossed by the survey hole. TOC and maturity are only measured by Rock-Eval.') });
+    }
+  }
   // V5.222 : fluorescence UV vue sur la carotte (le test de l'odeur existe déjà : odour). Le puits sec garde l'indice si la roche a vu passer de l'huile (traces).
   { const c = b.estimate && b.estimate.core, r = out.find(k=>k.n===TR('Réservoir','Reservoir'));
     if(c && c.odour && r){ const show = !!c.hcSaturation; r.tag = show ? TR('Indices HC','HC shows') : TR('Traces UV','UV traces');
