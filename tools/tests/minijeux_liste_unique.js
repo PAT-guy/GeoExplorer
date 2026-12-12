@@ -12,7 +12,7 @@ const { chromium } = require('playwright'); const path = require('path');
       return { A, B, sans:[...document.querySelectorAll('#quickTrain button em.mg-m')].length, lv:document.querySelectorAll('.mg-card .mg-lvl').length,
         emo:[...document.querySelectorAll('#quickTrain button,.mg-card .mode-name')].filter(e=>em.test(e.textContent)).length, ex:document.querySelector('#quickTrain button[data-open="wsg"] em.mg-m')?.textContent };});
     ok(JSON.stringify(r.A)===JSON.stringify(r.B), lang+' : mêmes jeux dans les deux listes ('+r.A.length+'/'+r.B.length+')');
-    ok(r.A.length===20 && r.sans===20 && r.lv===20, lang+' : 20 jeux avec méta partout ('+r.sans+'/'+r.lv+')'); ok(r.emo===0, lang+' : aucun emoji ('+r.emo+')'); console.log('  ',r.ex);
+    ok(r.A.length===21 && r.sans===21 && r.lv===21, lang+' : 21 jeux avec méta partout ('+r.sans+'/'+r.lv+')'); ok(r.emo===0, lang+' : aucun emoji ('+r.emo+')'); console.log('  ',r.ex);
     for(const k of ['wsg','gs']){ await pg.evaluate(()=>{window.__closeMiniGames&&0;}); await pg.locator('#quickMiniBtn').click(); await pg.waitForTimeout(150);
       await pg.locator(`#quickTrain button[data-open="${k}"]`).click(); await pg.waitForTimeout(400);
       const vis = await pg.evaluate(k=>{ const el=document.getElementById(k==='wsg'?'wsgOpenBtn':'gsOpenBtn'); const mods=[...document.querySelectorAll('[id]')].filter(x=>/^(wsg|gs)/i.test(x.id)&&getComputedStyle(x).display!=='none'&&x.offsetHeight>200); return mods.length; },k);

@@ -1470,3 +1470,6 @@ La liste des mini-jeux affiche « ↻ N à revoir » sur chaque quiz qui a des q
 
 ## V5.234 : mini-jeu « Du temps à la profondeur »
 Quatre questions : Z = V·T/2 avec une vitesse moyenne, conversion couche par couche (on retire d'abord le temps de la couche connue), puis le faux haut en temps dû à un corps rapide (pull-up), puis la profondeur réelle sous ce corps. Réponses numériques tolérées à 3 % (point entier) et 8 % (demi-point). Vitesses d'ordre de grandeur (sédiments 2 000 à 2 600 m/s, carbonate 5 500 m/s). Test : `tools/tests/minijeux_temps_profondeur.js`.
+
+## V5.235 : mini-jeu « Lire une anomalie gravimétrique »
+Cinq questions : quatre profils d'anomalie de Bouguer à rattacher à un type de structure (dôme de sel, bassin profond, haut de socle, corps dense : signe = contraste de densité, largeur = profondeur ou extension), puis une profondeur par la règle de la demi-largeur d'une sphère (z = 1,305 x½). Modèle simplifié : sphère enterrée, profil g(x) = A / (1 + (x/z)²)^1,5. Les amplitudes sont d'ordre de grandeur, non calibrées sur un cas réel. Test : `tools/tests/minijeux_gravimetrie.js`.

@@ -13,7 +13,8 @@ const MINIGAMES = [
   { k:'maturation', grp:'roches', fr:'Quiz maturation', en:'Maturation quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'logs', btn:'logGameOpenBtn', grp:'mesures', fr:'Lire un log', en:'Read a log', min:'3', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'dg', btn:'dgOpenBtn', grp:'mesures', fr:'Atelier diagraphies', en:'Well-log workshop', min:'5', fmt:'Interactif', lvl:2, sub:['5 parcours','5 paths'] },
-  { k:'tempsprof', btn:'tpOpenBtn', grp:'mesures', fr:'Du temps à la profondeur', en:'From time to depth', min:'3', fmt:'Quiz', lvl:1, sub:['4 questions','4 questions'] },
+  { k:'tempsprof', btn:'tpOpenBtn', grp:'mesures', fr:'Du temps à la profondeur', en:'From time to depth', min:'3', fmt:'Quiz', lvl:2, sub:['4 questions','4 questions'] },
+  { k:'gravi', btn:'grOpenBtn', grp:'mesures', fr:'Lire une anomalie gravimétrique', en:'Read a gravity anomaly', min:'3', fmt:'Quiz', lvl:1, sub:['5 questions','5 questions'] },
   { k:'seismic', grp:'mesures', fr:'Quiz sismique', en:'Seismic quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'sei', btn:'seiOpenBtn', grp:'mesures', fr:'Interpréter une coupe sismique', en:'Interpret a seismic section', min:'4', fmt:'Pointé', lvl:2, sub:['6 questions','6 questions'] },
   { k:'gs', btn:'gsOpenBtn', grp:'risque', fr:'Portée et variogramme', en:'Range and variogram', min:'4', fmt:'Réglage', lvl:2, sub:['',''] },
@@ -29,7 +30,7 @@ const MINIGAMES = [
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
 // V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
-const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['tpGameModal','tpClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['tpGameModal','tpClose'],['grGameModal','grClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
 const MG_SIMS = ['rigModal','wsgModal'];
 function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
 function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
@@ -78,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.234</title>
+<title>GeoExplorer V5.235</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1692,6 +1693,11 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
       <div class="mode-card mg-card" id="tpOpenBtn" style="cursor:pointer;">
         <div class="mode-name"><span class="i18n" data-fr="Du temps à la profondeur" data-en="From time to depth">Du temps à la profondeur</span></div>
         <div class="mode-desc"><span class="i18n" data-fr="La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé." data-en="Seismic is in two-way time, drilling in depth. Convert a reflector with an average velocity, then layer by layer, then face the fast-body trap: a time high that is not a depth high (pull-up). Four questions with the worked calculation.">La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="grOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Lire une anomalie gravimétrique" data-en="Read a gravity anomaly">Lire une anomalie gravimétrique</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Un profil d'anomalie de Bouguer : dôme de sel, haut de socle, bassin profond ou corps dense ? Le signe donne la densité, la largeur donne la profondeur. Quatre profils à identifier, puis une profondeur à calculer avec la règle de la demi-largeur." data-en="A Bouguer anomaly profile: salt dome, basement high, deep basin or dense body? The sign gives the density, the width gives the depth. Four profiles to identify, then a depth to compute with the half-width rule.">Un profil d'anomalie de Bouguer : dôme de sel, haut de socle, bassin profond ou corps dense ? Le signe donne la densité, la largeur donne la profondeur. Quatre profils à identifier, puis une profondeur à calculer avec la règle de la demi-largeur.</span></div>
         <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span>Quiz</span></div>
       </div>
       <div class="mode-card mg-card" id="mwOpenBtn" style="cursor:pointer;">
@@ -13785,6 +13791,93 @@ function _doStartGame(){
   $('tpClose').addEventListener('click', ()=>$('tpGameModal').classList.remove('open'));
   $('tpGameModal').setAttribute('aria-label', TR('Du temps à la profondeur','From time to depth')); $('tpTitle').textContent = TR('Du temps à la profondeur','From time to depth'); $('tpClose').textContent = TR('✕ Fermer','✕ Close'); $('tpGo').textContent = TR('Valider','Check');
   window.__tp = { setSeed:v=>{ seed = v; }, make, questions:()=>Q, index:()=>i };
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Lire une anomalie gravimétrique » (V5.235) : signe et largeur d'une anomalie de Bouguer → type de structure ; règle de la demi-largeur → profondeur.
+     Indépendant de G. Modèle : sphère enterrée, g(x) = A / (1 + (x/z)²)^1,5, d'où x½ = 0,766 z (profondeur du centre z = 1,305 x½).
+     ===================================================================== -->
+<style>
+#grGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#grGameModal.open{display:flex;}
+#grGameModal .gr-ask{font-size:15.5px;line-height:1.55;margin:2px 0 6px;}
+.gr-svg{width:100%;max-width:380px;height:auto;display:block;margin:8px auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.gr-ch{display:grid;gap:8px;margin-top:10px;} .gr-ch button{text-align:left;padding:12px 14px;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14.5px var(--sans);cursor:pointer;} .gr-ch button:hover{border-color:var(--ink);} .gr-ch button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--panel);}
+.gr-in{display:flex;gap:10px;align-items:center;margin-top:10px;} .gr-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;max-width:200px;box-sizing:border-box;} .gr-in span{font-size:14px;color:var(--muted);}
+.gr-hint{font-size:13.5px;line-height:1.5;color:var(--muted);border-left:3px solid var(--line-strong);padding:2px 10px;margin:8px 0;}
+</style>
+<div id="grGameModal" role="dialog" aria-modal="true" aria-label="Lire une anomalie gravimétrique">
+  <div class="qz-header"><div class="qz-title" id="grTitle">Lire une anomalie gravimétrique</div><button class="cg-close" id="grClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="grBar"></i></div>
+  <div class="qz-question" id="grQ"></div>
+  <div class="qz-feedback" id="grFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="grGo">Valider</button><span class="qz-pill" id="grScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let seed = null; const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = (a, b, st) => a + st*Math.floor(rng()*((b-a)/st+1));
+  const TYPES = [
+    { k:'sel',    sign:-1, wide:false, fr:'Dôme de sel', en:'Salt dome', why:['Le sel (2,2 g/cm³) est plus léger que les sédiments qui l\'entourent (2,4 à 2,6) : contraste négatif. Étroit : la structure est étroite et peu profonde.','Salt (2.2 g/cm³) is lighter than the surrounding sediments (2.4 to 2.6): negative contrast. Narrow: the structure is small and shallow.'] },
+    { k:'bassin', sign:-1, wide:true,  fr:'Bassin sédimentaire profond', en:'Deep sedimentary basin', why:['Des sédiments peu denses épais remplacent du socle dense : anomalie négative. Large et douce : la source est grande et profonde.','Thick low-density sediments replace dense basement: negative anomaly. Broad and smooth: the source is large and deep.'] },
+    { k:'socle',  sign:1,  wide:true,  fr:'Haut de socle', en:'Basement high', why:['Le socle (2,7 à 2,8 g/cm³) remonte vers la surface : surplus de masse, anomalie positive. Large : la structure est étendue.','Basement (2.7 to 2.8 g/cm³) rises toward the surface: mass excess, positive anomaly. Broad: the structure is extensive.'] },
+    { k:'intrusion', sign:1, wide:false, fr:'Intrusion ou corps dense', en:'Dense intrusion', why:['Un corps dense (gabbro, volcanite) crée un surplus de masse local : anomalie positive. Étroite : il est petit ou proche de la surface.','A dense body (gabbro, volcanic) creates a local mass excess: positive anomaly. Narrow: it is small or shallow.'] }
+  ];
+  const N = 5; let Q = [], i = 0, pts = [], phase = 'ask', sel = null;
+  const g = (x, A, z) => A / Math.pow(1 + (x/z)*(x/z), 1.5);
+  function make(){
+    const order = TYPES.slice().sort(() => rng() - 0.5), qs = [];
+    for(let n = 0; n < 4; n++){ const T = order[n], z = T.wide ? pick(6, 14, 1) : pick(1, 3, 1), A = T.sign * (T.wide ? pick(12, 40, 2) : pick(6, 18, 1)); qs.push({ kind:'choice', T, z, A }); }
+    const z = pick(2, 9, 1), A = pick(8, 24, 1); qs.push({ kind:'num', z, A, x12: +(0.766*z).toFixed(2), ans: +(1.305*(0.766*z)).toFixed(2) });
+    return qs;
+  }
+  function chart(A, z, half){
+    const W = 380, H = 190, xm = Math.max(3*z, 10), px = x => 36 + (W-48)*(x+xm)/(2*xm), amax = Math.abs(A)*1.15, py = v => 12 + (H-34)*(0.5 - v/(2*amax));
+    let d = ''; for(let k = 0; k <= 80; k++){ const x = -xm + 2*xm*k/80; d += (k?'L':'M') + px(x).toFixed(1) + ' ' + py(g(x, A, z)).toFixed(1); }
+    const zero = py(0); let ticks = ''; const step = xm > 20 ? 10 : xm > 10 ? 5 : 2; for(let x = -Math.floor(xm/step)*step; x <= xm; x += step) ticks += `<line x1="${px(x)}" x2="${px(x)}" y1="${zero-3}" y2="${zero+3}" stroke="var(--muted)"/><text x="${px(x)}" y="${H-6}" font-size="10" text-anchor="middle" fill="var(--muted)">${x}</text>`;
+    let extra = ''; if(half){ const x12 = 0.766*z, yh = py(A/2); extra = `<line x1="${px(-x12)}" x2="${px(x12)}" y1="${yh}" y2="${yh}" stroke="var(--blue)" stroke-dasharray="4 3"/><text x="${px(0)}" y="${yh + (A > 0 ? -5 : 13)}" font-size="10.5" text-anchor="middle" fill="var(--blue)">${A/2 > 0 ? '' : ''}A/2</text>`; }
+    return `<svg class="gr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${TR('Profil de l\'anomalie de Bouguer en mGal selon la distance en km','Bouguer anomaly profile in mGal against distance in km')}"><line x1="36" x2="${W-12}" y1="${zero}" y2="${zero}" stroke="var(--line-strong)"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.2"/>${extra}${ticks}<text x="40" y="${A > 0 ? 12 : H-24}" font-size="10.5" fill="var(--muted)">${A > 0 ? '+' : ''}${A} mGal</text><text x="${W-14}" y="${H-6}" font-size="10" text-anchor="end" fill="var(--muted)">km</text></svg>`;
+  }
+  function render(){
+    const q = Q[i]; phase = 'ask'; sel = null; $('grBar').style.width = Math.round(100*i/N)+'%'; $('grFb').className = 'qz-feedback'; $('grFb').innerHTML = '';
+    const kind = `<span class="qz-kind">${TR('Question','Question')} ${i+1}/${N}</span>`; let h;
+    if(q.kind === 'choice'){
+      h = `${kind}<div class="gr-ask">${TR('Voici un profil d\'anomalie de Bouguer (mGal) au-dessus d\'un bassin. Quelle structure est la plus probable ?','Here is a Bouguer anomaly profile (mGal) across a basin. Which structure is most likely?')}</div>${i===0 ? `<div class="gr-hint">${TR('Deux indices : le signe dit si la source est plus lourde (positif) ou plus légère (négatif) que son encaissant ; la largeur de l\'anomalie dit la profondeur (large = profond ou étendu, étroit = proche de la surface).','Two clues: the sign says whether the source is heavier (positive) or lighter (negative) than its surroundings; the width says the depth (broad = deep or extensive, narrow = near the surface).')}</div>` : ''}${chart(q.A, q.z, false)}<div class="gr-ch" role="group">${TYPES.map(t => `<button type="button" data-k="${t.k}" aria-pressed="false">${TR(t.fr, t.en)}</button>`).join('')}</div>`;
+    } else h = `${kind}<div class="gr-ask">${TR(`Une anomalie positive de ${q.A} mGal est modélisée par une sphère enterrée. Elle retombe à la moitié de son maximum (${q.A/2} mGal) à ${q.x12} km du centre. Quelle est la profondeur du centre de la source ? Règle pour une sphère : z = 1,305 × x½.`,`A positive ${q.A} mGal anomaly is modelled by a buried sphere. It falls to half its maximum (${q.A/2} mGal) at ${q.x12} km from the centre. What is the depth to the source centre? Rule for a sphere: z = 1.305 × x½.`)}</div>${chart(q.A, q.z, true)}<div class="gr-in"><input id="grVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en kilomètres','Depth in kilometres')}"><span>km</span></div>`;
+    $('grQ').innerHTML = h; $('grGo').textContent = TR('Valider','Check'); $('grScore').textContent = pts.length ? TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`) : '';
+    $('grQ').querySelectorAll('.gr-ch button').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='ask') return; sel = b.dataset.k; $('grQ').querySelectorAll('.gr-ch button').forEach(x=>x.setAttribute('aria-pressed', x===b)); }));
+    setTimeout(()=>{ const v = $('grVal'); if(v) v.focus(); }, 50);
+  }
+  function check(){
+    const q = Q[i], fb = $('grFb'); let p = 0, verdict = '', body = '';
+    if(q.kind === 'choice'){
+      if(!sel){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Choisissez une réponse','Pick an answer')}</span>`; return; }
+      p = sel === q.T.k ? 1 : 0; const chosen = TYPES.find(t => t.k === sel);
+      verdict = p ? TR('Juste','Right') : TR('Pas tout à fait','Not quite');
+      body = `${TR('Réponse : ','Answer: ')}<b>${TR(q.T.fr, q.T.en)}</b>. ${TR(q.T.why[0], q.T.why[1])}` + (p ? '' : `<br>${TR(`Votre choix, ${chosen.fr.toLowerCase()}, donnerait une anomalie ${chosen.sign > 0 ? 'positive' : 'négative'} ${chosen.wide ? 'large' : 'étroite'} : ce n'est pas ce profil.`, `Your choice, ${chosen.en.toLowerCase()}, would give a ${chosen.wide ? 'broad' : 'narrow'} ${chosen.sign > 0 ? 'positive' : 'negative'} anomaly: not this profile.`)}`);
+    } else {
+      const v = parseFloat(String($('grVal').value).replace(/\s/g,'').replace(',','.')); if(!isFinite(v)){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Entrez une profondeur en kilomètres','Enter a depth in kilometres')}</span>`; return; }
+      const e = Math.abs(v - q.z)/q.z; p = e <= 0.08 ? 1 : e <= 0.2 ? 0.5 : 0; verdict = p===1 ? TR('Juste','Right') : p ? TR('Proche : à moins de 20 %','Close: within 20 %') : TR('Écart trop grand','Too far off');
+      body = `${TR('Réponse : ','Answer: ')}<b>${q.z} km</b> (${TR('vous : ','you: ')}${v} km).<div class="tp-calc">z = 1,305 × ${q.x12} = ${(1.305*q.x12).toFixed(2)} km</div><br>${TR('Ordre de grandeur utile : cette règle suppose une source compacte. Pour un corps allongé (cylindre) le facteur est 1, pas 1,305.','Useful order of magnitude: this rule assumes a compact source. For an elongated body (cylinder) the factor is 1, not 1.305.')}`;
+    }
+    pts.push(p); phase = 'done'; fb.className = 'qz-feedback show ' + (p===1 ? 'ok' : 'ko'); fb.innerHTML = `<span class="qz-verdict">${verdict}</span>${body}`;
+    $('grQ').querySelectorAll('input,button').forEach(x=>{ x.disabled = true; }); $('grGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary'); $('grScore').textContent = TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`);
+  }
+  function finish(){ const tot = pts.reduce((a,b)=>a+b,0), pct = Math.round(100*tot/N), r = mgScore('gravi', pct, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = pct>=85 ? TR('Bonne lecture : signe pour la densité, largeur pour la profondeur.','Good reading: sign for density, width for depth.')
+      : pct>=50 ? TR('Correct. Les confusions viennent surtout de la largeur : une anomalie large vient de loin ou d\'une grande source, une étroite vient de près.','Fair. Confusions mostly come from width: a broad anomaly comes from far away or a large source, a narrow one from close by.')
+      : TR('Reprenez les deux réflexes : le signe dit plus lourd ou plus léger que l\'encaissant, la largeur dit la profondeur.','Go back to the two reflexes: sign says heavier or lighter than the host, width says depth.');
+    $('grBar').style.width = '100%'; $('grFb').className = 'qz-feedback'; $('grFb').innerHTML = '';
+    $('grQ').innerHTML = mgResultHtml({ score:tot, max:N, verdict, kicker:TR('Bilan gravimétrie','Gravity summary'), best, record:r.record }); $('grGo').textContent = TR('Rejouer','Play again'); $('grScore').textContent = ''; phase = 'end'; }
+  function start(){ Q = make(); i = 0; pts = []; $('grTitle').textContent = TR('Lire une anomalie gravimétrique','Read a gravity anomaly'); $('grClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  $('grGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='ask') return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('grGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); $('grGo').click(); } });
+  $('grOpenBtn').addEventListener('click', ()=>{ $('grGameModal').classList.add('open'); start(); });
+  $('grClose').addEventListener('click', ()=>$('grGameModal').classList.remove('open'));
+  $('grGameModal').setAttribute('aria-label', TR('Lire une anomalie gravimétrique','Read a gravity anomaly')); $('grTitle').textContent = TR('Lire une anomalie gravimétrique','Read a gravity anomaly'); $('grClose').textContent = TR('✕ Fermer','✕ Close'); $('grGo').textContent = TR('Valider','Check');
+  window.__gr = { setSeed:v=>{ seed = v; }, make, questions:()=>Q, TYPES };
 })();
 </script>
 
