@@ -13,25 +13,54 @@ const MINIGAMES = [
   { k:'maturation', grp:'roches', fr:'Quiz maturation', en:'Maturation quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'logs', btn:'logGameOpenBtn', grp:'mesures', fr:'Lire un log', en:'Read a log', min:'3', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'dg', btn:'dgOpenBtn', grp:'mesures', fr:'Atelier diagraphies', en:'Well-log workshop', min:'5', fmt:'Interactif', lvl:2, sub:['5 parcours','5 paths'] },
+  { k:'tempsprof', btn:'tpOpenBtn', grp:'mesures', fr:'Du temps à la profondeur', en:'From time to depth', min:'3', fmt:'Quiz', lvl:2, sub:['4 questions','4 questions'] },
+  { k:'gravi', btn:'grOpenBtn', grp:'mesures', fr:'Lire une anomalie gravimétrique', en:'Read a gravity anomaly', min:'3', fmt:'Quiz', lvl:1, sub:['5 questions','5 questions'] },
   { k:'seismic', grp:'mesures', fr:'Quiz sismique', en:'Seismic quiz', min:'1', fmt:'Quiz', lvl:0, sub:['8 questions','8 questions'] },
   { k:'sei', btn:'seiOpenBtn', grp:'mesures', fr:'Interpréter une coupe sismique', en:'Interpret a seismic section', min:'4', fmt:'Pointé', lvl:2, sub:['6 questions','6 questions'] },
   { k:'gs', btn:'gsOpenBtn', grp:'risque', fr:'Portée et variogramme', en:'Range and variogram', min:'4', fmt:'Réglage', lvl:2, sub:['',''] },
   { k:'cards', btn:'cardGameOpenBtn', grp:'risque', fr:'Assembler un prospect', en:'Build a prospect', min:'2', fmt:'Jeu de cartes', lvl:0, sub:['',''] },
+  { k:'calib', btn:'calOpenBtn', grp:'risque', fr:'Étalonner son incertitude', en:'Calibrate your uncertainty', min:'3', fmt:'Estimation', lvl:1, sub:['10 estimations','10 estimates'] },
+  { k:'portefeuille', btn:'pfOpenBtn', grp:'risque', fr:'Choisir son portefeuille', en:'Pick your portfolio', min:'3', fmt:'Décision', lvl:1, sub:['3 manches','3 rounds'] },
   { k:'faille', grp:'risque', fr:'Cette faille scelle-t-elle ?', en:'Does this fault seal?', min:'3', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
   { k:'analyses', grp:'risque', fr:"Atelier d'analyses", en:'Analysis workshop', min:'3', fmt:'Quiz', lvl:2, sub:['8 questions','8 questions'] },
   { k:'forage', grp:'forer', fr:'Dimensionner son forage', en:'Size your well', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] },
+  { k:'fenetre', btn:'mwOpenBtn', grp:'forer', fr:'Fenêtre de boue et tubage', en:'Mud window and casing', min:'4', fmt:'Réglage', lvl:1, sub:['3 puits','3 wells'] },
   { k:'wsg', btn:'wsgOpenBtn', grp:'forer', fr:'Géologue de sonde', en:'Wellsite geologist', min:'5-12', fmt:'Simulation', lvl:2, sub:['',''] },
   { k:'rig', btn:'rigOpenBtn', grp:'forer', fr:'Console de forage', en:'Drilling console', min:'6', fmt:'Simulation', lvl:2, sub:['',''] },
   { k:'fluides', grp:'forer', fr:'Eau, gaz et pression', en:'Water, gas and pressure', min:'2', fmt:'Quiz', lvl:1, sub:['8 questions','8 questions'] }
 ];
+// V5.228 : cycle de vie commun. Échap ferme le jeu ouvert (avec confirmation pour les simulations longues) ; un jeu lancé depuis la liste y ramène à sa fermeture.
+const MG_MODALS = [['cardGameModal','cgCloseBtn'],['quizModal','qzCloseBtn'],['logGameModal','lgmClose'],['dgModal','dgClose'],['seiGameModal','seiClose'],['gsGameModal','gsClose'],['calGameModal','calClose'],['pfGameModal','pfClose'],['mwGameModal','mwClose'],['tpGameModal','tpClose'],['grGameModal','grClose'],['rigModal','rgClose'],['wsgModal','wsgClose']];
+const MG_SIMS = ['rigModal','wsgModal'];
+function mgOpenModal(){ return MG_MODALS.find(m=>document.getElementById(m[0])?.classList.contains('open')); }
+function mgCloseCurrent(){ const m = mgOpenModal(); if(m) document.getElementById(m[1])?.click(); }
+document.addEventListener('keydown', e=>{ if(e.key!=='Escape' || e.defaultPrevented) return;
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+  if(document.getElementById('confirmModal')?.classList.contains('open') || document.querySelector('#lithoLib.open, #z3dModal.open')) return;
+  const m = mgOpenModal(); if(!m) return;
+  e.stopPropagation();   // ce même Échap ne doit pas fermer aussi la liste ou la confirmation qu'on vient d'ouvrir
+  if(MG_SIMS.includes(m[0])){ askConfirm(TR('Quitter la simulation ?','Leave the simulation?'), TR('La progression de cette séance sera perdue.','Progress in this session will be lost.'), TR('Quitter','Leave'), mgCloseCurrent); }
+  else mgCloseCurrent(); }, true);
+document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('.mg-back')) mgCloseCurrent(); });
+window.addEventListener('load', ()=>{ MG_MODALS.forEach(m=>{ const el = document.getElementById(m[0]); if(!el) return;
+  new MutationObserver(()=>{ if(mgOpenModal()) return;
+    if(window.__mgFromList){ window.__mgFromList = false; document.getElementById('quickMiniBtn')?.click(); }
+    if(window.__mgResume){ const sp = window.__mgResume; window.__mgResume = 0; try { if(G.speed===0) setSpeed(sp); } catch(e){} } }).observe(el, { attributes:true, attributeFilter:['class'] }); }); });
 const MG_BY_KEY = {}; MINIGAMES.forEach(g=>{ MG_BY_KEY[g.k] = g; });
-const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Simulation':'Simulation' };
+const MG_FMT_EN = { 'Quiz':'Quiz','Jeu de cartes':'Card game','Interactif':'Interactive','Pointé':'Picking','Réglage':'Tuning','Estimation':'Estimation','Décision':'Decision','Simulation':'Simulation' };
 // Score commun : {s, n} meilleur résultat par clé ; {s:1, n:1, done:true} pour un jeu sans note. Les clés historiques sont conservées.
 function mgBest(k){ try { return JSON.parse(localStorage.getItem('geoexplorer_quiz_best_'+k)||'null'); } catch(e){ return null; } }
 function mgScore(k, s, n, o){ o = o || {}; const prev = mgBest(k), record = (o.zero || s>0) && (!prev || prev.done || s/n > prev.s/prev.n);
   if(record){ try { localStorage.setItem('geoexplorer_quiz_best_'+k, JSON.stringify({s, n})); } catch(e){} }
   return { record, prev, best: record ? {s, n} : prev }; }
 function mgDone(k){ if(!mgBest(k)){ try { localStorage.setItem('geoexplorer_quiz_best_'+k, JSON.stringify({s:1, n:1, done:true})); } catch(e){} } }
+// V5.229 : depuis la révélation d'un puits sec, un bouton ouvre directement le mini-jeu lié à la cause. Le temps de jeu est suspendu pendant l'entraînement.
+function mgTrainHtml(b){ const h = (typeof G!=='undefined' && G) ? G.mgHint : null; if(!h || h.x!==b.x || h.y!==b.y || !MG_BY_KEY[h.key]) return '';
+  const g = MG_BY_KEY[h.key];
+  return `<div class="dr-train"><span>${TR('Cause la plus probable : ','Most likely cause: ')}<b>${TR(h.cause, h.causeEn || h.cause)}</b>.</span><button type="button" class="dr-train-btn" data-mg="${h.key}">${TR('S\'entraîner : ','Practise: ')}${TR(g.fr, g.en)}</button></div>`; }
+function mgOpenFromGame(k){ if(typeof G!=='undefined' && G && G.speed>0){ window.__mgResume = G.speed; try { setSpeed(0); } catch(e){} }
+  window.__mgFromList = false; document.getElementById('drillRevealCloseBtn')?.click(); mgOpen(k); }
+document.addEventListener('click', e=>{ const t = e.target.closest && e.target.closest('.dr-train-btn'); if(t) mgOpenFromGame(t.dataset.mg); });
 function mgOpen(k){ const g = MG_BY_KEY[k]; if(!g) return; if(g.btn) document.getElementById(g.btn)?.click(); else document.querySelector(`.mg-card[data-quiz="${k}"]`)?.click(); }
 function mgBuildList(){ const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   document.querySelectorAll('#quickTrain .mg-grp').forEach(sec=>{ const grid = sec.querySelector('.mg-grid'); if(!grid) return;
@@ -50,7 +79,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.227</title>
+<title>GeoExplorer V5.236</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -766,6 +795,10 @@ html.phone-mode .study-btn-compact{padding:8px 10px !important; min-height:36px 
 .q-train button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:500;}
 .q-train button i{font-style:normal;font-family:var(--mono);font-size:12.5px;color:var(--muted);font-weight:400;}
 .q-train button i.rec{color:var(--green);}
+.dr-train{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:10px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--panel2);font-size:13px;line-height:1.45;}
+.dr-train-btn{padding:8px 14px;min-height:40px;border:0;border-radius:8px;background:var(--ink);color:var(--on-ink);font:500 13.5px var(--sans);cursor:pointer;}
+.mg-back{margin-top:14px;padding:10px 16px;min-height:44px;border:1px solid var(--line-strong);background:var(--panel2);color:var(--text);border-radius:10px;font:500 14px var(--sans);cursor:pointer;} .mg-back:hover{border-color:var(--ink);}
+.mg-due{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--red);}
 .q-train button em.mg-m{font-style:normal;font-family:var(--mono);font-size:11.5px;color:var(--muted);opacity:.85;}
 .mg-card .mg-lvl{color:var(--muted);}
 .q-sum{font-family:var(--mono);font-size:12.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:12px 0 4px;line-height:1.5;}
@@ -1298,7 +1331,7 @@ div[style*="line-height:1.55"]:not([style*="text-align"]):not([style*="display:f
 div[style*="line-height:1.6"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]),
 div[style*="line-height:1.7"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]),
 div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]){text-align:justify;text-justify:inter-word;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;}
-#sectionInterpret button,#sectionInterpret summary,#secNewTrace,#secActions>div:first-child{text-align:left;hyphens:manual;}
+#sectionInterpret button,#sectionInterpret summary{text-align:left;}
 </style>
 </head>
 <body>
@@ -1656,6 +1689,31 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div class="mode-name">Cette faille scelle-t-elle ?</div>
         <div class="mode-desc">Faites les calculs d'étanchéité d'une faille : fenêtre de fuite du diagramme d'Allan, SGR, verdict, rejet critique, marche ou rampe, piège ou drain. Sur de vraies colonnes du jeu, avec la correction détaillée.</div>
         <div class="mode-stats">Durée <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="tpOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Du temps à la profondeur" data-en="From time to depth">Du temps à la profondeur</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé." data-en="Seismic is in two-way time, drilling in depth. Convert a reflector with an average velocity, then layer by layer, then face the fast-body trap: a time high that is not a depth high (pull-up). Four questions with the worked calculation.">La sismique est en temps double, le forage en profondeur. Convertissez un réflecteur avec une vitesse moyenne, puis couche par couche, puis affrontez le piège du corps rapide : un haut en temps qui n'est pas un haut en profondeur (pull-up). Quatre questions avec le calcul détaillé.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="grOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Lire une anomalie gravimétrique" data-en="Read a gravity anomaly">Lire une anomalie gravimétrique</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Un profil d'anomalie de Bouguer : dôme de sel, haut de socle, bassin profond ou corps dense ? Le signe donne la densité, la largeur donne la profondeur. Quatre profils à identifier, puis une profondeur à calculer avec la règle de la demi-largeur." data-en="A Bouguer anomaly profile: salt dome, basement high, deep basin or dense body? The sign gives the density, the width gives the depth. Four profiles to identify, then a depth to compute with the half-width rule.">Un profil d'anomalie de Bouguer : dôme de sel, haut de socle, bassin profond ou corps dense ? Le signe donne la densité, la largeur donne la profondeur. Quatre profils à identifier, puis une profondeur à calculer avec la règle de la demi-largeur.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span>Quiz</span></div>
+      </div>
+      <div class="mode-card mg-card" id="mwOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Fenêtre de boue et tubage" data-en="Mud window and casing">Fenêtre de boue et tubage</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Réglez la densité de la boue et posez des tubages entre la pression des pores et la pression de fracturation, avec les mêmes règles que le programme de forage du jeu. Les courbes sont prévues avec une bande d'incertitude : trop légère, la boue laisse entrer l'effluent, trop lourde elle fuit dans la roche. Trois puits, bilan et comparaison avec un programme robuste." data-en="Set the mud density and casing points between pore pressure and fracture pressure, with the same rules as the game's drilling programme. The curves are forecasts with an uncertainty band: too light and the mud lets formation fluid in, too heavy and it leaks into the rock. Three wells, summary and comparison with a robust programme.">Réglez la densité de la boue et posez des tubages entre la pression des pores et la pression de fracturation, avec les mêmes règles que le programme de forage du jeu. Les courbes sont prévues avec une bande d'incertitude : trop légère, la boue laisse entrer l'effluent, trop lourde elle fuit dans la roche. Trois puits, bilan et comparaison avec un programme robuste.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~4 min</span> · Format <span><span class="i18n" data-fr="Réglage" data-en="Tuning">Réglage</span></span></div>
+      </div>
+      <div class="mode-card mg-card" id="pfOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Choisir son portefeuille" data-en="Pick your portfolio">Choisir son portefeuille</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Cinq prospects, un budget qui ne permet pas de tout forer, trois manches. Chaque prospect a une chance de succès, un coût et une valeur. Vous choisissez ceux que vous forez, on compare votre gain espéré au meilleur portefeuille possible, puis le tirage montre que le hasard ne juge pas la décision." data-en="Five prospects, a budget too small to drill them all, three rounds. Each prospect has a chance of success, a cost and a value. You pick the ones to drill, your expected gain is compared with the best possible portfolio, then the draw shows that luck does not judge the decision.">Cinq prospects, un budget qui ne permet pas de tout forer, trois manches. Chaque prospect a une chance de succès, un coût et une valeur. Vous choisissez ceux que vous forez, on compare votre gain espéré au meilleur portefeuille possible, puis le tirage montre que le hasard ne juge pas la décision.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span><span class="i18n" data-fr="Décision" data-en="Decision">Décision</span></span></div>
+      </div>
+      <div class="mode-card mg-card" id="calOpenBtn" style="cursor:pointer;">
+        <div class="mode-name"><span class="i18n" data-fr="Étalonner son incertitude" data-en="Calibrate your uncertainty">Étalonner son incertitude</span></div>
+        <div class="mode-desc"><span class="i18n" data-fr="Dix valeurs à encadrer par un intervalle dont vous êtes sûr à 90 %. Un intervalle bien réglé manque la valeur une fois sur dix : la plupart des gens, y compris les professionnels, la manquent bien plus souvent. Le bilan montre où vous étiez trop sûr de vous." data-en="Ten values to bracket with a range you are 90 % sure of. A well-tuned range misses the value once in ten: most people, professionals included, miss far more often. The summary shows where you were overconfident.">Dix valeurs à encadrer par un intervalle dont vous êtes sûr à 90 %. Un intervalle bien réglé manque la valeur une fois sur dix : la plupart des gens, y compris les professionnels, la manquent bien plus souvent. Le bilan montre où vous étiez trop sûr de vous.</span></div>
+        <div class="mode-stats"><span class="i18n" data-fr="Durée" data-en="Duration">Durée</span> <span>~3 min</span> · Format <span><span class="i18n" data-fr="Estimation" data-en="Estimate">Estimation</span></span></div>
       </div>
       <div class="mode-card mg-card" data-quiz="lames" style="cursor:pointer;">
         <div class="mode-name">Lire une lame mince</div>
@@ -3829,7 +3887,7 @@ function chanHtml(b){
     fold(TR('Pourquoi la qualité saute d\'un bloc à l\'autre','Why quality jumps from block to block'), `<div style="font-size:12.5px;color:var(--muted);margin:0 0 4px;">${reef ? TR(`Teneur en réservoir de récif estimée ${Math.round(c.est*100)} % (± ${Math.round(c.sd*165)} points environ). Le réservoir est concentré dans des constructions récifales isolées, au bord raide, entourées de lagon ou de sédiment fin pauvre : un bloc voisin d'un récif productif peut être sec. La sismique 3D sur une zone dessine les constructions.`,`Estimated reef reservoir content ${Math.round(c.est*100)} % (± about ${Math.round(c.sd*165)} points). The reservoir is concentrated in isolated reef buildups with steep margins, surrounded by poor lagoon or fine sediment: a block next to a productive reef can be dry. 3D seismic over a zone draws the buildups.`) : TR(`Teneur en sable estimée ${Math.round(c.est*100)} % (± ${Math.round(c.sd*165)} points environ). Le sable est rangé en ${b.chan.style==='deltaic'?'chenaux distributaires et barres d\'embouchure':'chenaux sinueux'} : la qualité du réservoir peut changer brusquement d'un bloc au suivant, et l'interpolation entre deux mesures est moins fiable ici qu'ailleurs. La sismique 3D sur une zone cartographie les corps de sable.`,`Estimated sand content ${Math.round(c.est*100)} % (± about ${Math.round(c.sd*165)} points). The sand is arranged in ${b.chan.style==='deltaic'?'distributary channels and mouth bars':'sinuous channels'}: reservoir quality can change abruptly from one block to the next, and interpolation between two measurements is less reliable here than elsewhere. 3D seismic over a zone maps the sand bodies.`)}</div>`);
 }
 // V5.109 : bilan commun des mini-jeux (grand score, verdict, meilleur score, record)
-const mgResultHtml = ({score, max, verdict, kicker, best, record}) => `<div class="mg-res"><span class="qz-kind">${kicker}</span><div class="qz-big"><b>${score}</b><span>/ ${max}</span></div><div class="mg-verdict">${verdict}</div><div class="mg-best">${TR('Meilleur score','Best score')} : <b>${best || TR('aucun pour l\'instant','none yet')}</b>${record ? ` <span class="mg-rec">${TR('nouveau record','new record')}</span>` : ''}</div></div>`;
+const mgResultHtml = ({score, max, verdict, kicker, best, record}) => `<div class="mg-res"><span class="qz-kind">${kicker}</span><div class="qz-big"><b>${score}</b><span>/ ${max}</span></div><div class="mg-verdict">${verdict}</div><div class="mg-best">${TR('Meilleur score','Best score')} : <b>${best || TR('aucun pour l\'instant','none yet')}</b>${record ? ` <span class="mg-rec">${TR('nouveau record','new record')}</span>` : ''}</div>${window.__mgFromList ? `<button type="button" class="mg-back">${TR('← Autres mini-jeux','← Other mini-games')}</button>` : ''}</div>`;
 // V5.101 : texte replié par défaut. tip(id, court, long) : une ligne qui suffit pour décider, le détail s'ouvre en touchant la ligne (chevron visible). L'état ouvert/fermé est mémorisé par identifiant, pas par texte.
 const TIP_OPEN = new Set();
 const tip = (id, short, long) => !long ? `<div class="tip-s">${short}</div>` : `<div class="tip${TIP_OPEN.has(id)?' open':''}" data-tip="${id}"><button type="button" class="tip-b" aria-expanded="${TIP_OPEN.has(id)}" onclick="tipToggle(this)"><span class="tip-s">${short}</span><span class="tip-c" aria-hidden="true">⌄</span></button><div class="tip-l">${long}</div></div>`;
@@ -7929,6 +7987,7 @@ function playNextDrillReveal(){
     if(b.progInc && b.progInc.length) detail.innerHTML += progRevealHtml(b);
     if(calibHtml) detail.innerHTML += calibHtml;
     if(limitingFactor!=='frac' && !G.simple) detail.innerHTML += decisionCardHtml(b, success);
+    if(!success && limitingFactor!=='frac' && !G.simple) detail.innerHTML += mgTrainHtml(b);
     if(G.simple){ const old = detail.innerHTML; detail.innerHTML = simpleTwoLines(b, success, techOk, limitingFactor) + `<details style="margin-top:8px;"><summary style="cursor:pointer;color:var(--muted);">${TR('Voir le détail','Show details')}</summary>${old}${simpleLessonHtml(b, success)}</details>`; }
     closeBtn.style.display = '';
   }, 1500);
@@ -12615,7 +12674,7 @@ const QUICK_BASINS = [['random',TR('🎲 Aléatoire (libre)','🎲 Random (free)
   mgBuildList();
   document.querySelectorAll('#quickTrain button').forEach(b=>b.addEventListener('click', ()=>{
     window.__closeMiniGames && window.__closeMiniGames();
-    mgOpen(b.dataset.quiz || b.dataset.open);
+    window.__mgFromList = true; mgOpen(b.dataset.quiz || b.dataset.open);
   }));
 })();
 function homeDrillUpdate(){
@@ -12653,6 +12712,8 @@ function quickRefresh(){
   const sel = document.getElementById('quickBasin'); if(sel) sel.value = menuConfig.basinType;
   const br = document.getElementById('quickBrief'); if(br) br.textContent = BASIN_BRIEFS[menuConfig.basinType] || '';
   { // V5.82 : état de chaque jeu (nouveau, commencé, réussi à 75 % et plus, parfait), progression et suggestion
+    let missAll = {}; try { missAll = JSON.parse(localStorage.getItem('geoexplorer_quiz_miss')||'{}') || {}; } catch(e){}   // V5.231 : questions à revoir par quiz
+    const dueOf = k => Object.keys(missAll[k] || {}).length;
     const btns = [...document.querySelectorAll('#quickTrain button[data-quiz], #quickTrain button[data-open]')], st = [];
     btns.forEach(btn=>{ const i = btn.querySelector('i[data-best]'); if(!i){ btn.dataset.state = 'na'; return; }
       const best = mgBest(i.dataset.best), g0 = MG_BY_KEY[i.dataset.best];
@@ -12660,13 +12721,15 @@ function quickRefresh(){
       i.classList.toggle('rec', !!best);
       const r = best && best.n ? (best.done ? 0.75 : best.s/best.n) : null; btn.dataset.state = r===null ? 'new' : (r>=1 && !best.done) ? 'perfect' : r>=0.75 ? 'done' : 'started'; btn.dataset.newlab = TR('NOUVEAU','NEW');
       btn.title = r===null ? TR('Pas encore joué','Not played yet') : TR(`Meilleur score ${best.s} sur ${best.n}`,`Best score ${best.s} out of ${best.n}`);
-      st.push({ btn, r }); });
+      const dn = dueOf(btn.dataset.quiz || btn.dataset.open); btn.dataset.due = dn; let du = btn.querySelector('.mg-due');
+      if(dn>0){ if(!du){ du = document.createElement('span'); du.className = 'mg-due'; btn.appendChild(du); } du.textContent = TR(`↻ ${dn} à revoir`,`↻ ${dn} to review`); } else if(du) du.remove();
+      st.push({ btn, r, dn }); });
     const tried = st.filter(x=>x.r!==null).length, mastered = st.filter(x=>x.r!==null && x.r>=0.75).length, pg = document.getElementById('mgProg');
     if(pg) pg.innerHTML = `<b>${TR(`${mastered} réussis sur ${st.length} jeux notés`,`${mastered} of ${st.length} scored games passed`)}</b><span class="mg-sub">${TR(`${tried} essayés · réussi = 75 % de bonnes réponses ou plus`,`${tried} tried · passed = 75 % correct or more`)}${btns.length>st.length ? TR(` · ${btns.length-st.length} jeux sans score`,` · ${btns.length-st.length} unscored games`) : ''}</span><div class="mg-bar"><span style="width:${st.length ? Math.round(100*mastered/st.length) : 0}%"></span></div>`;
     const nx = document.getElementById('mgNext');
-    if(nx){ const fresh = st.find(x=>x.r===null), weak = st.filter(x=>x.r!==null && x.r<0.75).sort((u,w)=>u.r-w.r)[0], hint = (typeof G!=='undefined' && G && G.mgHint) ? st.find(x=>x.btn.matches(`[data-quiz="${G.mgHint.key}"],[data-open="${G.mgHint.key}"]`) && (x.r===null || x.r<0.75)) : null, pick = hint || fresh || weak || null;   // V5.183 : le dernier puits sec désigne le jeu qui s'y rapporte
+    if(nx){ const fresh = st.find(x=>x.r===null), weak = st.filter(x=>x.r!==null && x.r<0.75).sort((u,w)=>u.r-w.r)[0], hint = (typeof G!=='undefined' && G && G.mgHint) ? st.find(x=>x.btn.matches(`[data-quiz="${G.mgHint.key}"],[data-open="${G.mgHint.key}"]`) && (x.r===null || x.r<0.75)) : null, due = st.filter(x=>x.dn>0).sort((u,w)=>w.dn-u.dn)[0], pick = hint || due || fresh || weak || null;   // V5.183 : le dernier puits sec désigne le jeu qui s'y rapporte
       if(!pick) nx.style.display = 'none';
-      else { const raw = pick.btn.firstChild ? pick.btn.firstChild.textContent.trim() : '', dEn = window.__htmlEn && window.__htmlEn.dict, name = TR(raw, (dEn && dEn[raw]) || raw), why = (pick===hint && hint) ? TR(`Votre dernier puits sec, bloc (${G.mgHint.x},${G.mgHint.y}) : ${G.mgHint.cause}. Ce jeu s'y entraîne.`,`Your last dry hole, block (${G.mgHint.x},${G.mgHint.y}): ${G.mgHint.causeEn}. This game trains it.`) : pick.r===null ? TR('Pas encore joué.','Not played yet.') : TR(`Votre meilleur score est ${Math.round(pick.r*100)} % : à retravailler.`,`Your best score is ${Math.round(pick.r*100)} %: worth another go.`);
+      else { const raw = pick.btn.firstChild ? pick.btn.firstChild.textContent.trim() : '', dEn = window.__htmlEn && window.__htmlEn.dict, name = TR(raw, (dEn && dEn[raw]) || raw), why = (pick===hint && hint) ? TR(`Votre dernier puits sec, bloc (${G.mgHint.x},${G.mgHint.y}) : ${G.mgHint.cause}. Ce jeu s'y entraîne.`,`Your last dry hole, block (${G.mgHint.x},${G.mgHint.y}): ${G.mgHint.causeEn}. This game trains it.`) : (pick===due && due) ? TR(`${due.dn} question${due.dn>1?'s':''} ratée${due.dn>1?'s':''} à revoir : elles reviennent en tête de la manche.`,`${due.dn} missed question${due.dn>1?'s':''} to review: they come back first in the round.`) : pick.r===null ? TR('Pas encore joué.','Not played yet.') : TR(`Votre meilleur score est ${Math.round(pick.r*100)} % : à retravailler.`,`Your best score is ${Math.round(pick.r*100)} %: worth another go.`);
         nx.innerHTML = `<b>▶ ${TR('Pour vous','Next for you')} : ${name}</b><span>${why}</span>`; nx.style.display = ''; nx.onclick = ()=>pick.btn.click(); } }
   }
   const seed = document.getElementById('geoSeed')?.value.trim();
@@ -13640,6 +13703,465 @@ function _doStartGame(){
   });
   document.getElementById('cgNewHandBtn').addEventListener('click', cgRenderHand);
   document.getElementById('cgDrillBtn').addEventListener('click', cgResolve);
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Du temps à la profondeur » (V5.234) : conversion temps double → profondeur, puis le piège du corps rapide (pull-up).
+     Indépendant de G. Vitesses d'ordre de grandeur (sédiments 2 000 à 2 600 m/s, carbonate 5 500, sel 4 500) cohérentes avec le jeu.
+     ===================================================================== -->
+<style>
+#tpGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#tpGameModal.open{display:flex;}
+#tpGameModal .tp-ask{font-size:15.5px;line-height:1.55;margin:2px 0 6px;} #tpGameModal .tp-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0;}
+.tp-fact{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;} .tp-fact span{font-size:12px;color:var(--muted);} .tp-fact b{font:600 15px var(--mono);}
+.tp-in{display:flex;gap:10px;align-items:center;margin-top:10px;} .tp-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;max-width:200px;box-sizing:border-box;} .tp-in span{font-size:14px;color:var(--muted);}
+.tp-ch{display:grid;gap:8px;margin-top:10px;} .tp-ch button{text-align:left;padding:12px 14px;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14.5px var(--sans);cursor:pointer;} .tp-ch button:hover{border-color:var(--ink);} .tp-ch button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--panel);}
+.tp-svg{width:100%;max-width:360px;height:auto;display:block;margin:8px auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.tp-calc{font-family:var(--mono);font-size:13px;line-height:1.6;margin-top:6px;}
+</style>
+<div id="tpGameModal" role="dialog" aria-modal="true" aria-label="Du temps à la profondeur">
+  <div class="qz-header"><div class="qz-title" id="tpTitle">Du temps à la profondeur</div><button class="cg-close" id="tpClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="tpBar"></i></div>
+  <div class="qz-question" id="tpQ"></div>
+  <div class="qz-feedback" id="tpFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="tpGo">Valider</button><span class="qz-pill" id="tpScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let seed = null; const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = (a, b, st) => a + st*Math.floor(rng()*((b-a)/st+1));
+  const fmt0 = x => Math.round(x).toLocaleString(TR('fr-FR','en-GB')), N = 4;
+  let Q = [], i = 0, pts = [], phase = 'ask', sel = null;
+  function make(){
+    // 1) vitesse moyenne unique
+    const V1 = pick(2000, 3200, 100), T1 = pick(800, 2400, 50), z1 = V1*T1/2000;
+    // 2) deux couches : on enlève d'abord le temps de la première
+    const h = pick(600, 1200, 100), va = pick(2000, 2400, 100), vb = pick(3200, 4000, 100), Z = h + pick(400, 1500, 100), T2 = Math.round(2000*(h/va + (Z-h)/vb));
+    // 3 et 4) corps rapide au-dessus de A seulement : le réservoir est plat ou un peu plus profond sous A
+    const vs = pick(2200, 2600, 100), vf = 5500, b = pick(400, 700, 100), ZB = pick(2200, 3000, 100), rel = rng() < 0.5 ? 0 : 30, ZA = ZB + rel;
+    const tB = Math.round(2000*ZB/vs), tA = Math.round(2000*(b/vf + (ZA-b)/vs));
+    return [
+      { kind:'num', V:V1, T:T1, ans:z1, steps:[`Z = V × T / 2`, `Z = ${fmt0(V1)} × ${T1/1000} / 2 = ${fmt0(z1)} m`] },
+      { kind:'num', h, va, vb, T:T2, ans:Z, steps:[`${TR('Temps dans la couche 1','Time in layer 1')} = 2 × ${h} / ${va} = ${(2000*h/va).toFixed(0)} ms`, `${TR('Temps restant','Remaining time')} = ${T2} − ${(2000*h/va).toFixed(0)} = ${(T2-2000*h/va).toFixed(0)} ms`, `${TR('Épaisseur couche 2','Layer 2 thickness')} = ${vb} × ${((T2-2000*h/va)/1000).toFixed(3)} / 2 = ${fmt0(vb*(T2-2000*h/va)/2000)} m`, `Z = ${h} + ${fmt0(vb*(T2-2000*h/va)/2000)} = ${fmt0(Z)} m`] },
+      { kind:'choice', vs, vf, b, ZA, ZB, rel, tA, tB, ans: rel===0 ? 1 : 2 },
+      { kind:'num', vs, vf, b, ZA, ZB, rel, tA, tB, ans:ZA, steps:[`${TR('Temps dans le corps rapide','Time in the fast body')} = 2 × ${b} / ${vf} = ${(2000*b/vf).toFixed(0)} ms`, `${TR('Temps restant','Remaining time')} = ${tA} − ${(2000*b/vf).toFixed(0)} = ${(tA-2000*b/vf).toFixed(0)} ms`, `${TR('Épaisseur sédiments','Sediment thickness')} = ${vs} × ${((tA-2000*b/vf)/1000).toFixed(3)} / 2 = ${fmt0(vs*(tA-2000*b/vf)/2000)} m`, `Z = ${b} + ${fmt0(vs*(tA-2000*b/vf)/2000)} = ${fmt0(ZA)} m`] }
+    ];
+  }
+  const facts = a => `<div class="tp-facts">${a.map(x=>`<div class="tp-fact"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>`;
+  function scene(q){ // deux colonnes : A (corps rapide) et B (sédiments seuls)
+    const H = 200, zmax = Math.max(q.ZA, q.ZB)*1.08, y = z => 14 + (H-24)*z/zmax;
+    const col = (x0, body, Z, lab) => `<rect x="${x0}" y="${y(0)}" width="110" height="${y(Z)-y(0)}" fill="var(--panel)" stroke="var(--line-strong)"/>${body ? `<rect x="${x0}" y="${y(0)}" width="110" height="${y(q.b)-y(0)}" fill="var(--blue)" opacity=".35"/><text x="${x0+55}" y="${(y(0)+y(q.b))/2+4}" font-size="11" text-anchor="middle" fill="var(--text)">${TR('corps rapide','fast body')} ${q.vf}</text>` : ''}<line x1="${x0}" x2="${x0+110}" y1="${y(Z)}" y2="${y(Z)}" stroke="var(--red)" stroke-width="2.4"/><text x="${x0+55}" y="${y(Z)+15}" font-size="11" text-anchor="middle" fill="var(--text)">${lab}</text><text x="${x0+55}" y="${(body? (y(q.b)+y(Z))/2+4 : (y(0)+y(Z))/2+4)}" font-size="11" text-anchor="middle" fill="var(--muted)">${TR('sédiments','sediments')} ${q.vs} m/s</text>`;
+    return `<svg class="tp-svg" viewBox="0 0 360 ${H}" role="img" aria-label="${TR('Deux colonnes : A avec un corps rapide, B sans','Two columns: A with a fast body, B without')}">${col(30, true, q.ZA, 'A · '+q.tA+' ms')}${col(220, false, q.ZB, 'B · '+q.tB+' ms')}<text x="180" y="${H/2}" font-size="11" text-anchor="middle" fill="var(--muted)">↔</text></svg>`;
+  }
+  function render(){
+    const q = Q[i]; phase = 'ask'; sel = null; $('tpBar').style.width = Math.round(100*i/N)+'%'; $('tpFb').className = 'qz-feedback'; $('tpFb').innerHTML = '';
+    const kind = `<span class="qz-kind">${TR('Question','Question')} ${i+1}/${N}</span>`; let h = '';
+    if(i===0) h = `${kind}<div class="tp-ask">${TR('Un réflecteur arrive à un temps double (aller-retour) donné. Avec une vitesse moyenne constante, à quelle profondeur est-il ?','A reflector arrives at a given two-way time (round trip). With a constant average velocity, how deep is it?')}</div>${facts([[TR('Vitesse moyenne','Average velocity'), fmt0(q.V)+' m/s'],[TR('Temps double','Two-way time'), q.T+' ms']])}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    else if(i===1) h = `${kind}<div class="tp-ask">${TR('Le puits voisin donne deux couches. Le réflecteur du réservoir est à la base de la couche 2. À quelle profondeur est-il ?','The neighbouring well shows two layers. The reservoir reflector is at the base of layer 2. How deep is it?')}</div>${facts([[TR('Couche 1','Layer 1'), q.h+' m · '+fmt0(q.va)+' m/s'],[TR('Couche 2','Layer 2'), fmt0(q.vb)+' m/s'],[TR('Temps double au réflecteur','Two-way time to reflector'), q.T+' ms']])}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    else if(i===2) h = `${kind}<div class="tp-ask">${TR(`Sur la carte en temps, le réservoir est à ${q.tA} ms en A et ${q.tB} ms en B : A paraît plus haut de ${q.tB-q.tA} ms. Un puits montre qu'au-dessus de A un corps de carbonate rapide épais de ${q.b} m remplace des sédiments. Le réservoir est-il vraiment plus haut en A ?`,`On the time map the reservoir is at ${q.tA} ms in A and ${q.tB} ms in B: A looks ${q.tB-q.tA} ms higher. A well shows that above A a fast carbonate body ${q.b} m thick replaces sediments. Is the reservoir really higher at A?`)}</div>${scene(q)}<div class="tp-ch" role="group">${[TR('Oui, A est vraiment plus haut : le haut en temps est un haut en profondeur.','Yes, A is really higher: a time high is a depth high.'),TR('Non, ils sont à peu près à la même profondeur : le décalage vient du corps rapide.','No, they are at about the same depth: the offset comes from the fast body.'),TR('Non, A est en réalité plus bas, malgré ce que montre la carte en temps.','No, A is actually deeper, despite what the time map shows.')].map((t,k)=>`<button type="button" data-k="${k}" aria-pressed="false">${t}</button>`).join('')}</div>`;
+    else h = `${kind}<div class="tp-ask">${TR(`Même situation. Vitesse des sédiments ${fmt0(q.vs)} m/s, corps rapide ${fmt0(q.vf)} m/s sur ${q.b} m. En A, le réflecteur est à ${q.tA} ms. Quelle est sa profondeur réelle ?`,`Same situation. Sediment velocity ${fmt0(q.vs)} m/s, fast body ${fmt0(q.vf)} m/s over ${q.b} m. At A the reflector is at ${q.tA} ms. What is its true depth?`)}</div>${scene(q)}<div class="tp-in"><input id="tpVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en mètres','Depth in metres')}"><span>m</span></div>`;
+    $('tpQ').innerHTML = h; $('tpGo').textContent = TR('Valider','Check'); $('tpScore').textContent = pts.length ? TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`) : '';
+    $('tpQ').querySelectorAll('.tp-ch button').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='ask') return; sel = +b.dataset.k; $('tpQ').querySelectorAll('.tp-ch button').forEach(x=>x.setAttribute('aria-pressed', x===b)); }));
+    setTimeout(()=>{ const v = $('tpVal'); if(v) v.focus(); }, 50);
+  }
+  function check(){
+    const q = Q[i], fb = $('tpFb'); let p = 0, verdict = '', body = '';
+    if(q.kind==='choice'){ if(sel===null){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Choisissez une réponse','Pick an answer')}</span>`; return; }
+      p = sel===q.ans ? 1 : 0; verdict = p ? TR('Juste','Right') : TR('Pas tout à fait','Not quite');
+      body = q.rel===0 ? TR(`En réalité le réservoir est plat : ${fmt0(q.ZA)} m en A comme en B. Le corps rapide fait arriver l'écho plus tôt (${q.tA} ms au lieu de ${Math.round(2000*q.ZA/q.vs)} ms sans lui) : c'est un faux haut, un pull-up.`,`In reality the reservoir is flat: ${fmt0(q.ZA)} m at A as at B. The fast body makes the echo arrive earlier (${q.tA} ms instead of ${Math.round(2000*q.ZA/q.vs)} ms without it): a false high, a pull-up.`)
+        : TR(`En réalité A est ${q.rel} m plus bas que B (${fmt0(q.ZA)} m contre ${fmt0(q.ZB)} m), alors que la carte en temps montre un haut de ${q.tB-q.tA} ms. Le corps rapide l'emporte sur le relief réel : la carte en temps peut même inverser le signe.`,`In reality A is ${q.rel} m deeper than B (${fmt0(q.ZA)} m versus ${fmt0(q.ZB)} m), while the time map shows a ${q.tB-q.tA} ms high. The fast body outweighs the real relief: the time map can even reverse the sign.`); }
+    else { const v = parseFloat(String($('tpVal').value).replace(/\s/g,'').replace(',','.')); if(!isFinite(v)){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Entrez une profondeur en mètres','Enter a depth in metres')}</span>`; return; }
+      const e = Math.abs(v-q.ans)/q.ans; p = e<=0.03 ? 1 : e<=0.08 ? 0.5 : 0; verdict = p===1 ? TR('Juste','Right') : p ? TR('Proche : à moins de 8 %','Close: within 8 %') : TR('Écart trop grand','Too far off');
+      body = `${TR('Réponse : ','Answer: ')}<b>${fmt0(q.ans)} m</b> (${TR('vous : ','you: ')}${fmt0(v)} m).<div class="tp-calc">${q.steps.join('<br>')}</div>`; }
+    pts.push(p); phase = 'done'; fb.className = 'qz-feedback show ' + (p===1 ? 'ok' : 'ko'); fb.innerHTML = `<span class="qz-verdict">${verdict}</span>${body}`;
+    $('tpQ').querySelectorAll('input,button').forEach(x=>{ x.disabled = true; }); $('tpGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary'); $('tpScore').textContent = TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`);
+  }
+  function finish(){ const tot = pts.reduce((a,b)=>a+b,0), pct = Math.round(100*tot/N), r = mgScore('tempsprof', pct, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = pct>=85 ? TR('Bonne lecture du temps à la profondeur : vous pensez en couches et vous vous méfiez d\'un haut en temps.','Good time-to-depth reading: you think in layers and distrust a time high.')
+      : pct>=50 ? TR('Correct. Retenez la méthode : on retire d\'abord le temps passé dans les couches connues, puis on convertit le reste avec la vitesse de la couche suivante.','Fair. Remember the method: first remove the time spent in the known layers, then convert the rest with the next layer\'s velocity.')
+      : TR('Reprenez le principe : le temps double est un aller-retour, donc Z = V × T / 2, couche par couche. Une vitesse moyenne unique ne vaut que si les couches se ressemblent.','Start from the principle: two-way time is a round trip, so Z = V × T / 2, layer by layer. A single average velocity only holds if the layers are alike.');
+    $('tpBar').style.width = '100%'; $('tpFb').className = 'qz-feedback'; $('tpFb').innerHTML = '';
+    $('tpQ').innerHTML = mgResultHtml({ score:tot, max:N, verdict, kicker:TR('Bilan temps-profondeur','Time-depth summary'), best, record:r.record }); $('tpGo').textContent = TR('Rejouer','Play again'); $('tpScore').textContent = ''; phase = 'end'; }
+  function start(){ Q = make(); i = 0; pts = []; $('tpTitle').textContent = TR('Du temps à la profondeur','From time to depth'); $('tpClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  $('tpGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='ask') return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('tpGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); $('tpGo').click(); } });
+  $('tpOpenBtn').addEventListener('click', ()=>{ $('tpGameModal').classList.add('open'); start(); });
+  $('tpClose').addEventListener('click', ()=>$('tpGameModal').classList.remove('open'));
+  $('tpGameModal').setAttribute('aria-label', TR('Du temps à la profondeur','From time to depth')); $('tpTitle').textContent = TR('Du temps à la profondeur','From time to depth'); $('tpClose').textContent = TR('✕ Fermer','✕ Close'); $('tpGo').textContent = TR('Valider','Check');
+  window.__tp = { setSeed:v=>{ seed = v; }, make, questions:()=>Q, index:()=>i };
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Lire une anomalie gravimétrique » (V5.235) : signe et largeur d'une anomalie de Bouguer → type de structure ; règle de la demi-largeur → profondeur.
+     Indépendant de G. Modèle : sphère enterrée, g(x) = A / (1 + (x/z)²)^1,5, d'où x½ = 0,766 z (profondeur du centre z = 1,305 x½).
+     ===================================================================== -->
+<style>
+#grGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#grGameModal.open{display:flex;}
+#grGameModal .gr-ask{font-size:15.5px;line-height:1.55;margin:2px 0 6px;}
+.gr-svg{width:100%;max-width:380px;height:auto;display:block;margin:8px auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.gr-ch{display:grid;gap:8px;margin-top:10px;} .gr-ch button{text-align:left;padding:12px 14px;min-height:52px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14.5px var(--sans);cursor:pointer;} .gr-ch button:hover{border-color:var(--ink);} .gr-ch button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--panel);}
+.gr-in{display:flex;gap:10px;align-items:center;margin-top:10px;} .gr-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;max-width:200px;box-sizing:border-box;} .gr-in span{font-size:14px;color:var(--muted);}
+.gr-hint{font-size:13.5px;line-height:1.5;color:var(--muted);border-left:3px solid var(--line-strong);padding:2px 10px;margin:8px 0;}
+</style>
+<div id="grGameModal" role="dialog" aria-modal="true" aria-label="Lire une anomalie gravimétrique">
+  <div class="qz-header"><div class="qz-title" id="grTitle">Lire une anomalie gravimétrique</div><button class="cg-close" id="grClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="grBar"></i></div>
+  <div class="qz-question" id="grQ"></div>
+  <div class="qz-feedback" id="grFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="grGo">Valider</button><span class="qz-pill" id="grScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let seed = null; const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = (a, b, st) => a + st*Math.floor(rng()*((b-a)/st+1));
+  const TYPES = [
+    { k:'sel',    sign:-1, wide:false, fr:'Dôme de sel', en:'Salt dome', why:['Le sel (2,2 g/cm³) est plus léger que les sédiments qui l\'entourent (2,4 à 2,6) : contraste négatif. Étroit : la structure est étroite et peu profonde.','Salt (2.2 g/cm³) is lighter than the surrounding sediments (2.4 to 2.6): negative contrast. Narrow: the structure is small and shallow.'] },
+    { k:'bassin', sign:-1, wide:true,  fr:'Bassin sédimentaire profond', en:'Deep sedimentary basin', why:['Des sédiments peu denses épais remplacent du socle dense : anomalie négative. Large et douce : la source est grande et profonde.','Thick low-density sediments replace dense basement: negative anomaly. Broad and smooth: the source is large and deep.'] },
+    { k:'socle',  sign:1,  wide:true,  fr:'Haut de socle', en:'Basement high', why:['Le socle (2,7 à 2,8 g/cm³) remonte vers la surface : surplus de masse, anomalie positive. Large : la structure est étendue.','Basement (2.7 to 2.8 g/cm³) rises toward the surface: mass excess, positive anomaly. Broad: the structure is extensive.'] },
+    { k:'intrusion', sign:1, wide:false, fr:'Intrusion ou corps dense', en:'Dense intrusion', why:['Un corps dense (gabbro, volcanite) crée un surplus de masse local : anomalie positive. Étroite : il est petit ou proche de la surface.','A dense body (gabbro, volcanic) creates a local mass excess: positive anomaly. Narrow: it is small or shallow.'] }
+  ];
+  const N = 5; let Q = [], i = 0, pts = [], phase = 'ask', sel = null;
+  const g = (x, A, z) => A / Math.pow(1 + (x/z)*(x/z), 1.5);
+  function make(){
+    const order = TYPES.slice().sort(() => rng() - 0.5), qs = [];
+    for(let n = 0; n < 4; n++){ const T = order[n], z = T.wide ? pick(6, 14, 1) : pick(1, 3, 1), A = T.sign * (T.wide ? pick(12, 40, 2) : pick(6, 18, 1)); qs.push({ kind:'choice', T, z, A }); }
+    const z = pick(2, 9, 1), A = pick(8, 24, 1); qs.push({ kind:'num', z, A, x12: +(0.766*z).toFixed(2), ans: +(1.305*(0.766*z)).toFixed(2) });
+    return qs;
+  }
+  function chart(A, z, half){
+    const W = 380, H = 190, xm = Math.max(3*z, 10), px = x => 36 + (W-48)*(x+xm)/(2*xm), amax = Math.abs(A)*1.15, py = v => 12 + (H-34)*(0.5 - v/(2*amax));
+    let d = ''; for(let k = 0; k <= 80; k++){ const x = -xm + 2*xm*k/80; d += (k?'L':'M') + px(x).toFixed(1) + ' ' + py(g(x, A, z)).toFixed(1); }
+    const zero = py(0); let ticks = ''; const step = xm > 20 ? 10 : xm > 10 ? 5 : 2; for(let x = -Math.floor(xm/step)*step; x <= xm; x += step) ticks += `<line x1="${px(x)}" x2="${px(x)}" y1="${zero-3}" y2="${zero+3}" stroke="var(--muted)"/><text x="${px(x)}" y="${H-6}" font-size="10" text-anchor="middle" fill="var(--muted)">${x}</text>`;
+    let extra = ''; if(half){ const x12 = 0.766*z, yh = py(A/2); extra = `<line x1="${px(-x12)}" x2="${px(x12)}" y1="${yh}" y2="${yh}" stroke="var(--blue)" stroke-dasharray="4 3"/><text x="${px(0)}" y="${yh + (A > 0 ? -5 : 13)}" font-size="10.5" text-anchor="middle" fill="var(--blue)">${A/2 > 0 ? '' : ''}A/2</text>`; }
+    return `<svg class="gr-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${TR('Profil de l\'anomalie de Bouguer en mGal selon la distance en km','Bouguer anomaly profile in mGal against distance in km')}"><line x1="36" x2="${W-12}" y1="${zero}" y2="${zero}" stroke="var(--line-strong)"/><path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.2"/>${extra}${ticks}<text x="40" y="${A > 0 ? 12 : H-24}" font-size="10.5" fill="var(--muted)">${A > 0 ? '+' : ''}${A} mGal</text><text x="${W-2}" y="${H-18}" font-size="10" text-anchor="end" fill="var(--muted)">km</text></svg>`;
+  }
+  function render(){
+    const q = Q[i]; phase = 'ask'; sel = null; $('grBar').style.width = Math.round(100*i/N)+'%'; $('grFb').className = 'qz-feedback'; $('grFb').innerHTML = '';
+    const kind = `<span class="qz-kind">${TR('Question','Question')} ${i+1}/${N}</span>`; let h;
+    if(q.kind === 'choice'){
+      h = `${kind}<div class="gr-ask">${TR('Voici un profil d\'anomalie de Bouguer (mGal) au-dessus d\'un bassin. Quelle structure est la plus probable ?','Here is a Bouguer anomaly profile (mGal) across a basin. Which structure is most likely?')}</div>${i===0 ? `<div class="gr-hint">${TR('Deux indices : le signe dit si la source est plus lourde (positif) ou plus légère (négatif) que son encaissant ; la largeur de l\'anomalie dit la profondeur (large = profond ou étendu, étroit = proche de la surface).','Two clues: the sign says whether the source is heavier (positive) or lighter (negative) than its surroundings; the width says the depth (broad = deep or extensive, narrow = near the surface).')}</div>` : ''}${chart(q.A, q.z, false)}<div class="gr-ch" role="group">${TYPES.map(t => `<button type="button" data-k="${t.k}" aria-pressed="false">${TR(t.fr, t.en)}</button>`).join('')}</div>`;
+    } else h = `${kind}<div class="gr-ask">${TR(`Une anomalie positive de ${q.A} mGal est modélisée par une sphère enterrée. Elle retombe à la moitié de son maximum (${q.A/2} mGal) à ${q.x12} km du centre. Quelle est la profondeur du centre de la source ? Règle pour une sphère : z = 1,305 × x½.`,`A positive ${q.A} mGal anomaly is modelled by a buried sphere. It falls to half its maximum (${q.A/2} mGal) at ${q.x12} km from the centre. What is the depth to the source centre? Rule for a sphere: z = 1.305 × x½.`)}</div>${chart(q.A, q.z, true)}<div class="gr-in"><input id="grVal" inputmode="decimal" autocomplete="off" aria-label="${TR('Profondeur en kilomètres','Depth in kilometres')}"><span>km</span></div>`;
+    $('grQ').innerHTML = h; $('grGo').textContent = TR('Valider','Check'); $('grScore').textContent = pts.length ? TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`) : '';
+    $('grQ').querySelectorAll('.gr-ch button').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='ask') return; sel = b.dataset.k; $('grQ').querySelectorAll('.gr-ch button').forEach(x=>x.setAttribute('aria-pressed', x===b)); }));
+    setTimeout(()=>{ const v = $('grVal'); if(v) v.focus(); }, 50);
+  }
+  function check(){
+    const q = Q[i], fb = $('grFb'); let p = 0, verdict = '', body = '';
+    if(q.kind === 'choice'){
+      if(!sel){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Choisissez une réponse','Pick an answer')}</span>`; return; }
+      p = sel === q.T.k ? 1 : 0; const chosen = TYPES.find(t => t.k === sel);
+      verdict = p ? TR('Juste','Right') : TR('Pas tout à fait','Not quite');
+      body = `${TR('Réponse : ','Answer: ')}<b>${TR(q.T.fr, q.T.en)}</b>. ${TR(q.T.why[0], q.T.why[1])}` + (p ? '' : `<br>${TR(`Votre choix, ${chosen.fr.toLowerCase()}, donnerait une anomalie ${chosen.sign > 0 ? 'positive' : 'négative'} ${chosen.wide ? 'large' : 'étroite'} : ce n'est pas ce profil.`, `Your choice, ${chosen.en.toLowerCase()}, would give a ${chosen.wide ? 'broad' : 'narrow'} ${chosen.sign > 0 ? 'positive' : 'negative'} anomaly: not this profile.`)}`);
+    } else {
+      const v = parseFloat(String($('grVal').value).replace(/\s/g,'').replace(',','.')); if(!isFinite(v)){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Entrez une profondeur en kilomètres','Enter a depth in kilometres')}</span>`; return; }
+      const e = Math.abs(v - q.z)/q.z; p = e <= 0.08 ? 1 : e <= 0.2 ? 0.5 : 0; verdict = p===1 ? TR('Juste','Right') : p ? TR('Proche : à moins de 20 %','Close: within 20 %') : TR('Écart trop grand','Too far off');
+      body = `${TR('Réponse : ','Answer: ')}<b>${q.z} km</b> (${TR('vous : ','you: ')}${v} km).<div class="tp-calc">z = 1,305 × ${q.x12} = ${(1.305*q.x12).toFixed(2)} km</div><br>${TR('Ordre de grandeur utile : cette règle suppose une source compacte. Pour un corps allongé (cylindre) le facteur est 1, pas 1,305.','Useful order of magnitude: this rule assumes a compact source. For an elongated body (cylinder) the factor is 1, not 1.305.')}`;
+    }
+    pts.push(p); phase = 'done'; fb.className = 'qz-feedback show ' + (p===1 ? 'ok' : 'ko'); fb.innerHTML = `<span class="qz-verdict">${verdict}</span>${body}`;
+    $('grQ').querySelectorAll('input,button').forEach(x=>{ x.disabled = true; }); $('grGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary'); $('grScore').textContent = TR(`Points : ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`,`Points: ${pts.reduce((a,b)=>a+b,0)}/${pts.length}`);
+  }
+  function finish(){ const tot = pts.reduce((a,b)=>a+b,0), pct = Math.round(100*tot/N), r = mgScore('gravi', pct, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = pct>=85 ? TR('Bonne lecture : signe pour la densité, largeur pour la profondeur.','Good reading: sign for density, width for depth.')
+      : pct>=50 ? TR('Correct. Les confusions viennent surtout de la largeur : une anomalie large vient de loin ou d\'une grande source, une étroite vient de près.','Fair. Confusions mostly come from width: a broad anomaly comes from far away or a large source, a narrow one from close by.')
+      : TR('Reprenez les deux réflexes : le signe dit plus lourd ou plus léger que l\'encaissant, la largeur dit la profondeur.','Go back to the two reflexes: sign says heavier or lighter than the host, width says depth.');
+    $('grBar').style.width = '100%'; $('grFb').className = 'qz-feedback'; $('grFb').innerHTML = '';
+    $('grQ').innerHTML = mgResultHtml({ score:tot, max:N, verdict, kicker:TR('Bilan gravimétrie','Gravity summary'), best, record:r.record }); $('grGo').textContent = TR('Rejouer','Play again'); $('grScore').textContent = ''; phase = 'end'; }
+  function start(){ Q = make(); i = 0; pts = []; $('grTitle').textContent = TR('Lire une anomalie gravimétrique','Read a gravity anomaly'); $('grClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  $('grGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='ask') return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('grGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); $('grGo').click(); } });
+  $('grOpenBtn').addEventListener('click', ()=>{ $('grGameModal').classList.add('open'); start(); });
+  $('grClose').addEventListener('click', ()=>$('grGameModal').classList.remove('open'));
+  $('grGameModal').setAttribute('aria-label', TR('Lire une anomalie gravimétrique','Read a gravity anomaly')); $('grTitle').textContent = TR('Lire une anomalie gravimétrique','Read a gravity anomaly'); $('grClose').textContent = TR('✕ Fermer','✕ Close'); $('grGo').textContent = TR('Valider','Check');
+  window.__gr = { setSeed:v=>{ seed = v; }, make, questions:()=>Q, TYPES };
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Fenêtre de boue et tubage » (V5.233) : même modèle de pression que le programme de forage du jeu
+     (pores hydrostatiques puis surpression en rampe, fracturation d'Eaton, constantes PROG_KF, PROG_RAMP et progSv).
+     Le joueur voit des courbes prévues avec une bande d'incertitude ; la vérité est tirée dans cette bande.
+     ===================================================================== -->
+<style>
+#mwGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#mwGameModal.open{display:flex;}
+#mwGameModal .mw-rule{font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 8px;}
+.mw-chart{width:100%;max-width:420px;height:auto;display:block;margin:6px auto 4px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;}
+.mw-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);justify-content:center;margin-bottom:8px;} .mw-leg i{display:inline-block;width:14px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px;}
+.mw-row{display:grid;grid-template-columns:1fr;gap:3px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px;} .mw-row label{display:flex;justify-content:space-between;gap:8px;font-weight:600;} .mw-row input[type=range]{width:100%;min-height:32px;accent-color:var(--ink);}
+.mw-m{font-size:12.5px;line-height:1.45;} .mw-ok{color:var(--green);} .mw-bad{color:var(--red);}
+.mw-shoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;} .mw-shoes button{min-width:44px;min-height:44px;border:1px solid var(--line-strong);background:var(--panel2);color:var(--text);border-radius:10px;font:600 15px var(--sans);cursor:pointer;} .mw-shoes button[aria-pressed=true]{background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
+.mw-inc{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5;}
+</style>
+<div id="mwGameModal" role="dialog" aria-modal="true" aria-label="Fenêtre de boue et tubage">
+  <div class="qz-header"><div class="qz-title" id="mwTitle">Fenêtre de boue et tubage</div><button class="cg-close" id="mwClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="mwBar"></i></div>
+  <div class="qz-question" id="mwQ"></div>
+  <div class="qz-feedback" id="mwFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="mwGo">Forer</button><span class="qz-pill" id="mwScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const ROUNDS = 3, DZM = 100, X0 = 0.9, X1 = 2.05; let rnd = 0, scores = [], W = null, P = null, phase = 'set', seed = null;
+  const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ramp = (zo, z) => z<=zo ? 0 : Math.min(1, (z-zo)/PROG_RAMP);
+  const gpOf = (zo, Ge) => z => 1.0 + (Ge-1.0)*ramp(zo, z);
+  const gfOf = gp => z => gp(z) + PROG_KF*(progSv(z) - gp(z));
+  const f2 = x => x.toFixed(2);
+  function sections(){ const cuts = [0, ...P.shoes, W.TD]; return P.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
+  function build(){
+    const over = rng() < 0.75, TD = Math.round((2400 + rng()*1800)/10)*10, Gmax = over ? 1.22 + 0.28*rng() : 1.0, zopP = over ? Math.round((0.45 + 0.2*rng())*TD/10)*10 : 1e9;
+    const dz = over ? Math.round((rng()*2-1)*DZM/10)*10 : 0, dG = over ? -0.03 + 0.11*rng() : 0, zop = over ? zopP + dz : 1e9;
+    const pred = gpOf(zopP, Gmax), truth = gpOf(zop, Gmax + dG);
+    const scen = over ? [[zopP-DZM, Gmax-0.03],[zopP+DZM, Gmax-0.03],[zopP-DZM, Gmax+0.08],[zopP+DZM, Gmax+0.08]].map(a=>gpOf(a[0],a[1])) : [pred];
+    const hi = z => Math.max(...scen.map(g=>g(z))), lo = z => Math.min(...scen.map(g=>g(z)));
+    const W0 = { TD, over, zopP, zop, Gmax, pred, truth, gfPred:gfOf(pred), gfTruth:gfOf(truth), gpHi:hi, gpLo:lo, gfLo:z=>Math.min(...scen.map(g=>gfOf(g)(z))), gfHi:z=>Math.max(...scen.map(g=>gfOf(g)(z))) };
+    W0.best = solve(W0); return W0;
+  }
+  // meilleur programme robuste (bande d'incertitude) : 0, 1 ou 2 sabots, boue au-dessus du haut de la bande des pores, sous le bas de la bande de fracturation
+  function solve(w){ const win = (a,b)=>{ let lo = 0, hi = Infinity; for(let z=Math.max(a,10); z<=b; z+=10){ lo = Math.max(lo, w.gpHi(z)); hi = Math.min(hi, w.gfLo(z)); } return { lo, hi }; };
+    let best = null; const tryShoes = sh => { const cuts = [0, ...sh, w.TD], mud = []; for(let i=0;i<cuts.length-1;i++){ const q = win(cuts[i], cuts[i+1]), g = Math.round(Math.ceil((q.lo+0.03)*50-1e-9))/50; if(g > q.hi-0.005 || g < 0.9 || g > 2.0) return; mud.push(g); }   // sur la grille du curseur (0,02 sg), avec une marge de 0,03 au-dessus du pire cas des pores
+      const cost = sh.length; if(!best || cost < best.cost) best = { shoes:sh, mud, cost }; };
+    tryShoes([]); for(let a=200; a<=w.TD-100; a+=20) tryShoes([a]); if(!best) for(let a=200; a<=w.TD-300; a+=60) for(let b=a+100; b<=w.TD-100; b+=60) tryShoes([a,b]); return best; }
+  function fresh(){ let w, n = 0; do { w = build(); n++; } while((!w.best || n<1) && n<60); return w; }
+  function newRound(){ W = fresh(); P = { shoes:[], mud:[1.10] }; }
+  function setShoes(k){ const t = W.TD; P.shoes = []; for(let i=1;i<=k;i++) P.shoes.push(Math.round(t*i/(k+1)/10)*10); P.mud = P.shoes.concat([t]).map(()=>1.10); draw(); }
+  function analyse(w){ // marge prévue (bande d'incertitude) par section
+    return sections().map(s=>{ let up = -Infinity, dn = Infinity; for(let z=Math.max(s.z0,10); z<=s.z1; z+=10){ up = Math.max(up, w.gpHi(z)); dn = Math.min(dn, w.gfLo(z)); } return { ...s, kick:s.w-up, loss:dn-s.w }; }); }
+  function chart(reveal){
+    const L = 38, R = 10, T = 10, B = 26, Wd = 320, H = 300, x = d => L + (Wd-L-R)*(d-X0)/(X1-X0), y = z => T + (H-T-B)*z/W.TD, pts = (f, a, b) => { const o = []; for(let z=a; z<=b; z+=20) o.push(x(Math.min(X1,Math.max(X0,f(z))))+','+y(z)); return o; };
+    const band = (flo, fhi, col) => { const a = pts(flo, 0, W.TD), b = pts(fhi, 0, W.TD).reverse(); return `<polygon points="${a.concat(b).join(' ')}" fill="${col}" opacity=".18"/>`; };
+    let g = band(W.gpLo, W.gpHi, 'var(--blue)') + band(W.gfLo, W.gfHi, 'var(--red)');
+    g += `<polyline fill="none" stroke="var(--blue)" stroke-width="1.8" points="${pts(W.pred,0,W.TD).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1.8" points="${pts(W.gfPred,0,W.TD).join(' ')}"/>`;
+    if(reveal) g += `<polyline fill="none" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="4 3" points="${pts(W.truth,0,W.TD).join(' ')}"/><polyline fill="none" stroke="var(--red)" stroke-width="1.4" stroke-dasharray="4 3" points="${pts(W.gfTruth,0,W.TD).join(' ')}"/>`;
+    sections().forEach(s=>{ g += `<polyline fill="none" stroke="var(--ink)" stroke-width="3.2" points="${x(s.w)},${y(s.z0)} ${x(s.w)},${y(s.z1)}"/>`; if(s.z0>0) g += `<line x1="${L}" x2="${Wd-R}" y1="${y(s.z0)}" y2="${y(s.z0)}" stroke="var(--ink)" stroke-dasharray="4 3"/><text x="${L+3}" y="${y(s.z0)-3}" font-size="10" fill="var(--ink)">${TR('sabot','shoe')} ${s.z0} m</text>`; });
+    for(let d=1.0; d<=2.0; d+=0.2) g += `<line x1="${x(d)}" x2="${x(d)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width=".6"/><text x="${x(d)}" y="${H-B+13}" font-size="10" text-anchor="middle" fill="var(--muted)">${d.toFixed(1)}</text>`;
+    for(let z=0; z<=W.TD; z+=1000) g += `<text x="${L-4}" y="${y(z)+3}" font-size="10" text-anchor="end" fill="var(--muted)">${z}</text>`;
+    g += `<text x="${(L+Wd-R)/2}" y="${H-3}" font-size="10" text-anchor="middle" fill="var(--muted)">${TR('densité équivalente (sg)','equivalent density (sg)')}</text>`;
+    return `<svg class="mw-chart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="${TR('Fenêtre de pression : pores, fracturation et boue choisie','Pressure window: pore, fracture and chosen mud')}">${g}</svg>`;
+  }
+  function controls(){
+    const an = analyse(W); return `<div class="mw-shoes"><span>${TR('Tubages intermédiaires','Intermediate casings')}</span>${[0,1,2].map(k=>`<button type="button" data-k="${k}" aria-pressed="${P.shoes.length===k}">${k}</button>`).join('')}</div>`
+      + P.shoes.map((z,i)=>`<div class="mw-row"><label><span>${TR('Sabot','Shoe')} ${i+1}</span><b id="mwShV${i}">${z} m</b></label><input type="range" data-shoe="${i}" min="${i? P.shoes[i-1]+100 : 200}" max="${i<P.shoes.length-1 ? P.shoes[i+1]-100 : W.TD-100}" step="10" value="${z}" aria-label="${TR('Profondeur du sabot','Shoe depth')} ${i+1}"></div>`).join('')
+      + an.map((s,i)=>`<div class="mw-row"><label><span>${TR('Boue, section','Mud, section')} ${i+1} (${s.z0}-${s.z1} m)</span><b id="mwMdV${i}">${f2(s.w)} sg</b></label><input type="range" data-mud="${i}" min="0.9" max="2.0" step="0.02" value="${s.w}" aria-label="${TR('Densité de boue','Mud density')} ${i+1}"><div class="mw-m" id="mwM${i}"></div></div>`).join('');
+  }
+  function margins(){ analyse(W).forEach((s,i)=>{ const el = $('mwM'+i); if(!el) return; const ok = s.kick>=0.02 && s.loss>=0.02;
+      el.innerHTML = `<span class="${s.kick>=0.02?'mw-ok':'mw-bad'}">${TR('Au-dessus des pores (pire cas) : ','Above pore pressure (worst case): ')}${s.kick>=0?'+':''}${f2(s.kick)} sg</span> · <span class="${s.loss>=0.02?'mw-ok':'mw-bad'}">${TR('Sous la fracturation : ','Below fracture: ')}${s.loss>=0?'+':''}${f2(s.loss)} sg</span>`; }); }
+  function draw(){ $('mwQ').innerHTML = head() + chart(false) + legend() + `<div id="mwCtl">${controls()}</div>`; wire(); margins(); $('mwGo').textContent = TR('Forer','Drill'); }
+  function head(){ return `<span class="qz-kind">${TR('Puits','Well')} ${rnd+1}/${ROUNDS} · ${TR('profondeur finale','total depth')} ${W.TD} m</span><p class="mw-rule">${TR('La boue doit rester au-dessus de la pression des pores (sinon le puits « souffle ») et sous la pression de fracturation (sinon elle fuit dans la roche). Les courbes sont prévues : la vraie est quelque part dans la bande grisée. Un tubage isole le haut du trou et permet de changer de densité, mais il coûte.','The mud must stay above the pore pressure (otherwise the well kicks) and below the fracture pressure (otherwise it is lost to the rock). The curves are forecasts: the true one lies somewhere in the shaded band. A casing isolates the upper hole and lets you change density, but it costs money.')}</p>`; }
+  function legend(){ return `<div class="mw-leg"><span><i style="border-color:var(--blue)"></i>${TR('pores prévus','forecast pore')}</span><span><i style="border-color:var(--red)"></i>${TR('fracturation prévue','forecast fracture')}</span><span><i style="border-color:var(--ink)"></i>${TR('votre boue','your mud')}</span></div>`; }
+  function wire(){ $('mwQ').querySelectorAll('.mw-shoes button').forEach(b=>b.addEventListener('click', ()=>{ if(phase==='set') setShoes(+b.dataset.k); }));
+    $('mwQ').querySelectorAll('input[data-mud]').forEach(r=>r.addEventListener('input', ()=>{ P.mud[+r.dataset.mud] = +r.value; $('mwMdV'+r.dataset.mud).textContent = f2(+r.value)+' sg'; refresh(); }));
+    $('mwQ').querySelectorAll('input[data-shoe]').forEach(r=>r.addEventListener('input', ()=>{ P.shoes[+r.dataset.shoe] = +r.value; $('mwShV'+r.dataset.shoe).textContent = r.value+' m'; refresh(true); })); }
+  function refresh(full){ const c = $('mwQ').querySelector('.mw-chart'); if(c) c.outerHTML = chart(false); margins(); if(full){ const ctl = $('mwCtl'), act = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.shoe : null; ctl.querySelectorAll('input[data-mud]').forEach((r,i)=>{ const s = sections()[i]; $('mwMdV'+i).previousElementSibling; const lab = r.parentElement.querySelector('label span'); if(lab) lab.textContent = TR('Boue, section','Mud, section')+' '+(i+1)+' ('+s.z0+'-'+s.z1+' m)'; }); ctl.querySelectorAll('input[data-shoe]').forEach((r,i)=>{ r.min = i? P.shoes[i-1]+100 : 200; r.max = i<P.shoes.length-1 ? P.shoes[i+1]-100 : W.TD-100; }); } }
+  function evaluate(){ const inc = []; let score = 100;
+    sections().forEach((s,i)=>{ let under = -Infinity, over = -Infinity; for(let z=Math.max(s.z0,10); z<=s.z1; z+=10){ under = Math.max(under, W.truth(z)-s.w); over = Math.max(over, s.w-W.gfTruth(z)); }
+      if(under>0.005){ score -= 35 + 150*under; inc.push(TR(`Venue d'effluents en section ${i+1} : la boue (${f2(s.w)} sg) est sous la pression des pores de ${f2(under)} sg.`,`Kick in section ${i+1}: the mud (${f2(s.w)} sg) is ${f2(under)} sg below pore pressure.`)); }
+      if(over>0){ score -= 25 + 150*over; inc.push(TR(`Pertes de circulation en section ${i+1} : la boue (${f2(s.w)} sg) dépasse la fracturation de ${f2(over)} sg.`,`Lost circulation in section ${i+1}: the mud (${f2(s.w)} sg) exceeds fracture pressure by ${f2(over)} sg.`)); } });
+    const last = sections().slice(-1)[0], ob = last.w - W.truth(W.TD); if(ob>0.12){ score -= 8; inc.push(TR(`Boue trop lourde en fond de trou (+${f2(ob)} sg au-dessus des pores) : risque de coincement.`,`Mud too heavy at the bottom (+${f2(ob)} sg over pore pressure): sticking risk.`)); }
+    score -= 6*P.shoes.length; return { score:Math.max(0, Math.round(score)), inc }; }
+  function drill(){ phase = 'result'; const r = evaluate(); scores.push(r.score); $('mwQ').querySelectorAll('input,button').forEach(e=>{ e.disabled = true; }); const c = $('mwQ').querySelector('.mw-chart'); c.outerHTML = chart(true);
+    const bs = W.best, bestTxt = bs ? TR(`Un programme robuste existait avec ${bs.shoes.length} sabot${bs.shoes.length>1?'s':''}${bs.shoes.length ? ' ('+bs.shoes.join(', ')+' m)' : ''} et des boues de ${bs.mud.map(f2).join(', ')} sg.`,`A robust programme existed with ${bs.shoes.length} shoe${bs.shoes.length>1?'s':''}${bs.shoes.length ? ' ('+bs.shoes.join(', ')+' m)' : ''} and muds of ${bs.mud.map(f2).join(', ')} sg.`) : '';
+    $('mwFb').className = 'qz-feedback show ' + (r.score>=85 ? 'ok' : 'ko');
+    $('mwFb').innerHTML = `<span class="qz-verdict">${r.score>=85 ? TR('Puits foré sans incident majeur','Well drilled without major incident') : TR('Incidents au forage','Drilling incidents')} : ${r.score} / 100</span>`
+      + (r.inc.length ? `<ul class="mw-inc">${r.inc.map(t=>`<li>${t}</li>`).join('')}</ul>` : TR('Aucun incident : la boue est restée dans la fenêtre sur toute la profondeur.','No incident: the mud stayed in the window over the whole depth.'))
+      + `<p class="mw-rule" style="margin:8px 0 0;">${TR('Pointillés : le vrai profil de ce puits. ','Dashed: the true profile of this well. ')}${bestTxt} ${TR('Chaque sabot coûte 6 points.','Each shoe costs 6 points.')}</p>`;
+    $('mwGo').textContent = rnd+1<ROUNDS ? TR('Puits suivant →','Next well →') : TR('Voir le bilan','See the summary'); $('mwScore').textContent = TR(`Puits : ${scores.join(', ')}`,`Wells: ${scores.join(', ')}`); }
+  function finish(){ const avg = Math.round(scores.reduce((a,b)=>a+b,0)/scores.length), r = mgScore('fenetre', avg, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = avg>=85 ? TR('Très bon réflexe : vous gardez une marge vers le haut de la bande des pores et sous la fracturation, et vous ne tubez que quand la fenêtre se ferme.','Very good reflex: you keep a margin above the pore band and below fracture, and only case off when the window closes.')
+      : avg>=60 ? TR('Correct. Regardez les incidents : une boue qui suit seulement la courbe prévue, sans marge, tombe dans la bande d\'incertitude.','Fair. Look at the incidents: mud that merely follows the forecast curve, with no margin, falls into the uncertainty band.')
+      : TR('Beaucoup d\'incidents. Visez le haut de la bande bleue pour les pores et restez sous le bas de la bande rouge ; si les deux bandes se touchent dans une section, posez un tubage avant la surpression.','Many incidents. Aim for the top of the blue band for pore pressure and stay under the bottom of the red band; if the two bands touch within a section, set a casing before the overpressure.');
+    $('mwBar').style.width = '100%'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = '';
+    $('mwQ').innerHTML = mgResultHtml({ score:avg, max:100, verdict, kicker:TR('Bilan du programme de forage','Drilling programme summary'), best, record:r.record });
+    $('mwGo').textContent = TR('Rejouer','Play again'); phase = 'end'; }
+  function start(){ rnd = 0; scores = []; $('mwTitle').textContent = TR('Fenêtre de boue et tubage','Mud window and casing'); $('mwClose').textContent = TR('✕ Fermer','✕ Close'); newRound(); phase = 'set'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = ''; $('mwBar').style.width = '0'; $('mwScore').textContent = ''; draw(); }
+  $('mwGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='set') return drill(); if(rnd+1<ROUNDS){ rnd++; newRound(); phase = 'set'; $('mwFb').className = 'qz-feedback'; $('mwFb').innerHTML = ''; $('mwBar').style.width = Math.round(100*rnd/ROUNDS)+'%'; draw(); } else finish(); });
+  $('mwOpenBtn').addEventListener('click', ()=>{ $('mwGameModal').classList.add('open'); start(); });
+  $('mwClose').addEventListener('click', ()=>$('mwGameModal').classList.remove('open'));
+  $('mwGameModal').setAttribute('aria-label', TR('Fenêtre de boue et tubage','Mud window and casing')); $('mwTitle').textContent = TR('Fenêtre de boue et tubage','Mud window and casing'); $('mwClose').textContent = TR('✕ Fermer','✕ Close'); $('mwGo').textContent = TR('Forer','Drill');
+  window.__mw = { world:()=>W, prog:()=>P, setSeed:v=>{ seed = v; }, build, solve, evaluate, sections };
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Choisir son portefeuille » (V5.232) : cinq prospects, un budget, trois manches.
+     Indépendant de G et des blocs. La valeur espérée n'est pas affichée : c'est au joueur de la juger.
+     ===================================================================== -->
+<style>
+#pfGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#pfGameModal.open{display:flex;}
+#pfGameModal .pf-rule{font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 10px;}
+.pf-budget{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;margin:6px 0 10px;} .pf-budget b{font-family:var(--mono);} .pf-budget.over b.pf-used{color:var(--red);}
+.pf-list{display:grid;gap:8px;}
+.pf-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;text-align:left;width:100%;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:12px;background:var(--panel2);color:var(--text);font:400 14px var(--sans);cursor:pointer;min-height:64px;}
+.pf-card:hover{border-color:var(--ink);} .pf-card:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+.pf-card[aria-pressed=true]{border-color:var(--ink);border-left-color:var(--ink);background:var(--panel);box-shadow:inset 0 0 0 1px var(--ink);}
+.pf-card .pf-n{font-weight:600;font-size:14.5px;} .pf-card .pf-d span{white-space:nowrap;margin-right:14px;display:inline-block;} .pf-card .pf-d{grid-column:1;font-size:13px;color:var(--muted);line-height:1.45;} .pf-card .pf-tick{grid-column:2;grid-row:1/3;font-size:12px;font-weight:700;letter-spacing:.05em;border:1px solid var(--line-strong);border-radius:99px;padding:3px 10px;color:var(--muted);}
+.pf-card[aria-pressed=true] .pf-tick{background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
+.pf-tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;} .pf-tbl th,.pf-tbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right;} .pf-tbl th:first-child,.pf-tbl td:first-child{text-align:left;} .pf-tbl th{font-weight:600;color:var(--muted);font-size:12px;}
+.pf-tbl tr.pick td:first-child{border-left:3px solid var(--ink);padding-left:8px;} .pf-pos{color:var(--green);} .pf-neg{color:var(--red);}
+.pf-draw{margin-top:10px;font-size:13.5px;line-height:1.55;}
+</style>
+<div id="pfGameModal" role="dialog" aria-modal="true" aria-label="Choisir son portefeuille">
+  <div class="qz-header"><div class="qz-title" id="pfTitle">Choisir son portefeuille</div><button class="cg-close" id="pfClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="pfBar"></i></div>
+  <div class="qz-question" id="pfQ"></div>
+  <div class="qz-feedback" id="pfFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="pfGo">Valider</button><span class="qz-pill" id="pfScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const NAMES = [['Anticlinal de la plaine','Plain anticline'],['Faille bordière','Border fault'],['Récif frangeant','Fringing reef'],['Biseau stratigraphique','Stratigraphic pinch-out'],['Chenal sableux','Sand channel'],['Dôme de sel','Salt dome'],['Piège mixte nord','Northern combination trap'],['Horst central','Central horst']];
+  const ROUNDS = 3; let rnd = 0, pcts = [], R = null, phase = 'pick', seed = null;
+  const rng = () => { if(seed===null) return Math.random(); seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const shuf = a => { const b = a.slice(); for(let i=b.length-1;i>0;i--){ const j = Math.floor(rng()*(i+1)); [b[i],b[j]] = [b[j],b[i]]; } return b; };
+  const m1 = x => x.toLocaleString(TR('fr-FR','en-GB'), { minimumFractionDigits:1, maximumFractionDigits:1 });
+  function emv(x){ return x.p*x.v - x.c; }
+  function newRound(){
+    const ks = shuf([0.6, 0.85, 1.3, 1.7, 2.3]).map(k => k + (rng()-.5)*0.2), nm = shuf(NAMES).slice(0,5);
+    const items = ks.map((k,i)=>{ const p = Math.round((0.08 + rng()*0.52)*100)/100, c = 4 + Math.floor(rng()*21), v = Math.max(c+1, Math.round(c*k/p)); return { id:i, nm:nm[i], p, c, v }; });
+    const sumC = items.reduce((t,x)=>t+x.c,0), maxC = Math.max(...items.map(x=>x.c)), B = Math.max(maxC, Math.round(sumC*0.5));
+    let best = 0, bestSet = [];   // meilleur sous-ensemble : 2^5 possibilités
+    for(let m=0;m<32;m++){ let c = 0, e = 0; for(let i=0;i<5;i++) if(m>>i&1){ c += items[i].c; e += emv(items[i]); } if(c<=B && e>best){ best = e; bestSet = items.filter((_,i)=>m>>i&1).map(x=>x.id); } }
+    return { items, B, best, bestSet, sel:new Set() };
+  }
+  const used = () => [...R.sel].reduce((t,id)=>t+R.items[id].c, 0);
+  function start(){ rnd = 0; pcts = []; $('pfTitle').textContent = TR('Choisir son portefeuille','Pick your portfolio'); $('pfClose').textContent = TR('✕ Fermer','✕ Close'); R = newRound(); phase = 'pick'; render(); }
+  function render(){
+    $('pfBar').style.width = Math.round(100*rnd/ROUNDS)+'%'; $('pfFb').className = 'qz-feedback'; $('pfFb').innerHTML = '';
+    $('pfQ').innerHTML = `<span class="qz-kind">${TR('Manche','Round')} ${rnd+1}/${ROUNDS}</span>
+      <p class="pf-rule">${TR('Vous avez un budget et cinq prospects. Chaque prospect a une chance de succès et, si ça réussit, une valeur. Choisissez ceux que vous forez : le but est le meilleur gain espéré, pas le plus gros lot ni la plus grosse chance.','You have a budget and five prospects. Each has a chance of success and, if it works, a value. Pick the ones you drill: the goal is the best expected gain, not the biggest prize nor the highest chance.')}</p>
+      <div class="pf-budget" id="pfBud"></div><div class="pf-list">${R.items.map(x=>`<button type="button" class="pf-card" data-id="${x.id}" aria-pressed="false"><span class="pf-n">${TR(x.nm[0],x.nm[1])}</span><span class="pf-tick">${TR('FORER','DRILL')}</span><span class="pf-d"><span>${TR('Chance','Chance')} <b>${Math.round(x.p*100)} %</b></span><span>${TR('Coût','Cost')} <b>${x.c} M$</b></span><span>${TR('Valeur si succès','Value if success')} <b>${x.v} M$</b></span></span></button>`).join('')}</div>`;
+    $('pfQ').querySelectorAll('.pf-card').forEach(b=>b.addEventListener('click', ()=>{ if(phase!=='pick') return; const id = +b.dataset.id; if(R.sel.has(id)) R.sel.delete(id); else R.sel.add(id); b.setAttribute('aria-pressed', R.sel.has(id)); budget(); }));
+    $('pfGo').textContent = TR('Valider le portefeuille','Confirm the portfolio'); budget();
+  }
+  function budget(){ const u = used(), over = u > R.B; const el = $('pfBud'); if(!el) return; el.className = 'pf-budget' + (over ? ' over' : '');
+    el.innerHTML = `<span>${TR('Budget','Budget')}</span><span><b class="pf-used">${u}</b> / <b>${R.B}</b> M$${over ? ' · ' + TR('dépassé','exceeded') : ''}</span>`; $('pfScore').textContent = rnd ? TR(`Manches : ${pcts.map(p=>p+' %').join(', ')}`,`Rounds: ${pcts.map(p=>p+' %').join(', ')}`) : ''; }
+  function validate(){
+    if(used() > R.B){ $('pfFb').className = 'qz-feedback show ko'; $('pfFb').innerHTML = `<span class="qz-verdict">${TR('Budget dépassé','Budget exceeded')}</span>${TR('Retirez un prospect : le coût total doit rester dans le budget.','Remove a prospect: the total cost must stay within the budget.')}`; return; }
+    phase = 'result'; const ev = [...R.sel].reduce((t,id)=>t+emv(R.items[id]), 0), pct = R.best>0 ? Math.round(100*Math.max(0, ev)/R.best) : 0; pcts.push(pct);
+    const draws = [...R.sel].map(id=>{ const x = R.items[id], ok = rng() < x.p; return { x, ok }; }), real = draws.reduce((t,d)=>t + (d.ok ? d.x.v - d.x.c : -d.x.c), 0);
+    const rows = R.items.map(x=>{ const e = emv(x), pick = R.sel.has(x.id), opt = R.bestSet.includes(x.id); return `<tr class="${pick?'pick':''}"><td>${TR(x.nm[0],x.nm[1])}${opt?' ★':''}</td><td>${Math.round(x.p*100)} %</td><td>${x.c}</td><td>${x.v}</td><td class="${e>=0?'pf-pos':'pf-neg'}">${m1(e)}</td></tr>`; }).join('');
+    const none = R.sel.size===0;
+    $('pfQ').querySelectorAll('.pf-card').forEach(b=>{ b.disabled = true; });
+    $('pfFb').className = 'qz-feedback show ' + (pct>=90 ? 'ok' : 'ko');
+    $('pfFb').innerHTML = `<span class="qz-verdict">${TR('Votre portefeuille vaut','Your portfolio is worth')} ${pct} % ${TR('du meilleur possible','of the best possible')}</span>`
+      + `${TR('Gain espéré du vôtre : ','Expected gain of yours: ')}<b>${m1(ev)} M$</b>. ${TR('Meilleur portefeuille : ','Best portfolio: ')}<b>${m1(R.best)} M$</b> (★).`
+      + `<table class="pf-tbl"><thead><tr><th>${TR('Prospect','Prospect')}</th><th>${TR('Chance','Chance')}</th><th>${TR('Coût','Cost')}</th><th>${TR('Valeur','Value')}</th><th>${TR('Gain espéré','Expected gain')}</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<div class="pf-draw">${none ? TR('Aucun forage : aucun tirage.','No drilling: no draw.') : `<b>${TR('Tirage réel : ','Actual draw: ')}</b>${draws.map(d=>`${TR(d.x.nm[0],d.x.nm[1])} ${d.ok ? TR('productif','productive') : TR('sec','dry')}`).join(', ')}. ${TR('Résultat net : ','Net result: ')}<b class="${real>=0?'pf-pos':'pf-neg'}">${m1(real)} M$</b>. ${TR('Le tirage ne juge pas la décision : un bon portefeuille peut perdre, un mauvais peut gagner.','The draw does not judge the decision: a good portfolio can lose, a poor one can win.')}`}</div>
+      <p class="pf-rule" style="margin-top:8px;">${TR('Gain espéré = chance × valeur − coût. Un prospect à forte chance peut être mauvais si sa valeur est faible, un prospect à 10 % peut être excellent si sa valeur est grande.','Expected gain = chance × value − cost. A high-chance prospect can be poor if its value is low; a 10 % prospect can be excellent if its value is large.')}</p>`;
+    $('pfGo').textContent = rnd+1<ROUNDS ? TR('Manche suivante →','Next round →') : TR('Voir le bilan','See the summary'); budget();
+  }
+  function finish(){
+    const avg = Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length), r = mgScore('portefeuille', avg, 100, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = avg>=90 ? TR('Très bon réflexe : vous jugez la valeur espérée, pas la chance ni le gros lot.','Very good reflex: you judge expected value, not the chance or the big prize.')
+      : avg>=70 ? TR('Correct. Regardez les prospects où votre choix s\'écarte de la ★ : le piège est souvent un prospect à forte chance mais à faible valeur.','Fair. Look at the prospects where your pick differs from the ★: the trap is often a high-chance prospect of low value.')
+      : TR('Vous suivez sans doute la chance de succès ou le plus gros lot. Calculez chance × valeur − coût pour chaque prospect, puis remplissez le budget par ordre de gain espéré.','You probably follow the chance of success or the biggest prize. Compute chance × value − cost for each prospect, then fill the budget in order of expected gain.');
+    $('pfBar').style.width = '100%'; $('pfFb').className = 'qz-feedback'; $('pfFb').innerHTML = '';
+    $('pfQ').innerHTML = mgResultHtml({ score:avg, max:100, verdict, kicker:TR('Bilan du portefeuille','Portfolio summary'), best, record:r.record });
+    $('pfGo').textContent = TR('Rejouer','Play again'); $('pfScore').textContent = TR(`Manches : ${pcts.map(p=>p+' %').join(', ')}`,`Rounds: ${pcts.map(p=>p+' %').join(', ')}`); phase = 'end';
+  }
+  $('pfGo').addEventListener('click', ()=>{ if(phase==='end') return start(); if(phase==='pick') return validate(); if(rnd+1<ROUNDS){ rnd++; R = newRound(); phase = 'pick'; render(); } else finish(); });
+  $('pfOpenBtn').addEventListener('click', ()=>{ $('pfGameModal').classList.add('open'); start(); });
+  $('pfClose').addEventListener('click', ()=>$('pfGameModal').classList.remove('open'));
+  $('pfGameModal').setAttribute('aria-label', TR('Choisir son portefeuille','Pick your portfolio')); $('pfTitle').textContent = TR('Choisir son portefeuille','Pick your portfolio'); $('pfClose').textContent = TR('✕ Fermer','✕ Close'); $('pfGo').textContent = TR('Valider le portefeuille','Confirm the portfolio');
+  window.__pf = { state: ()=>R, setSeed: v=>{ seed = v; }, emv };
+})();
+</script>
+
+<!-- =====================================================================
+     MINI-JEU « Étalonner son incertitude » (V5.230) : dix valeurs à encadrer par un intervalle à 90 %.
+     Indépendant de G et des blocs. Le test classique d'excès de confiance des géoscientifiques.
+     ===================================================================== -->
+<style>
+#calGameModal{position:fixed;inset:0;z-index:1200;background:var(--bg);display:none;flex-direction:column;align-items:center;overflow-y:auto;padding:16px 14px 28px;}
+#calGameModal.open{display:flex;}
+#calGameModal .cal-ask{font-size:16px;line-height:1.5;margin:2px 0 4px;} #calGameModal .cal-rule{font-size:13px;color:var(--muted);line-height:1.5;margin:0 0 4px;}
+.cal-in{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;} .cal-in label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--muted);}
+.cal-in input{font:500 20px var(--mono);padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--panel2);color:var(--text);min-height:52px;width:100%;box-sizing:border-box;} .cal-in input:focus-visible{outline:2px solid var(--ink);outline-offset:1px;}
+.cal-unit{font-size:13px;color:var(--muted);margin-top:6px;}
+.cal-tbl{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px;} .cal-tbl th,.cal-tbl td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top;} .cal-tbl th{font-weight:600;color:var(--muted);font-size:12px;}
+.cal-tbl tr.miss td:first-child{border-left:3px solid var(--red);padding-left:8px;} .cal-tbl tr.hit td:first-child{border-left:3px solid var(--green);padding-left:8px;}
+@media (max-width:520px){ .cal-in input{font-size:18px;} }
+</style>
+<div id="calGameModal" role="dialog" aria-modal="true" aria-label="Étalonner son incertitude">
+  <div class="qz-header"><div class="qz-title" id="calTitle">Étalonner son incertitude</div><button class="cg-close" id="calClose">✕ Fermer</button></div>
+  <div class="qz-progress" aria-hidden="true"><i id="calBar"></i></div>
+  <div class="qz-question" id="calQ"></div>
+  <div class="qz-feedback" id="calFb" role="status" aria-live="polite"></div>
+  <div class="qz-footer"><button class="study-btn" id="calGo">Valider</button><span class="qz-pill" id="calScore"></span></div>
+</div>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  // v : valeur de référence ; max : largeur maximale d'un intervalle encore utile ; tol : tolérance relative sur une valeur approchée ; dec : décimales affichées
+  const ITEMS = [
+    { fr:"Âge de la limite Crétacé-Paléogène (fin des dinosaures non aviens)", en:'Age of the Cretaceous-Paleogene boundary', u:'Ma', v:66, max:40, dec:0 },
+    { fr:"Âge du début du Cambrien", en:'Age of the start of the Cambrian', u:'Ma', v:539, max:150, dec:0 },
+    { fr:"Âge du début du Jurassique", en:'Age of the start of the Jurassic', u:'Ma', v:201, max:60, dec:0 },
+    { fr:"Âge de la limite Permien-Trias (la plus grande extinction)", en:'Age of the Permian-Triassic boundary (largest extinction)', u:'Ma', v:252, max:60, dec:0 },
+    { fr:"Âge de la Terre", en:'Age of the Earth', u:TR('milliards d\'années','billion years'), v:4.54, max:2, dec:2 },
+    { fr:"Profondeur du forage le plus profond du monde (Kola SG-3)", en:'Depth of the deepest borehole in the world (Kola SG-3)', u:'m', v:12262, max:8000, dec:0 },
+    { fr:"Volume d'un baril de pétrole", en:'Volume of an oil barrel', u:TR('litres','litres'), v:159, max:120, dec:0 },
+    { fr:"Densité API de l'eau pure", en:'API gravity of pure water', u:'°API', v:10, max:20, dec:0 },
+    { fr:"Vitesse du son dans l'eau de mer", en:'Speed of sound in seawater', u:'m/s', v:1500, max:1500, tol:0.02, dec:0, approx:true },
+    { fr:"Masse volumique de l'eau de mer", en:'Density of seawater', u:'g/cm³', v:1.025, max:0.3, dec:3 },
+    { fr:"Salinité moyenne de l'eau de mer", en:'Mean salinity of seawater', u:'g/L', v:35, max:40, dec:0 },
+    { fr:"Pression due à 3 000 m d'eau de mer", en:'Pressure from 3,000 m of seawater', u:'bar', v:300, max:300, tol:0.02, dec:0, approx:true },
+    { fr:"Masse volumique du quartz", en:'Density of quartz', u:'g/cm³', v:2.65, max:1.5, dec:2 },
+    { fr:"Nombre de barils dans une tonne de brut moyen", en:'Number of barrels in a tonne of average crude', u:TR('barils','barrels'), v:7.33, max:6, dec:2 },
+    { fr:"Rayon de la Terre", en:'Radius of the Earth', u:'km', v:6371, max:5000, dec:0 },
+    { fr:"Altitude de l'Everest", en:'Height of Mount Everest', u:'m', v:8849, max:5000, dec:0 }
+  ];
+  const N = 10; let order = [], i = 0, hits = 0, rows = [], answered = false;
+  const num = t => { const x = parseFloat(String(t).replace(/\s/g,'').replace(',','.')); return isFinite(x) ? x : null; };
+  const fmt = (x, d) => x.toLocaleString(TR('fr-FR','en-GB'), { minimumFractionDigits:d||0, maximumFractionDigits:d||0 });
+  function start(){ order = ITEMS.map((_,k)=>k).sort(()=>Math.random()-.5).slice(0,N); i = 0; hits = 0; rows = []; $('calTitle').textContent = TR('Étalonner son incertitude','Calibrate your uncertainty'); $('calClose').textContent = TR('✕ Fermer','✕ Close'); render(); }
+  function render(){
+    answered = false; const it = ITEMS[order[i]]; $('calBar').style.width = Math.round(100*i/N)+'%'; $('calFb').className = 'qz-feedback'; $('calFb').innerHTML = '';
+    $('calQ').innerHTML = `<span class="qz-kind">${TR('Estimation','Estimate')} ${i+1}/${N}</span><div class="cal-ask">${TR(it.fr, it.en)}</div>
+      <p class="cal-rule">${TR('Donnez un intervalle dont vous êtes sûr à 90 % qu\'il contient la valeur : ni trop étroit, ni assez large pour ne plus rien dire.','Give a range you are 90 % sure contains the value: not too narrow, and not so wide that it says nothing.')}</p>
+      <div class="cal-in"><label>${TR('Bas de l\'intervalle','Low end')}<input id="calLo" inputmode="decimal" autocomplete="off" aria-label="${TR('Bas de l\'intervalle','Low end')}"></label><label>${TR('Haut de l\'intervalle','High end')}<input id="calHi" inputmode="decimal" autocomplete="off" aria-label="${TR('Haut de l\'intervalle','High end')}"></label></div>
+      <div class="cal-unit">${TR('Unité : ','Unit: ')}<b>${it.u}</b></div>`;
+    $('calGo').textContent = TR('Valider','Check'); $('calScore').textContent = TR(`Dans l'intervalle : ${hits}/${i}`,`Inside the range: ${hits}/${i}`);
+    setTimeout(()=>$('calLo') && $('calLo').focus(), 50);
+  }
+  function check(){
+    const it = ITEMS[order[i]], lo = num($('calLo').value), hi = num($('calHi').value), fb = $('calFb');
+    if(lo===null || hi===null || lo>hi){ fb.className = 'qz-feedback show ko'; fb.innerHTML = `<span class="qz-verdict">${TR('Intervalle incomplet','Incomplete range')}</span>${TR('Remplissez les deux bornes, le bas doit être inférieur ou égal au haut.','Fill in both ends; the low end must not exceed the high end.')}`; return; }
+    const tol = (it.tol||0)*it.v, inside = it.v+tol >= lo && it.v-tol <= hi, tooWide = (hi-lo) > it.max, counted = inside && !tooWide;
+    if(counted) hits++; rows.push({ it, lo, hi, inside, tooWide, counted }); answered = true;
+    fb.className = 'qz-feedback show ' + (counted ? 'ok' : 'ko');
+    fb.innerHTML = `<span class="qz-verdict">${counted ? TR('Dans l\'intervalle','Inside your range') : inside ? TR('Dedans, mais trop large pour servir','Inside, but too wide to be useful') : TR('Hors de l\'intervalle','Outside your range')}</span>`
+      + `${TR('Valeur de référence : ','Reference value: ')}<b>${it.approx ? '≈ ' : ''}${fmt(it.v, it.dec)} ${it.u}</b>. ${TR('Votre intervalle : ','Your range: ')}${fmt(lo, it.dec)} ${TR('à','to')} ${fmt(hi, it.dec)}.`
+      + (tooWide ? ` ${TR(`Un intervalle de plus de ${fmt(it.max, it.dec)} ${it.u} ne compte pas : il ne dit presque rien.`,`A range wider than ${fmt(it.max, it.dec)} ${it.u} does not count: it says almost nothing.`)}` : '');
+    $('calGo').textContent = i+1<N ? TR('Question suivante →','Next question →') : TR('Voir le bilan','See the summary');
+    $('calScore').textContent = TR(`Dans l'intervalle : ${hits}/${i+1}`,`Inside the range: ${hits}/${i+1}`);
+    $('calLo').disabled = true; $('calHi').disabled = true;
+  }
+  function finish(){
+    const r = mgScore('calib', hits, N, { zero:true }), best = r.best ? r.best.s+'/'+r.best.n : '';
+    const verdict = hits>=9 ? TR('Bien réglé. Visez 9 sur 10, pas 10 : si vous captez tout à chaque fois, vos intervalles sont sans doute plus larges que nécessaire.','Well tuned. Aim for 9 out of 10, not 10: if you always capture everything, your ranges are probably wider than needed.')
+      : hits>=7 ? TR('Presque : quelques bornes trop serrées. Élargissez un peu quand vous hésitez.','Close: a few ends were too tight. Widen a little when in doubt.')
+      : TR('Trop sûr de vous : un intervalle à 90 % devrait manquer la valeur environ une fois sur dix, pas trois ou quatre. C\'est le biais le plus courant, y compris chez les professionnels : des tests menés auprès de géoscientifiques et d\'ingénieurs pétroliers (Capen, 1976) l\'ont montré.','Overconfident: a 90 % range should miss about one time in ten, not three or four. This is the most common bias, even among professionals: tests with geoscientists and petroleum engineers (Capen, 1976) showed it.');
+    const tbl = `<table class="cal-tbl"><thead><tr><th>${TR('Grandeur','Quantity')}</th><th>${TR('Votre intervalle','Your range')}</th><th>${TR('Référence','Reference')}</th></tr></thead><tbody>`
+      + rows.map(x=>`<tr class="${x.counted?'hit':'miss'}"><td>${TR(x.it.fr, x.it.en)}</td><td>${fmt(x.lo,x.it.dec)} – ${fmt(x.hi,x.it.dec)}${x.tooWide?' ('+TR('trop large','too wide')+')':''}</td><td>${x.it.approx?'≈ ':''}${fmt(x.it.v,x.it.dec)} ${x.it.u}</td></tr>`).join('') + '</tbody></table>';
+    $('calBar').style.width = '100%'; $('calFb').className = 'qz-feedback'; $('calFb').innerHTML = '';
+    $('calQ').innerHTML = mgResultHtml({ score:hits, max:N, verdict, kicker:TR('Bilan d\'étalonnage','Calibration summary'), best, record:r.record }) + tbl;
+    $('calGo').textContent = TR('Rejouer','Play again'); $('calScore').textContent = ''; answered = 'end';
+  }
+  $('calGo').addEventListener('click', ()=>{ if(answered==='end') return start(); if(!answered) return check(); if(i+1<N){ i++; render(); } else finish(); });
+  $('calGameModal').addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); if(e.target.id==='calLo' && $('calHi') && !$('calHi').value) $('calHi').focus(); else $('calGo').click(); } });
+  $('calOpenBtn').addEventListener('click', ()=>{ $('calGameModal').classList.add('open'); start(); });
+  $('calClose').addEventListener('click', ()=>$('calGameModal').classList.remove('open'));
+  $('calGameModal').setAttribute('aria-label', TR('Étalonner son incertitude','Calibrate your uncertainty')); $('calTitle').textContent = TR('Étalonner son incertitude','Calibrate your uncertainty'); $('calClose').textContent = TR('✕ Fermer','✕ Close'); $('calGo').textContent = TR('Valider','Check');
+  window.__calItems = ITEMS;
 })();
 </script>
 
@@ -16271,15 +16793,15 @@ html.no-anim .dra.ok .oil{transform:scaleY(1);} html.no-anim .dra.dry .dryx{opac
 /* TEXTE JUSTIFIÉ (V5.69) : paragraphes longs (tutoriel, glossaire, notices, légendes de lame, notes) justifiés avec césure automatique, ce qui évite les « rivières » blanches ; sur les écrans étroits (moins de 480 px) le texte reste aligné à gauche, car peu de mots par ligne et la justification y aère trop. */
 #tutoSlideBody, .glossary-term, #lmText, .lab-note, .q-brief, .mode-desc, .pc-note, .sc-desc, .k-txt, #basinBrief, .fb-sub{ text-align:justify; text-justify:inter-word; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:break-word; }
 /* V5.146 : sur téléphone, les cartes étroites (Bloc, Études, interprétation de la coupe) restent alignées à gauche : la justification y creusait des trous de plusieurs mots */
-@media (max-width:480px){ .kcard .k-txt, .ps-detail, .study-card .sc-desc, #sectionInterpret div, .wl-read, .wl-note{ text-align:left; hyphens:manual; } }
-.kcard .k-txt{text-align:left; hyphens:manual;}   /* V5.150 : cartes étroites du Bloc, même sur grand écran (le panneau de droite est étroit) */
+
+.kcard .k-txt{text-align:justify; hyphens:none;}   /* V5.150 : cartes étroites du Bloc, même sur grand écran (le panneau de droite est étroit) */
 .sc-lock{font-size:12.5px; color:var(--muted); padding-top:2px;}
 .study-card:has(.sc-lock){padding:8px 12px; background:transparent; border-style:dashed;}
 .study-card:has(.sc-lock) .sc-name{margin-bottom:2px; color:var(--muted);}
 .study-card:has(.sc-lock) .sc-desc, .study-card:has(.sc-lock) .sc-meta, .study-card:has(.sc-lock) .tip, .study-card:has(.sc-lock) .tip-s{display:none;}
-@media (max-width:480px){ #tutoSlideBody, .glossary-term, #lmText, .lab-note, .q-brief, .mode-desc, .pc-note, .sc-desc, .k-txt, #basinBrief, .fb-sub{ text-align:left; } }
+
 /* V5.198 : glossaire lisible (alignement à gauche, pas de césure, terme en titre, lignes de 68 caractères au plus) et parcours en surbrillance de la Découverte */
-.glossary-term{ text-align:left !important; hyphens:manual !important; -webkit-hyphens:manual !important; font-size:14px; line-height:1.7; max-width:68ch; margin-bottom:16px; padding-bottom:16px; }
+.glossary-term{ text-align:justify !important; hyphens:none !important; -webkit-hyphens:none !important; font-size:14px; line-height:1.7; max-width:68ch; margin-bottom:16px; padding-bottom:16px; }
 .glossary-term b{ display:block; font-family:var(--serif); font-size:16px; line-height:1.35; margin-bottom:4px; }
 .glossary-term b + br{ display:none; }
 #glSearch{ width:100%; max-width:68ch; box-sizing:border-box; padding:9px 12px; margin:0 0 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--text); font-family:var(--sans); font-size:14px; }
@@ -18389,6 +18911,12 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
 #wsgModal .wsg-cfg label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;}
 #wsgModal input[type=range]{width:100%;accent-color:var(--amber);height:30px;}
 #wsgModal .wsg-time{font-size:12.5px;color:var(--muted);}
+/* V5.236 : tous les textes sont justifiés et aucun mot n'est coupé (ni césure automatique, ni retour à la ligne au milieu d'un mot). Les boutons, champs et en-têtes de tableau gardent leur alignement propre. */
+html,body,body *{hyphens:none !important;-webkit-hyphens:none !important;word-break:normal !important;overflow-wrap:normal !important;}
+body{text-align:justify;text-justify:inter-word;}
+body :where(p,div,span,li,td,summary,label,small,em,strong,b,i,blockquote,figcaption,.tip,.tip-s,.k-txt,.mode-desc,.sc-desc,.q-brief,.lab-note,.pc-note,.fb-sub,.glossary-term,#tutoSlideBody,#lmText,#basinBrief,.ps-detail,.wl-read,.wl-note,#sectionInterpret div){text-align:justify !important;text-justify:inter-word;}
+body :where(button,input,select,textarea,th,[role=button],.cg-close,.mg-grid button,.study-btn,.tp-ch button,.gr-ch button,.pf-card,.mw-ctl) {text-align:revert-layer;}
+body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-kind,.qz-verdict,.mg-lv,.mg-m){text-align:left !important;}
 </style>
 <div id="wsgModal" role="dialog" aria-modal="true" aria-label="Géologue de sonde">
   <div class="wsg-head"><div class="qz-title">🪨 Géologue de sonde</div><button class="cg-close" id="wsgClose">✕ Fermer</button></div>

@@ -1,0 +1,25 @@
+// V5.229 : après un puits sec, la révélation propose le mini-jeu lié à la cause ; le temps est suspendu pendant l'entraînement puis rendu.
+const { chromium } = require('playwright'); const path = require('path');
+(async()=>{ let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
+  const br=await chromium.launch(); const pg=await br.newPage({viewport:{width:1100,height:900}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+  await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
+  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
+  const r = await pg.evaluate(async()=>{ const o={};
+    menuConfig.mode='expert'; menuConfig.gridSize=12; document.getElementById('geoSeed').value='11'; menuConfig.seed='11'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0);
+    G.mgHint = null; const b = blocks.find(x=>!x.isOffshore); b.trueProbability = 0; b.sealFactor = 0.01; b.trapFactor = 0.9; b.resFactor = 0.9; b.srcFactor = 0.9; b.studyLevel = 1; G.budget = 1e9;
+    drillBlock(b.id, 'vertical', Object.keys(EQUIPMENT)[Object.keys(EQUIPMENT).length-1]); const d = G.drilling.find(x=>x.blockId===b.id); if(d) resolveDrilling(d);
+    o.dry = !!b.dryHole; o.hint = G.mgHint && G.mgHint.key; o.html = mgTrainHtml(b);
+    await new Promise(r=>setTimeout(r,2600));
+    o.inReveal = !!document.querySelector('#drillRevealDetail .dr-train-btn'); o.btnKey = document.querySelector('#drillRevealDetail .dr-train-btn')?.dataset.mg;
+    return o; });
+  ok(r.dry && r.hint, 'puits sec avec un jeu désigné ('+r.hint+')');
+  ok(/dr-train-btn/.test(r.html) && /S'entraîner/.test(r.html), 'le bloc d\'entraînement est construit');
+  ok(r.inReveal && r.btnKey===r.hint, 'la révélation montre le bouton vers le bon jeu');
+  const t = await pg.evaluate(async()=>{ const o={}; setSpeed(1); o.before = G.speed;
+    document.querySelector('#drillRevealDetail .dr-train-btn').click(); await new Promise(r=>setTimeout(r,300));
+    o.paused = G.speed===0; o.open = !!mgOpenModal(); o.reveal = document.getElementById('drillRevealModal').classList.contains('open');
+    mgCloseCurrent(); await new Promise(r=>setTimeout(r,300)); o.after = G.speed; o.list = getComputedStyle(document.getElementById('miniGamesModal')).display; return o; });
+  ok(t.paused && t.open && !t.reveal, 'clic : temps suspendu, jeu ouvert, révélation fermée');
+  ok(t.after===t.before, 'fermeture : la vitesse de jeu est rendue ('+t.before+' puis '+t.after+')');
+  ok(t.list==='none', 'depuis la partie, la liste des mini-jeux ne s\'ouvre pas');
+  ok(errs.length===0,'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

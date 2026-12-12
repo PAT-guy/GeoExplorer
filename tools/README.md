@@ -1449,3 +1449,30 @@ V5.226 : habillage du modal Mini-jeux : cartes en grille (titre, niveau en trois
 `MINIGAMES` (index.html) est l'unique table des 16 jeux : clé, groupe, noms FR et EN, durée, format, niveau, ligne de repli, bouton d'ouverture. Elle construit la liste de l'accueil (`mgBuildList`), la méta (`mgMetaApply`) et l'ouverture (`mgOpen`). Les cartes de l'onglet Mini-jeux gardent leurs descriptions écrites à la main : la parité des deux listes est vérifiée par `minijeux_liste_unique.js`.
 Scores : `mgBest(k)`, `mgScore(k, s, n, {zero})` et `mgDone(k)` remplacent les cinq copies. Les clés de stockage `geoexplorer_quiz_best_<clé>` sont inchangées, donc les scores existants survivent. Les quatre jeux jusque-là sans note (assembler un prospect, atelier diagraphies, portée et variogramme, géologue de sonde) enregistrent un score ou « terminé ». La progression compte donc 16 jeux sur 16.
 Test : `node tools/tests/minijeux_scores.js`. Tests réalignés : `minijeux_conseil.js` (compteur), `quiz_lames.js` (16 jeux).
+
+## V5.228 : cycle de vie commun des mini-jeux
+Échap ferme le jeu ouvert (`MG_MODALS`), avec confirmation pour les simulations longues (console de forage, géologue de sonde). Un jeu lancé depuis la liste y ramène à sa fermeture. L'écran de fin commun (`mgResultHtml`) porte un bouton « Autres mini-jeux ». Test : `node tools/tests/minijeux_cycle.js`.
+
+## V5.229 : entraînement depuis un puits sec
+La révélation d'un puits sec propose le mini-jeu lié à la cause (`mgTrainHtml`, `G.mgHint`). Le temps de jeu est suspendu pendant l'entraînement et rendu à la fermeture. Test : `node tools/tests/minijeux_depuis_puits.js`.
+
+## V5.230 : « Étalonner son incertitude »
+Nouveau mini-jeu (17e) : dix valeurs de référence à encadrer par un intervalle à 90 %, largeur maximale par valeur pour interdire les intervalles géants, bilan avec tableau. Banque de 16 valeurs, toutes des constantes bien établies ; les trois valeurs approchées portent une tolérance. Test : `node tools/tests/minijeux_etalonnage.js`.
+
+## V5.231 : questions à revoir dans la liste
+La liste des mini-jeux affiche « ↻ N à revoir » sur chaque quiz qui a des questions ratées en mémoire (`geoexplorer_quiz_miss`). « Pour vous » propose en priorité le quiz qui en a le plus (après le jeu lié au dernier puits sec). La répétition espacée des questions elle-même existait déjà. Test : `node tools/tests/minijeux_revoir_liste.js`.
+
+## V5.232 : « Choisir son portefeuille »
+18e mini-jeu : cinq prospects tirés au hasard (chance, coût, valeur), un budget qui ne permet pas de tout forer, trois manches. Le score compare le gain espéré du choix au meilleur sous-ensemble (32 combinaisons calculées). Le tirage réel est montré pour séparer qualité de décision et chance. Prospects fictifs, pas ceux de la partie en cours. Test : `node tools/tests/minijeux_portefeuille.js`.
+
+## V5.233 : « Fenêtre de boue et tubage »
+19e mini-jeu. Même modèle de pression que le programme de forage du jeu (pores hydrostatiques puis surpression en rampe `PROG_RAMP`, fracturation d'Eaton `PROG_KF`, contrainte verticale `progSv`). Le joueur voit les courbes prévues et une bande d'incertitude (±100 m sur le toit de la surpression, -0,03 à +0,08 sg sur son niveau) ; la vérité est tirée dans la bande. Le score est calculé sur la vérité, avec les mêmes seuils d'incident que `progEvaluate` (sans tirage d'éruption : le jeu note les marges). Un programme robuste existe toujours (vérifié sur 150 mondes, pas de 0,02 sg comme le curseur). Test : `node tools/tests/minijeux_fenetre_boue.js`.
+
+## V5.234 : mini-jeu « Du temps à la profondeur »
+Quatre questions : Z = V·T/2 avec une vitesse moyenne, conversion couche par couche (on retire d'abord le temps de la couche connue), puis le faux haut en temps dû à un corps rapide (pull-up), puis la profondeur réelle sous ce corps. Réponses numériques tolérées à 3 % (point entier) et 8 % (demi-point). Vitesses d'ordre de grandeur (sédiments 2 000 à 2 600 m/s, carbonate 5 500 m/s). Test : `tools/tests/minijeux_temps_profondeur.js`.
+
+## V5.235 : mini-jeu « Lire une anomalie gravimétrique »
+Cinq questions : quatre profils d'anomalie de Bouguer à rattacher à un type de structure (dôme de sel, bassin profond, haut de socle, corps dense : signe = contraste de densité, largeur = profondeur ou extension), puis une profondeur par la règle de la demi-largeur d'une sphère (z = 1,305 x½). Modèle simplifié : sphère enterrée, profil g(x) = A / (1 + (x/z)²)^1,5. Les amplitudes sont d'ordre de grandeur, non calibrées sur un cas réel. Test : `tools/tests/minijeux_gravimetrie.js`.
+
+## V5.236 : textes justifiés, sans coupure de mots
+Bloc final du style : `text-align:justify` sur le corps et les conteneurs de texte (y compris les règles « à gauche » du téléphone, du glossaire et de l'interprétation), `hyphens:none`, `word-break:normal`, `overflow-wrap:normal` partout. Les boutons, champs et en-têtes de tableau gardent leur alignement. Sur écran étroit, la justification sans césure peut laisser des espaces larges entre les mots.
