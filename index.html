@@ -16,7 +16,7 @@
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.221</title>
+<title>GeoExplorer V5.222</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -565,6 +565,7 @@ body.mobile-layout #mapPanel.has-sheet #mapWrap{padding-bottom:150px;}
 .kcard{background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:5px;}
 .kcard .k-top{display:flex; justify-content:space-between; align-items:center; gap:6px;}
 .kcard .k-name{font-weight:600; font-size:13.5px;}
+.k-tag{margin-left:6px; font-size:11px; font-weight:600; padding:1px 7px; border:1px solid var(--ink); border-radius:999px; white-space:nowrap; vertical-align:1px;}
 .kcard .k-txt{font-size:12.5px; color:var(--muted); line-height:1.4; text-align:justify; hyphens:auto; -webkit-hyphens:auto; overflow-wrap:break-word;}
 .k-legend{font-size:12.5px; color:var(--muted); line-height:1.5; margin-top:8px;}
 .k-legend b{color:var(--text); font-weight:600;}
@@ -8251,7 +8252,15 @@ function rerenderAllBlocks(){
 // par un forage), Indice (déduit d'une étude) ou Inconnu. Les règles suivent
 // ce que les études donnent réellement dans le jeu ; aucun facteur n'est
 // estimé avant le forage.
-function blockKnowledge(b){
+function blockKnowledge(b){ return blockKnowledgeTag(b, blockKnowledgeRaw(b)); }
+function blockKnowledgeTag(b, out){
+  // V5.222 : fluorescence UV vue sur la carotte (le test de l'odeur existe déjà : odour). Le puits sec garde l'indice si la roche a vu passer de l'huile (traces).
+  { const c = b.estimate && b.estimate.core, r = out.find(k=>k.n===TR('Réservoir','Reservoir'));
+    if(c && c.odour && r){ const show = !!c.hcSaturation; r.tag = show ? TR('Indices HC','HC shows') : TR('Traces UV','UV traces');
+      r.t += ' ' + (show ? TR('Fluorescence UV sur la carotte : indices d\'hydrocarbures. C\'est un indice, pas une preuve de gisement.','UV fluorescence on the core: hydrocarbon shows. It is a clue, not proof of an accumulation.') : TR('Faibles traces de fluorescence UV : de l\'huile a migré ici sans s\'accumuler.','Faint UV fluorescence traces: oil migrated through without accumulating.')); } }
+  return out;
+}
+function blockKnowledgeRaw(b){
   const e = b.estimate, drilled = !!(b.well || b.dryHole);
   const f = v => Math.round(v*100)+' %';
   if(drilled || G.revealFieldsMode || modeCfg()?.revealAll){
@@ -8389,7 +8398,7 @@ function renderGeoPanel(b){
 
   // Système pétrolier : ce que vous savez
   html += `<div class="ps-section">${isRes() ? TR(`Système ${resKind()==='h2'?'hydrogène':'hélium'} · ce que vous savez`,`${resKind()==='h2'?'Hydrogen':'Helium'} system · what you know`) : TR(`Système pétrolier · ce que vous savez`,`Petroleum system · what you know`)}</div><div class="kgrid">` +
-    blockKnowledge(b).map(k=>`<div class="kcard"><div class="k-top"><span class="k-name">${k.n}</span><span class="kst ${k.st}">${{conf:TR('Confirmé','Confirmed'),ind:TR('Indice','Clue'),inc:TR('Inconnu','Unknown')}[k.st]}</span></div><div class="k-txt">${k.t}</div></div>`).join('') + `</div><div class="k-legend"><b>${TR('Confirmé','Confirmed')}</b> : ${TR('mesuré par un forage. ','measured by drilling. ')}<b>${TR('Indice','Clue')}</b> : ${TR('estimé par vos études, avec une marge d\'erreur. ','estimated from your studies, with a margin of error. ')}<b>${TR('Inconnu','Unknown')}</b> : ${TR('aucune étude ne le renseigne encore.','no study covers it yet.')}</div>`;
+    blockKnowledge(b).map(k=>`<div class="kcard"><div class="k-top"><span class="k-name">${k.n}${k.tag?`<span class="k-tag">${k.tag}</span>`:''}</span><span class="kst ${k.st}">${{conf:TR('Confirmé','Confirmed'),ind:TR('Indice','Clue'),inc:TR('Inconnu','Unknown')}[k.st]}</span></div><div class="k-txt">${k.t}</div></div>`).join('') + `</div><div class="k-legend"><b>${TR('Confirmé','Confirmed')}</b> : ${TR('mesuré par un forage. ','measured by drilling. ')}<b>${TR('Indice','Clue')}</b> : ${TR('estimé par vos études, avec une marge d\'erreur. ','estimated from your studies, with a margin of error. ')}<b>${TR('Inconnu','Unknown')}</b> : ${TR('aucune étude ne le renseigne encore.','no study covers it yet.')}</div>`;
 
   html += faultSealHtml(b) + faultRoleHtml(b);
 
