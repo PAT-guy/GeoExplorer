@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.252</title>
+<title>GeoExplorer V5.253</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -10496,6 +10496,12 @@ function labWellList(dispData, lv){
     : `<span class="lab-chip">${TR(`${TR(`Puits (`,`Well (`)}`,`Well (`)}${b.x}, ${b.y}${TR(`) : non calé`,`): not tied`)}</span><button class="lab-pick" onclick="labOpenCal(${b.id})">${TR(`Caler`,`Tie`)}</button>`; }).join('');
 }
 
+// V5.253 : l'axe horizontal de la coupe est à l'échelle (1 bloc = 1 km) ; on dit de combien la profondeur est exagérée, au lieu d'écrire que la distance n'est pas à l'échelle.
+function secScaleNote(km, PW, PH, dRange){
+  if(!(km > 0) || !(dRange > 0)) return TR(`Profondeur chiffrée (axe vertical)`,`Depth quantified (vertical axis)`);
+  const ve = (PH/dRange)/(PW/(km*1000)), v = ve >= 10 ? Math.round(ve) : ve.toFixed(1).replace('.', TR(',','.'));
+  return TR(`Échelle horizontale réelle : ${Math.round(km*10)/10} km (1 bloc = 1 km) · profondeur exagérée ×${v}`, `True horizontal scale: ${Math.round(km*10)/10} km (1 block = 1 km) · depth exaggerated ×${v}`);
+}
 let SEC_LBL_BOXES = [];   // V5.251 : cases d'étiquettes déjà posées sur la coupe
 function renderSection(){
   labApplyOpt(); SEC_LBL_BOXES = [];
@@ -11175,7 +11181,7 @@ function renderSection(){
     for(let ms = Math.ceil(tTop/200)*200; ms < tBot; ms += 200){ let lo = dMin, hi = dMax; for(let it=0; it<24; it++){ const mid = (lo+hi)/2; if(twt(mid) < ms) lo = mid; else hi = mid; } const y = yOf((lo+hi)/2); if(y<MARG.t || y>MARG.t+PH) continue; svg += `<line x1="${MARG.l+PW}" y1="${y.toFixed(1)}" x2="${MARG.l+PW+3}" y2="${y.toFixed(1)}" stroke="var(--line)"/><text x="${MARG.l+PW+5}" y="${(y+3).toFixed(1)}" font-size="7" fill="var(--muted)">${ms}</text>`; } }
   // Surface
   const ySurf = yOf(0);
-  if(ySurf >= MARG.t && ySurf <= MARG.t+PH){
+  if(dMin <= 0.5 && ySurf >= MARG.t && ySurf <= MARG.t+PH){   // V5.253 : yOf borne la valeur : sans ce test, « 0m » s'affichait en haut même quand la coupe commence à 600 m
     svg += `<line x1="${MARG.l}" y1="${ySurf.toFixed(1)}" x2="${MARG.l+PW}" y2="${ySurf.toFixed(1)}"
       stroke="var(--sec-surface-line)" stroke-width="1"/>`;
     svg += `<text x="${MARG.l+3}" y="${(ySurf-3).toFixed(1)}" font-size="7" fill="var(--muted)">0m</text>`;
@@ -11196,10 +11202,11 @@ function renderSection(){
   // Numéro de chaque horizon (H1, H2...) en marge gauche, à la profondeur de son toit sur le premier bloc du profil : il sert à désigner la cible
   { const d0 = dispData.find(bd=>bd.layers); if(d0){ let lastY = -99; d0.layers.forEach((ly, li)=>{ if(!ly || !(ly.thickness>1)) return; const y = yOf(ly.top); if(y < MARG.t+4 || y > MARG.t+PH-2 || y-lastY < 8) return; lastY = y; svg += `<text x="${MARG.l+3}" y="${(y+3).toFixed(1)}" font-size="7" font-weight="700" fill="var(--ink)" stroke="var(--panel)" stroke-width="2.4" paint-order="stroke" text-anchor="start" style="pointer-events:none">H${li+1}</text>`; }); } }
   // Indicateur d'échelle
+  const km = (()=>{ const pa = (G.sectionPath && G.sectionPath.length>2 && G.sectionPath[0]===G.sectionA && G.sectionPath[G.sectionPath.length-1]===G.sectionB) ? G.sectionPath : [G.sectionA, G.sectionB]; let t = 0; for(let i=0;i<pa.length-1;i++){ const p = blocks[pa[i]], q = blocks[pa[i+1]]; if(p && q) t += Math.hypot(q.x-p.x, q.y-p.y); } return t; })();   // V5.253 : 1 bloc = 1 km, l'axe horizontal est à l'échelle (position proportionnelle à la distance le long du trait de coupe)
   svg += `<text x="${MARG.l+PW}" y="${MARG.t-8}" font-size="7"
     fill="var(--muted)" text-anchor="end">${TR(`Profondeur (m)`,`Depth (m)`)}</text>`;
   svg += `<text x="${(MARG.l+PW/2).toFixed(1)}" y="${H-8}" font-size="6.5"
-    fill="var(--muted)" text-anchor="middle">${TR(`Distance non à l'échelle : seule la profondeur (axe vertical) est chiffrée`,`Distance not to scale: only depth (vertical axis) is quantified`)}</text>`;
+    fill="var(--muted)" text-anchor="middle">${secScaleNote(km, PW, PH, dMax - dMin)}</text>`;
 
   svgEl.innerHTML = svg;
   secActionsRender();
