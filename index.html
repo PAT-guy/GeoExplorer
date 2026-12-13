@@ -3432,9 +3432,12 @@ function generateGeology(gridSize, basinType, offshore, seed){
         const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
         let removed = 0;
         for(let i=iu;i<reservoirIdx;i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
-        const above = horizons.slice(0, iu), sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, es - top0);
+        // V5.249 : la tranche de réservoir arrachée est comblée par la couverture plate qui se redépose au-dessus (les couches coupées restent empilées sur le toit du réservoir, sans vide)
+        let esU = es;
+        if(truncMode){ const cov = horizons.slice(iu, reservoirIdx), sumC = cov.reduce((t,h)=>t+h.thicknessLocal, 0); esU = Math.max(top0, resTop - sumC); if(esU > es + 0.5){ let t = esU; cov.forEach(h=>{ h.top = t; h.base = t + h.thicknessLocal; t = h.base; }); } else esU = es; }
+        const above = horizons.slice(0, iu), sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, esU - top0);
         if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); }
-        if(removed > 5){ uncInfo = { depth: Math.round(es), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
+        if(removed > 5){ uncInfo = { depth: Math.round(esU), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
       }
 
       // Température et pression au réservoir
