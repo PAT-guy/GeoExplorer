@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.249</title>
+<title>GeoExplorer V5.250</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2770,6 +2770,7 @@ const GENERIC_TEMPLATES = {
 // La qualité du faciès devient un mélange : plaine (peu de sable) ou chenal (bon réservoir), plus un liseré de levée autour du chenal.
 // V5.74 : UN BLOC = 1 km × 1 km, sur toutes les cartes. Toutes les tailles physiques (longueur des failles, largeur et sinuosité des chenaux, récifs, éventail deltaïque, zone de biseau, portée de migration, mailles des faciès) sont fixées en cases, donc en km, et ne grandissent plus avec la carte ; seul le NOMBRE d'objets suit la taille de la carte (inchangé). Les valeurs sont celles qui étaient calibrées pour la carte de 12 × 12 : cette carte est strictement inchangée.
 const GEO_REF = 12;   // côté de la carte de référence (cases = km)
+let CHAN_FIELDS = {};
 const CHAN_STYLES = {   // geom : forme du corps de sable ; k : part de la qualité qui vient du faciès (le reste garde le champ lisse d'origine) ; lo et hi : qualité hors corps et dans le corps, a + b × champ lisse
   fluvial:   { geom:'belts', n:[2,4], w:[1.2,2.0], amp:[1.0,2.4], lam:[6,10],  lo:[.12,.15], hi:[.55,.45], drift:.25, k:1 },
   deltaic:   { geom:'delta', n:[3,5], w:[0.9,1.4], amp:[0.3,0.8], lam:[3,5],   lo:[.22,.20], hi:[.60,.50], spread:1.7, bar:[1.0,1.6], k:.7 },
@@ -3315,6 +3316,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
   // taille comparable, donc plus de patches distincts sur une grande carte.
   const resFacies = smoothField(gridSize, Math.round(4*sizeScale), rng);
   const chanFields = {};   // un champ de chenaux par style, créé à la première utilisation
+  CHAN_FIELDS = chanFields;   // V5.250 : gardé pour que la sismique 3D puisse dessiner le ruban à l'échelle sous le bloc
   const chanSeed = String(seed ?? '');
   const sourceFacies = smoothField(gridSize, Math.round(5*sizeScale), rng);
   const sealFacies = smoothField(gridSize, Math.round(6*sizeScale), rng);
@@ -16984,7 +16986,11 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       if(x===M.rect.x0) s += `<text x="${ox-4}" y="${(py(y)+3).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--muted)">${y}</text>`; if(y===M.rect.y0) s += `<text x="${px(x).toFixed(1)}" y="${oy-8}" text-anchor="middle" font-size="9" fill="var(--muted)">${x}</text>`; }
     s += '</g>' + G0(0.8);
     // V5.66 : corps de sable estimés (chenaux), en ocre, sur les blocs à réservoir de chenal
-    for(let y=M.rect.y0;y<=M.rect.y1;y++) for(let x=M.rect.x0;x<=M.rect.x1;x++){ const b = byXY(x,y), c = b ? chanEst(b) : null; if(c && c.est>0.2) s += `<rect x="${px(x-0.5).toFixed(1)}" y="${py(y-0.5).toFixed(1)}" width="${CS}" height="${CS}" fill="#d9902a" fill-opacity="${(0.10+0.5*c.est).toFixed(2)}" pointer-events="none"/>`; }
+    for(let y=M.rect.y0;y<=M.rect.y1;y++) for(let x=M.rect.x0;x<=M.rect.x1;x++){ const b = byXY(x,y), c = b ? chanEst(b) : null;
+      // V5.250 : avec une sismique 3D sur le bloc, le corps de sable est dessiné à l'échelle 1/4 de bloc : on voit le ruban sinueux (ou le contour du récif) traverser le bloc, avec un léger bruit d'amplitude
+      const fld = b && b.chan && vipTier(b).s3d ? CHAN_FIELDS[b.chan.style] : null;
+      if(fld){ const N = 4, sz = CS/N; for(let j=0;j<N;j++) for(let i=0;i<N;i++){ const v = clamp(fld(x-0.5+(i+0.5)/N, y-0.5+(j+0.5)/N) + 0.1*gauss(SR('chan3d', b.id*16+j*N+i)), 0, 1); if(v>0.4) s += `<rect x="${(px(x-0.5)+i*sz).toFixed(1)}" y="${(py(y-0.5)+j*sz).toFixed(1)}" width="${sz.toFixed(1)}" height="${sz.toFixed(1)}" fill="#d9902a" fill-opacity="${(0.25+0.65*v).toFixed(2)}" pointer-events="none"/>`; } }
+      else if(c && c.est>0.2) s += `<rect x="${px(x-0.5).toFixed(1)}" y="${py(y-0.5).toFixed(1)}" width="${CS}" height="${CS}" fill="#d9902a" fill-opacity="${(0.10+0.5*c.est).toFixed(2)}" pointer-events="none"/>`; }
     // chance de fermeture par bloc : teinte verte et pourcentage sur les blocs à 10 % ou plus (hors fermeture déjà dessinée)
     { const pc = closProbs(M); for(let y=M.rect.y0;y<=M.rect.y1;y++) for(let x=M.rect.x0;x<=M.rect.x1;x++){ const b = byXY(x,y), p = b ? pc[b.id] : undefined; if(p!==undefined && p>=0.10){ s += `<rect x="${px(x-0.5).toFixed(1)}" y="${py(y-0.5).toFixed(1)}" width="${CS}" height="${CS}" fill="#2e9e5b" fill-opacity="${(0.12+0.35*p).toFixed(2)}" pointer-events="none"/>`; if(CS>=34) s += `<text x="${px(x).toFixed(1)}" y="${(py(y)+CS/2-3).toFixed(1)}" text-anchor="middle" font-size="9" fill="var(--text)" pointer-events="none">${Math.round(p*20)*5} %</text>`; } } }
     s += '</g>' + G0(1.5);
