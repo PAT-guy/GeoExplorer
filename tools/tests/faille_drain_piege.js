@@ -10,7 +10,7 @@ const { chromium } = require('playwright'); const path = require('path');
       const near=b=>F.filter(f=>Math.abs((b.x-f.px)*f.nx+(b.y-f.py)*f.ny)<=0.75 && faultThrowAt(f,b.x,b.y)>=20);
       for(const b of blocks){ if(b.inSalt) continue;
         if(b.faultRole==='piege'){ out.piege++; out.pP+=b.trueProbability; const lowered=near(b).some(f=>(f.throw>0 ? ((b.x-f.px)*f.nx+(b.y-f.py)*f.ny)>0 : ((b.x-f.px)*f.nx+(b.y-f.py)*f.ny)<0)); if(!lowered) out.badSide++; if(b.faultInfo.s<0.6) out.badS++; if(b.trapFactor < FAULT_TRAP_A + FAULT_TRAP_B*b.faultInfo.s*Math.min(1,b.faultInfo.T/80) - 0.01){ out.badTrap++; if(!out.ex) out.ex=[b.trapFactor, b.faultInfo, bt, SD]; } }
-        else if(b.faultRole==='drain'){ out.drain++; out.pD+=b.trueProbability; if(b.faultInfo.s>=0.3) out.badDrain++; }
+        else if(b.faultRole==='drain'){ out.drain++; out.pD+=b.trueProbability; /* V5.249 : s est arrondi à 2 décimales, 0,2996 s'affiche 0,30 : seuil strict */ if(b.faultInfo.s>0.3) out.badDrain++; }
         else { out.pN+=b.trueProbability; out.nN++; } } }
     // fiche d'un bloc foré : rôle de la faille voisine
     let tb=null, db=null; for(let sd=52; sd<90 && !(tb&&db); sd++){ document.getElementById('geoSeed').value=String(sd); menuConfig.mode='expert'; menuConfig.basinType='rift'; menuConfig.seed=String(sd); labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0); G.budget=90e6; tb=blocks.find(b=>b.faultRole==='piege'&&!b.isOffshore); db=blocks.find(b=>b.faultRole==='drain'&&!b.isOffshore); } out.hasT=!!tb; out.hasD=!!db;
