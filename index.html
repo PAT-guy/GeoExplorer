@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.243</title>
+<title>GeoExplorer V5.244</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -8482,7 +8482,7 @@ function whatNextHtml(b){
   else if(!has('seismic3d') && p !== null && p >= 0.2){ t = TR('Sismique 3D avant de forer','3D seismic before drilling'); why = TR(`Probabilité estimée à ${Math.round(p*100)} % avec une incertitude encore large : la 3D resserre profondeur, probabilité et qualité.`,`Estimated probability ${Math.round(p*100)} % with a still wide uncertainty: 3D narrows depth, probability and quality.`); btn = `<button class="study-btn study-btn-compact" onclick="performStudy(${b.id},'seismic3d')">${TR('Sismique 3D','3D seismic')}</button>`; }
   else if(p !== null && p < 0.12){ t = TR('Laisser ce bloc','Leave this block'); why = TR(`Probabilité estimée à ${Math.round(p*100)} % : sous 12 % il ne vaut ni un forage ni un partenaire. Cherchez un meilleur bloc.`,`Estimated probability ${Math.round(p*100)} %: under 12 % it is worth neither a well nor a partner. Look for a better block.`); }
   else if(p !== null && p < 0.25){ t = TR('Forer seulement avec un partenaire','Drill only with a partner'); why = TR(`Probabilité estimée à ${Math.round(p*100)} % : risqué. Un farm-out de 25 % réduit la mise (fiche Farm-out dans Études).`,`Estimated probability ${Math.round(p*100)} %: risky. A 25 % farm-out reduces the stake (Farm-out card in Studies).`); }
-  else { t = TR('Planifier le forage','Plan the well'); why = p !== null ? TR(`Probabilité estimée à ${Math.round(p*100)} % et études faites : vérifiez le coût et le gain espéré dans le résumé de forage.`,`Estimated probability ${Math.round(p*100)} % and studies done: check cost and expected gain in the drilling summary.`) : TR('Études faites : vérifiez le coût et le gain espéré dans le résumé de forage.','Studies done: check cost and expected gain in the drilling summary.'); }
+  else { t = TR('Forer ce bloc','Drill this block'); why = p !== null ? TR(`Probabilité estimée à ${Math.round(p*100)} % et études faites : vérifiez le coût et le gain espéré dans le résumé de forage.`,`Estimated probability ${Math.round(p*100)} % and studies done: check cost and expected gain in the drilling summary.`) : TR('Études faites : vérifiez le coût et le gain espéré dans le résumé de forage.','Studies done: check cost and expected gain in the drilling summary.'); }
   return `<div class="study-card" style="margin:8px 0;"><div class="sc-name">${TR('Que faire ?','What next?')}</div><div class="sc-desc"><b>${t}</b>. ${why}</div>${btn}</div>`;
 }
 function renderGeoPanel(b){
