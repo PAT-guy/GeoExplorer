@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.250</title>
+<title>GeoExplorer V5.251</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -10486,8 +10486,9 @@ function labWellList(dispData, lv){
     : `<span class="lab-chip">${TR(`${TR(`Puits (`,`Well (`)}`,`Well (`)}${b.x}, ${b.y}${TR(`) : non calé`,`): not tied`)}</span><button class="lab-pick" onclick="labOpenCal(${b.id})">${TR(`Caler`,`Tie`)}</button>`; }).join('');
 }
 
+let SEC_LBL_BOXES = [];   // V5.251 : cases d'étiquettes déjà posées sur la coupe
 function renderSection(){
-  labApplyOpt();
+  labApplyOpt(); SEC_LBL_BOXES = [];
   const svgEl    = document.getElementById('sectionSvg');
   const hint     = document.getElementById('sectionHint');
   const legend   = document.getElementById('sectionLegend');
@@ -10911,7 +10912,9 @@ function renderSection(){
         const cur = byName.get(f.name);
         if(!cur || f.bandH > cur.bandH) byName.set(f.name, f);
       });
-      byName.forEach(f=>{
+      // V5.251 : deux étiquettes ne se recouvrent plus (couches minces, transition entre deux colonnes) : on glisse la seconde le long de son fragment, sinon on la retire ; les couches clés et les bandes épaisses passent en premier
+      const placedLbl = SEC_LBL_BOXES, hitLbl = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+      [...byName.values()].sort((a, b) => (b.isKey - a.isKey) || (b.bandH - a.bandH)).forEach(f=>{
         if(f.bandH < 10) return;
         const fontSz = f.bandH >= 18 ? 7.5 : 6.5;
         const textCol = f.isKey ? 'var(--sec-text-strong)' : 'var(--sec-text-soft)';
@@ -10924,6 +10927,9 @@ function renderSection(){
         // V5.149 : un trait de faille ne coupe plus l'étiquette : on la décale de l'autre côté du plan, à l'intérieur du même fragment de couche ; si elle n'y tient pas, elle est posée du côté le plus large
         { const bad = x => SEC_FAULT_SPANS.some(sp=>Math.abs(x - secFaultPlaneX(sp, labelY)) < estW/2 + 4), lo = Math.max(f.x0, MARG.l) + estW/2 + 2, hi = Math.min(f.x1, MARG.l+PW) - estW/2 - 2;
           if(bad(labelX)){ let best2 = null; for(let k=0;k<=24;k++){ const x = lo + (hi-lo)*k/24; if(hi>lo && !bad(x) && (best2===null || Math.abs(x-labelX) < Math.abs(best2-labelX))) best2 = x; } if(best2!==null) labelX = best2; else return; } }
+        { const box = x => ({ x0:x-estW*0.58-3, x1:x+estW*0.58+3, y0:labelY-fontSz-1, y1:labelY+2 }), free = x => !placedLbl.some(q=>hitLbl(box(x), q));
+          if(!free(labelX)){ const lo = Math.max(f.x0, MARG.l) + estW/2 + 2, hi = Math.min(f.x1, MARG.l+PW) - estW/2 - 2; let best3 = null; for(let k=0;k<=24;k++){ const x = lo + (hi-lo)*k/24; if(hi>lo && free(x) && (best3===null || Math.abs(x-labelX) < Math.abs(best3-labelX))) best3 = x; } if(best3!==null) labelX = best3; else return; }
+          placedLbl.push(box(labelX)); }
         svg += `<rect x="${(labelX-estW/2-2).toFixed(1)}" y="${(labelY-fontSz-1).toFixed(1)}"
           width="${(estW+4).toFixed(1)}" height="${(fontSz+3).toFixed(1)}" rx="2"
           fill="var(--sec-paper)" opacity=".72"/>`;
