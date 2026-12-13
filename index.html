@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.251</title>
+<title>GeoExplorer V5.252</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3297,7 +3297,13 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const TRUNC_STRUCT = 0;
   const TRUNC_W = 0.05;
   const TRUNC_AMP = 0.7;
-  const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0;
+  // V5.252 : bloc basculé. Avant l'érosion, les couches du dessous ont été basculées par un flanc de monoclinal : le toit remonte de TILT_H vers l'amont-pendage sur une largeur TILT_W, avec une pente maximale de l'ordre de 45° (1,5 × H / W, soit environ 1,2 pour W = 1,2 km par km de H). Le plan d'érosion, lui, reste presque horizontal et coupe le flanc à la distance truncU0 : l'angle entre couches et surface y est de l'ordre de 40 à 50° au lieu de quelques degrés.
+  const tiltS = (x, y) => ((x-gridSize/2)*dipX + (y-gridSize/2)*dipY)/dipN;
+  const tiltH = () => Math.min(1000, 0.55*baseDepth), tiltW = () => 1.2*tiltH()/1000 + 0.15;
+  const tiltSm = t => { t = Math.max(0, Math.min(1, t)); return t*t*(3-2*t); };
+  const tilt = (x, y) => truncMode ? -tiltH()*(1 - tiltSm((tiltS(x,y)-truncU0)/tiltW() + 0.5)) : 0;
+  const truncU1 = () => truncU0 - tiltH()/(2*(1-truncF)*dipN);   // niveau du plan : il coupe le toit exactement au centre du flanc
+  const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU1();
   const baseDepth = bp.dBase + rng()*bp.dRange;
 
   // Gradient géothermique et exhumation
@@ -3382,7 +3388,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
       const regional = (x-gridSize/2)*dipX + (y-gridSize/2)*dipY;
       const noise = (rng()-.5)*60*(ADV.structNoiseMult ?? 1);
-      const structureMap = regional - anticlineUplift - saltUplift + faultThrow + noise; // profondeur relative du toit du réservoir
+      const structureMap = regional + tilt(x,y) - anticlineUplift - saltUplift + faultThrow + noise; // profondeur relative du toit du réservoir
 
       // Profondeur absolue de chaque horizon
       const topOfReservoir = clamp(baseDepth + structureMap, 300, deepGas ? 7000 : 5500);
@@ -3396,7 +3402,8 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // V5.249 : en mode troncature, l'épaisseur retirée P est celle que le plan d'érosion enlève au toit du réservoir (plan moins toit, entre 0 et l'épaisseur nominale, en mer comprise) ; l'amincissement garde la même loi que le biseau (pinchT = 0,5 à épaisseur pleine)
       const nomEff = reservoirIdx>=0 ? localStrat[reservoirIdx].thickness * (isOffEarly ? OFFSHORE_THICK : 1) : 1;
       const truncT = baseDepth + regional + faultThrow + noise - TRUNC_STRUCT*(anticlineUplift + saltUplift);   // toit de référence : une part seulement du relief structural compte, sinon toute la crête d'un anticlinal est décapée
-      const truncP = truncMode && reservoirIdx>=0 ? clamp(truncPlane(x,y) - truncT, 0, nomEff) : 0;
+      // V5.252 : P moyenné sur la largeur du bloc, le long du pendage (cinq points, ±0,4 km) : un flanc à 45° ne se laisserait sinon échantillonner qu'une fois sur dix
+      const truncP = truncMode && reservoirIdx>=0 ? (()=>{ let t = 0; for(const o of [-0.4,-0.2,0,0.2,0.4]){ const xx = x + o*dipX/dipN, yy = y + o*dipY/dipN; t += clamp(truncPlane(xx,yy) - (truncT - regional + (xx-gridSize/2)*dipX + (yy-gridSize/2)*dipY + tilt(xx,yy)), 0, nomEff); } return t/5; })() : 0;
       const pinchT = truncMode && reservoirIdx>=0 ? 0.5*(1 - truncP/Math.max(1, nomEff)) : clamp((proj + pinchOrg + .5)*2, 0, 1); // 0=biseau total, 1=épaisseur max
       const resThicknessLocal = inSalt ? 0 : localStrat[reservoirIdx>=0?reservoirIdx:0].thickness * Math.min(1,pinchT*2) * saltThin * (isOffEarly ? OFFSHORE_THICK : 1);
 
