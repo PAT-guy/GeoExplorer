@@ -1505,3 +1505,7 @@ En Découverte, `guideCoachApply` sortait sans remettre `G.guideWaiting` à faux
 
 ## V5.246
 - `discordance_coupe.js` : la coupe trace la discordance en tirets bleus sur le toit de la première couche redéposée, sur toute la largeur, seulement si un bloc de la coupe a un log ou une carotte qui la révèle ; rien avant, rien en Découverte.
+
+## V5.247
+- `piege_discordance.js` : piège par discordance (troncature). 80 % des cartes à discordance tronquent aussi le réservoir en remontant le pendage régional : l'amincissement existant (biseau) est alors orienté selon le pendage et le piège s'appelle « discordance » (même mécanique, même probabilité moyenne : mesure sur 7 bassins × 24 graines, écart de 0,001 à 0,002). Le quatrième tirage est ajouté à la fin du flux : les cartes sans troncature sont inchangées. Glossaire et ligne du log mis à jour.
+- Limite assumée : la surface d'érosion (au-dessus du réservoir) et la troncature (amincissement du réservoir) restent deux objets séparés dans la génération ; la coupe montre l'amincissement sous le trait de discordance, sans biseautage de la surface elle-même contre le réservoir.

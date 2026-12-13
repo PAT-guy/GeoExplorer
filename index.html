@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.246</title>
+<title>GeoExplorer V5.247</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3121,7 +3121,7 @@ function systemProb(trap, res, seal, src){ return roseP(trap, res, seal, src); }
 function computeSystems(H, ri0, c){
   const out = [], th = h=>h.thicknessLocal ?? h.thickness, isSrc = j=>H[j].role==='source' && th(H[j])>3;
   const fSrc = c.sysFields.src(c.x, c.y), fRes = c.sysFields.res(c.x, c.y), fSeal = c.sysFields.seal(c.x, c.y);
-  const persist = { anticlinal:.95, faille:.85, sel:.8, biseau:.35, 'récifal':.3 }[c.trapKind] ?? 0.5;
+  const persist = { anticlinal:.95, faille:.85, sel:.8, biseau:.35, discordance:.35, 'récifal':.3 }[c.trapKind] ?? 0.5;
   H.forEach((h, ri)=>{
     if(ri===ri0 || h.role!=='reservoir' || th(h)<3) return;
     const gen = (si, dir)=>{ const sh = H[si], pt = 14 + sh.top*c.exhumation/1000*c.gradient, mu = pt<60 ? .05 : pt<=150 ? clamp(1-Math.abs(pt-105)/45,.15,1) : clamp(.8-(pt-150)/180,.3,.8), cls = pt<60 ? 'Immature' : pt<=150 ? 'Fenêtre à huile' : 'Surmature (gaz)';
@@ -3283,13 +3283,16 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
   // V5.119 : discordance. Une surface d'érosion coupe le haut des couches plissées : ce qui est au-dessus se dépose à plat, et sur la crête des anticlinaux la couverture est amincie, voire arrachée.
   // Tirage sur un flux propre : les autres tirages de la graine ne bougent pas. UNC_P : probabilité par bassin ; la part du pli antérieure à la surface (kU) fixe la quantité érodée.
+  const UNC_TRUNC_P = 0.8;   // V5.247 : part des discordances qui tronquent aussi le réservoir en remontant le pendage (piège par troncature)
   const UNC_P = { foreland:.6, rift:.5, north_sea:.5, paris:.3, aquitaine:.3, permian:.35, passive:.3, random:.3, fluvial:.25, reef:.2, gulf_coast:.15, hydrogen:.2, helium:.2 };
-  const uncRng = makeRng(seedToInt(seed+'|discordance')), uncDraw = [uncRng(), uncRng(), uncRng()];
-  const unconf = (reservoirIdx>=3 && uncDraw[0] < (UNC_P[basinType] ?? .3)) ? { iu: 1 + Math.floor(uncDraw[1]*(reservoirIdx-1)), kU: 0.55 + 0.4*uncDraw[2] } : null;
+  const uncRng = makeRng(seedToInt(seed+'|discordance')), uncDraw = [uncRng(), uncRng(), uncRng(), uncRng()];   // V5.247 : 4e tirage (troncature), ajouté à la fin du flux : les trois premiers ne bougent pas
+  const unconf = (reservoirIdx>=3 && uncDraw[0] < (UNC_P[basinType] ?? .3)) ? { iu: 1 + Math.floor(uncDraw[1]*(reservoirIdx-1)), kU: 0.55 + 0.4*uncDraw[2], trunc: uncDraw[3] < UNC_TRUNC_P } : null;
 
   // Pendage régional
   const dipK = gridSize > 12 ? 12/gridSize : 1;   // V5.86 : la dénivelée totale du pendage régional reste celle de la carte de 12 (± 360 m) : à 60 m par km, une carte de 30 couvrait ± 900 m et sortait en grande partie de la fenêtre de maturation, donc plus pauvre. Même tirage, pente plus douce (de 60 à 24 m par km au plus).
   const dipX = (rng()-.5)*120*dipK, dipY = (rng()-.5)*120*dipK;
+  // V5.247 : discordance qui tronque le réservoir : l'amincissement se fait vers le haut du pendage régional (le réservoir est biseauté contre la surface d'érosion, couverte par les couches à plat). Sinon, direction tirée au hasard comme avant.
+  const truncMode = !!(unconf && unconf.trunc && (Math.abs(dipX)+Math.abs(dipY)) > 1), dipN = Math.hypot(dipX, dipY) || 1, truncDir = truncMode ? { x:dipX/dipN, y:dipY/dipN } : null;
   const baseDepth = bp.dBase + rng()*bp.dRange;
 
   // Gradient géothermique et exhumation
@@ -3379,7 +3382,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const topOfReservoir = clamp(baseDepth + structureMap, 300, deepGas ? 7000 : 5500);
 
       // Biseau réservoir
-      const proj = ((x-gridSize/2)*pinchDir.x + (y-gridSize/2)*pinchDir.y)/GEO_REF;   // V5.74 : zone de biseau de largeur fixe en km
+      const pd = truncDir || pinchDir, proj = ((x-gridSize/2)*pd.x + (y-gridSize/2)*pd.y)/GEO_REF;   // V5.74 : zone de biseau de largeur fixe en km
       const pinchT = clamp((proj + pinchOrg + .5)*2, 0, 1); // 0=biseau total, 1=épaisseur max
       // V5.131 : contre le flanc d'un diapir le réservoir s'amincit (25 % de l'épaisseur au contact, retour à 100 % à 1,1 rayon), comme sur la coupe : ce que l'on dessine est ce que le forage et le volume voient
       let saltThin = 1; saltDomes.forEach(sd=>{ const dr = Math.hypot(x-sd.x, y-sd.y)/sd.r; if(dr > 0.4 && dr < 1.1){ const u = (dr-0.4)/0.7; saltThin = Math.min(saltThin, 0.25 + 0.75*u*u*(3-2*u)); } });
@@ -3421,7 +3424,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
         for(let i=iu;i<reservoirIdx;i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
         const above = horizons.slice(0, iu), sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, es - top0);
         if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); }
-        if(removed > 5){ uncInfo = { depth: Math.round(es), removed: Math.round(removed), iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) }; horizons[iu].unconf = true; }
+        if(removed > 5){ uncInfo = { depth: Math.round(es), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) }; horizons[iu].unconf = true; }
       }
 
       // Température et pression au réservoir
@@ -3493,7 +3496,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
         const sc = faultSealCore(horizons, T, faultGougeAt(f, x, y), faultOpenAt(f, x, y)); if(!sc || sc.s<0.5) return; rollTrap = Math.max(rollTrap, 0.78*Math.exp(-Math.pow((dd-f.d0)/(f.wr*1.1), 2))*Math.min(1, T/120)); });
       const reefTrap = (chanInfo && chanInfo.style==='reef') ? 0.6*chanInfo.sand : 0;   // V5.66 : la construction récifale est elle-même le piège (stratigraphique), enveloppé de sédiment fin étanche
       const trapFactor     = clamp(Math.max(anticlineTop, pinchTrap, saltFlank, faultTrap, reefTrap, rollTrap), .03, .97);
-      const trapKind = (() => { const parts = { anticlinal:Math.max(anticlineTop, rollTrap), biseau:pinchTrap, sel:saltFlank, faille:faultTrap, récifal:reefTrap }, k = Object.keys(parts).sort((u,w)=>parts[w]-parts[u])[0]; return parts[k] >= 0.3 ? k : null; })();   // V5.51 : type du piège dominant (mesure et bilan ; aucun tirage)
+      const trapKind = (() => { const parts = { anticlinal:Math.max(anticlineTop, rollTrap), [truncMode ? 'discordance' : 'biseau']:pinchTrap, sel:saltFlank, faille:faultTrap, récifal:reefTrap }, k = Object.keys(parts).sort((u,w)=>parts[w]-parts[u])[0]; return parts[k] >= 0.3 ? k : null; })();   // V5.51 : type du piège dominant (mesure et bilan ; aucun tirage)
       const resFactor      = inSalt ? .01 : clamp(.2+resFaciesVal*.75, .05, .95);
       // La lithologie de la couverture compte : sel et anhydrite scellent mieux qu'une argile, et
       // une argile pure mieux qu'une siltite. Avant, le facteur ne dépendait que du faciès spatial.
@@ -8607,7 +8610,7 @@ function renderGeoPanel(b){
     hzList.forEach((h,hi)=>{
       if(h.thicknessLocal<2) return;
       // V5.245 : la discordance se lit dans le log : surface d'érosion à la base des couches redéposées à plat, mètres arrachés dessous
-      if(!G.simple && b.unconf && !uncShown && hi>=b.unconf.iu){ uncShown = true; html+=`<div style="padding:5px 8px;margin:3px 0;border-left:3px solid #3a6ea5;background:rgba(58,110,165,.10);font-size:12.5px;line-height:1.45;">${TR(`<b>Discordance</b> vers ${b.unconf.depth} m : surface d'érosion. Environ ${b.unconf.removed} m de couches plissées ont été arrachés sous elle${b.unconf.sealGone ? ' ; le sceau a été arasé, il ne couvre plus ce que la structure laissait espérer' : ''}.`,`<b>Unconformity</b> at about ${b.unconf.depth} m: erosion surface. Roughly ${b.unconf.removed} m of folded layers were stripped below it${b.unconf.sealGone ? '; the seal was eroded away and no longer covers what the structure suggested' : ''}.`)}</div>`; }
+      if(!G.simple && b.unconf && !uncShown && hi>=b.unconf.iu){ uncShown = true; html+=`<div style="padding:5px 8px;margin:3px 0;border-left:3px solid #3a6ea5;background:rgba(58,110,165,.10);font-size:12.5px;line-height:1.45;">${TR(`<b>Discordance</b> vers ${b.unconf.depth} m : surface d'érosion. Environ ${b.unconf.removed} m de couches plissées ont été arrachés sous elle${b.unconf.sealGone ? ' ; le sceau a été arasé, il ne couvre plus ce que la structure laissait espérer' : ''}.${b.unconf.trunc ? ' Le réservoir peut être tronqué par cette surface en remontant le pendage : cherchez un piège par discordance.' : ''}`,`<b>Unconformity</b> at about ${b.unconf.depth} m: erosion surface. Roughly ${b.unconf.removed} m of folded layers were stripped below it${b.unconf.sealGone ? '; the seal was eroded away and no longer covers what the structure suggested' : ''}.${b.unconf.trunc ? ' The reservoir may be truncated by this surface up-dip: look for an unconformity trap.' : ''}`)}</div>`; }
       const showsHC = hcHere && hi===firstResIdx;
       const roleColor={reservoir:'var(--amber)',source:'#a855f7',seal:'var(--blue)',overburden:'var(--muted)',basement:'#604020',neutral:'var(--muted)'}[h.role]||'var(--muted)';
       html+=`<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(36,48,64,.5);font-size:12.5px;">
@@ -12512,6 +12515,7 @@ const GLOSSARY_ENTRIES = [
   {term:'Roll-over', def:TR('Anticlinal d\'effondrement : sur le bloc abaissé d\'une faille de croissance, les couches plongent vers le plan puis se relèvent en s\'en éloignant. La crête est à environ une case du plan, et la fermeture dépend de l\'étanchéité de la faille.','Collapse anticline: on the downthrown block of a growth fault, layers dip toward the plane then rise away from it. The crest is about one block from the plane, and closure depends on the fault sealing.')},
   {term:'Graben', def:TR('Fossé tectonique : un bloc descendu entre deux failles normales parallèles qui se font face. Typique des rifts. Les couches y sont plus profondes et plus épaisses que sur les épaules, et les deux failles peuvent fermer un piège dans le fossé.','Tectonic trough: a block dropped between two parallel normal faults facing each other. Typical of rifts. Layers are deeper and thicker than on the shoulders, and the two faults can close a trap in the trough.')},
   {term:'Horst', def:TR('Bloc surélevé entre deux failles normales parallèles qui plongent en sens opposés. Le contraire d\'un graben. Le toit du réservoir y est plus haut ; les pièges se trouvent plutôt sur les blocs abaissés qui touchent les failles.','Raised block between two parallel normal faults dipping in opposite directions. The opposite of a graben. The reservoir top is higher there; traps are more often on the lowered blocks facing the faults.')},
+  {term:TR('Piège par discordance (troncature)','Unconformity trap (truncation)'), def:TR('Piège stratigraphique : un réservoir penté remonte vers une surface d\'érosion qui le tronque, et une couche argileuse déposée à plat par-dessus le scelle. Les hydrocarbures restent coincés sous la surface sans anticlinal ni faille. Sur la coupe, on le cherche là où le réservoir s\'amincit jusqu\'à disparaître en remontant le pendage, sous le trait de la discordance.','Stratigraphic trap: a dipping reservoir rises toward an erosion surface that truncates it, and a clay layer laid flat on top seals it. The hydrocarbons stay trapped under the surface with no anticline or fault. On the section, look for the reservoir thinning out and vanishing up-dip, under the unconformity line.')},
   {term:'Discordance', def:TR('Surface d\'érosion qui coupe des couches plus anciennes, plissées ou basculées, sous des couches plus récentes déposées à plat. Sur la crête d\'un anticlinal, la couverture peut être amincie ou arrachée avant d\'être recouverte : si la couche qui la remplace est étanche, le piège tient ; sinon il fuit. Dans le jeu, la discordance se lit sur la coupe comme un contact où les couches du dessous s\'amincissent vers les crêtes et celles du dessus restent à plat.','Erosion surface that cuts older, folded or tilted layers beneath younger layers laid down flat. On an anticline crest the seal can be thinned or stripped before being buried again: if the layer that replaces it is tight, the trap holds; if not, it leaks. In the game an unconformity reads on the section as a contact where the layers below thin towards the crests and the ones above stay flat.')},
   {term:'Faille', def:TR('Cassure avec rejet vertical des couches : d\'un côté le toit du réservoir est plus haut (compartiment relevé), de l\'autre plus bas. Dans le jeu, une faille de plus de 60 m barre la migration depuis une roche-mère profonde, mais sert de conduit si une roche-mère se trouve au-dessus du réservoir ; elle peut aussi sceller un piège (juxtaposition contre une couche imperméable) ou faire fuir. Sur la carte, un trait plein signale une faille probable, un trait en pointillé une faille possible : le saut de profondeur entre deux blocs voisins n\'est retenu que s\'il dépasse le bruit de la mesure.','Fracture with vertical offset of the layers: on one side the reservoir top is higher (raised block), on the other lower. In the game, a fault of more than 60 m blocks migration from a deep source rock, but acts as a conduit if a source rock lies above the reservoir; it can also seal a trap (juxtaposition against an impermeable layer) or leak. On the map, a solid line marks a probable fault and a dashed line a possible fault: a depth step between two neighbouring blocks is only kept if it exceeds the measurement noise.')},
   {term:TR('Krigeage','Kriging'), def:TR('Méthode qui interpole une grandeur (ici la qualité ou la profondeur du réservoir) entre des blocs mesurés en pondérant chaque mesure selon sa distance et son erreur. Elle donne à la fois une valeur et un écart-type : l\'incertitude croît avec la distance à une mesure.','Method that interpolates a quantity (here reservoir quality or depth) between measured blocks, weighting each measurement by its distance and its error. It gives both a value and a standard deviation: the uncertainty grows with the distance to a measurement.')},
