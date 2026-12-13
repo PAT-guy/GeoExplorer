@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.248</title>
+<title>GeoExplorer V5.249</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3285,14 +3285,16 @@ function generateGeology(gridSize, basinType, offshore, seed){
   // Tirage sur un flux propre : les autres tirages de la graine ne bougent pas. UNC_P : probabilité par bassin ; la part du pli antérieure à la surface (kU) fixe la quantité érodée.
   const UNC_TRUNC_P = 0.8;   // V5.247 : part des discordances qui tronquent aussi le réservoir en remontant le pendage (piège par troncature)
   const UNC_P = { foreland:.6, rift:.5, north_sea:.5, paris:.3, aquitaine:.3, permian:.35, passive:.3, random:.3, fluvial:.25, reef:.2, gulf_coast:.15, hydrogen:.2, helium:.2 };
-  const uncRng = makeRng(seedToInt(seed+'|discordance')), uncDraw = [uncRng(), uncRng(), uncRng(), uncRng()];   // V5.247 : 4e tirage (troncature), ajouté à la fin du flux : les trois premiers ne bougent pas
+  const uncRng = makeRng(seedToInt(seed+'|discordance')), uncDraw = [uncRng(), uncRng(), uncRng(), uncRng(), uncRng(), uncRng()];   // V5.247 : 4e tirage (troncature), ajouté à la fin du flux : les trois premiers ne bougent pas
   const unconf = (reservoirIdx>=3 && uncDraw[0] < (UNC_P[basinType] ?? .3)) ? { iu: 1 + Math.floor(uncDraw[1]*(reservoirIdx-1)), kU: 0.55 + 0.4*uncDraw[2], trunc: uncDraw[3] < UNC_TRUNC_P } : null;
 
   // Pendage régional
   const dipK = gridSize > 12 ? 12/gridSize : 1;   // V5.86 : la dénivelée totale du pendage régional reste celle de la carte de 12 (± 360 m) : à 60 m par km, une carte de 30 couvrait ± 900 m et sortait en grande partie de la fenêtre de maturation, donc plus pauvre. Même tirage, pente plus douce (de 60 à 24 m par km au plus).
   const dipX = (rng()-.5)*120*dipK, dipY = (rng()-.5)*120*dipK;
-  // V5.247 : discordance qui tronque le réservoir : l'amincissement se fait vers le haut du pendage régional (le réservoir est biseauté contre la surface d'érosion, couverte par les couches à plat). Sinon, direction tirée au hasard comme avant.
-  const truncMode = !!(unconf && unconf.trunc && (Math.abs(dipX)+Math.abs(dipY)) > 1), dipN = Math.hypot(dipX, dipY) || 1, truncDir = truncMode ? { x:dipX/dipN, y:dipY/dipN } : null;
+  // V5.249 : discordance angulaire qui tronque le réservoir. La surface d'érosion est un PLAN presque horizontal (sa pente propre vaut la fraction truncF du pendage régional), les couches en dessous gardent leur pendage et la structure : elles butent donc contre le plan sous un angle. Le réservoir est recoupé là où son toit passe au-dessus du plan, à une distance truncU0 (en blocs, vers le haut du pendage) du centre de la carte. Tirages 5 et 6 du flux de la discordance : les cartes sans troncature restent inchangées.
+  const dipN = Math.hypot(dipX, dipY) || 1, truncMode = !!(unconf && unconf.trunc && dipN >= 15), truncF = 0.05 + 0.3*uncDraw[5], truncU0 = -(0.4 + 3.0*uncDraw[4]);
+  const TRUNC_AMP = 0.38;
+  const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0;
   const baseDepth = bp.dBase + rng()*bp.dRange;
 
   // Gradient géothermique et exhumation
@@ -3382,12 +3384,15 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const topOfReservoir = clamp(baseDepth + structureMap, 300, deepGas ? 7000 : 5500);
 
       // Biseau réservoir
-      const pd = truncDir || pinchDir, proj = ((x-gridSize/2)*pd.x + (y-gridSize/2)*pd.y)/GEO_REF;   // V5.74 : zone de biseau de largeur fixe en km
-      const pinchT = clamp((proj + pinchOrg + .5)*2, 0, 1); // 0=biseau total, 1=épaisseur max
+      const proj = ((x-gridSize/2)*pinchDir.x + (y-gridSize/2)*pinchDir.y)/GEO_REF;   // V5.74 : zone de biseau de largeur fixe en km
       // V5.131 : contre le flanc d'un diapir le réservoir s'amincit (25 % de l'épaisseur au contact, retour à 100 % à 1,1 rayon), comme sur la coupe : ce que l'on dessine est ce que le forage et le volume voient
       let saltThin = 1; saltDomes.forEach(sd=>{ const dr = Math.hypot(x-sd.x, y-sd.y)/sd.r; if(dr > 0.4 && dr < 1.1){ const u = (dr-0.4)/0.7; saltThin = Math.min(saltThin, 0.25 + 0.75*u*u*(3-2*u)); } });
       // V5.195 : en mer, les réservoirs sont plus épais (turbidites, grands lobes, plateformes carbonatées) : épaisseur × OFFSHORE_THICK, qui remplace une partie de l'ancien facteur de production ×16
       const isOffEarly = offshore && ((x-gridSize/2)*shoreCos+(y-gridSize/2)*shoreSin + shoreAmp*Math.sin((-((x-gridSize/2)*shoreSin)+((y-gridSize/2)*shoreCos))*shoreFreq) + (offshoreRatio-.5)*gridSize*.9 > 0);
+      // V5.249 : en mode troncature, l'épaisseur retirée P est celle que le plan d'érosion enlève au toit du réservoir (plan moins toit, entre 0 et l'épaisseur nominale, en mer comprise) ; l'amincissement garde la même loi que le biseau (pinchT = 0,5 à épaisseur pleine)
+      const nomEff = reservoirIdx>=0 ? localStrat[reservoirIdx].thickness * (isOffEarly ? OFFSHORE_THICK : 1) : 1;
+      const truncP = truncMode && reservoirIdx>=0 ? clamp(truncPlane(x,y) - topOfReservoir, 0, nomEff) : 0;
+      const pinchT = truncMode && reservoirIdx>=0 ? 0.5*(1 - truncP/Math.max(1, nomEff)) : clamp((proj + pinchOrg + .5)*2, 0, 1); // 0=biseau total, 1=épaisseur max
       const resThicknessLocal = inSalt ? 0 : localStrat[reservoirIdx>=0?reservoirIdx:0].thickness * Math.min(1,pinchT*2) * saltThin * (isOffEarly ? OFFSHORE_THICK : 1);
 
       // Construire la pile de profondeurs (toit de chaque horizon), à partir
@@ -3418,22 +3423,15 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // V5.119 : surface d'érosion. Elle se trouve à la base de la couche iu, plus haut que ce que la structure donnerait sur une crête : tout ce qui est sous elle et dépasse est arraché (épaisseur réduite, nulle si la couche disparaît).
       // Au-dessus, les couches se redéposent à plat entre le sommet de la colonne et la surface (elles s'épaississent dans les creux). Le réservoir reste intact : seule la couverture est touchée.
       let uncInfo = null;
-      let truncRemoved = 0;
       if(unconf && !inSalt && horizons[unconf.iu]){
-        // V5.247 : troncature. Là où le réservoir s'amincit en remontant le pendage (zone de biseau), la surface d'érosion le coupe par le haut : son toit descend de la part retirée P, ses bases restent sur leur pendage, et les couches plissées qui le recouvraient (de la discordance au réservoir) sont amincies jusqu'à disparaître. La couverture déposée à plat repose alors directement sur le réservoir tronqué.
-        if(truncMode){
-          const P = Math.max(0, localStrat[reservoirIdx].thickness*(1 - Math.min(1, pinchT*2)));
-          if(P > 1){ const iu0 = unconf.iu, R = horizons[reservoirIdx]; R.top += P; R.base += P; for(let i=reservoirIdx+1;i<horizons.length;i++){ horizons[i].top += P; horizons[i].base += P; }
-            const nominal = localStrat[reservoirIdx].thickness, wK = Math.max(0, 1 - 2.5*P/nominal); let before = 0, after = 0, edge = R.top;
-            for(let i=reservoirIdx-1;i>=iu0;i--){ const h = horizons[i], th0 = h.thicknessLocal, th = th0*wK; before += th0; after += th; h.thicknessLocal = th; h.base = edge; h.top = edge - th; edge = h.top; if(th < 0.5 && th0 > 0.5) h.eroded = true; }
-            truncRemoved = before - after; }
-        }
-        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
+        // V5.249 : troncature. Le plan d'érosion enlève la part P du réservoir par le haut : son toit descend de P, ses bases gardent leur pendage naturel (les couches du dessous reprennent leur place). Les couches plissées qui le recouvraient, entre la discordance et le réservoir, sont ensuite coupées par le plan comme les autres.
+        if(truncMode && truncP > 1){ const R = horizons[reservoirIdx]; R.top += truncP; R.base += truncP; for(let i=reservoirIdx+1;i<horizons.length;i++){ horizons[i].top += truncP; horizons[i].base += truncP; } }
+        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
         let removed = 0;
         for(let i=iu;i<reservoirIdx;i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
         const above = horizons.slice(0, iu), sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, es - top0);
         if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); }
-        removed += truncRemoved; if(removed > 5){ uncInfo = { depth: Math.round(es), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
+        if(removed > 5){ uncInfo = { depth: Math.round(es), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
       }
 
       // Température et pression au réservoir
@@ -3489,7 +3487,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // de 20 blocs et plus d'un seul tenant, sans rapport avec la taille d'une fermeture réelle.
       const anticlineTop = anticlines.reduce((m,a)=>{ const e = (1 - Math.exp(-foldRe(a, x, y))) / TRAP_CLOSURE_FRAC; return Math.max(m, e <= 1 ? a.str*(1 - 0.35*e) : a.str*0.65*Math.exp(-(e-1)*2.5)); }, 0);
       // Piège stratigraphique par biseau : une bande étroite où le réservoir s'amincit sans disparaître (pinchT autour de 0,3), pas toute la rampe d'amincissement.
-      const pinchTrap = (pinchT > 0.12 && pinchT < 0.9) ? 0.7*Math.exp(-Math.pow((pinchT-0.3)/0.14, 2)) : 0;
+      const pinchTrap = (pinchT > 0.12 && pinchT < 0.9) ? (truncMode ? TRUNC_AMP : 0.7)*Math.exp(-Math.pow((pinchT-0.3)/0.14, 2)) : 0;
       const saltFlank = inSalt ? 0 : saltRing;
       // V5.34 : une faille étanche arrête la migration contre son plan et forme un piège côté abaissé ; une faille qui fuit (petit rejet sans argile, ou réactivée et ouverte) vide la couverture voisine.
       let faultTrap = 0, leakMult = 1, faultRole = null, faultInfo = null, faultAz = null, faultAzT = 0, faultRev = false;   // faultAz : azimut de la plus grande faille à moins d'une case (rejet de 40 m ou plus), lu par la sismique 3D

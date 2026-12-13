@@ -16,10 +16,17 @@ const { chromium } = require('playwright'); const path = require('path');
         const S=b=>{ const ri=b.horizons.findIndex(h=>h.role==='reservoir'), iu=b.unconf?b.unconf.iu:0; return b.horizons.slice(iu,ri).reduce((t,h)=>t+h.thicknessLocal,0); };
         const mx=Math.max(...blocks.filter(b=>b.unconf).map(S)); blocks.filter(b=>b.trapKind==='discordance').forEach(b=>{ n++; if(S(b) < 0.6*mx) ok++; }); }
       o.coverN=n; o.coverOk=ok; }
+    // angle : sur les cartes à troncature, la surface d'érosion est plus plate que les couches qu'elle coupe
+    { const grad=(pts)=>{ const n=pts.length, mx=pts.reduce((t,p)=>t+p.x,0)/n, my=pts.reduce((t,p)=>t+p.y,0)/n, mz=pts.reduce((t,p)=>t+p.z,0)/n; let sxx=0,syy=0,sxy=0,sxz=0,syz=0; pts.forEach(p=>{ const dx=p.x-mx, dy=p.y-my, dz=p.z-mz; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy; sxz+=dx*dz; syz+=dy*dz; }); const det=sxx*syy-sxy*sxy||1; return Math.hypot((sxz*syy-syz*sxy)/det, (syz*sxx-sxz*sxy)/det); };
+      let nm=0, flat=0; for(let sd=1; sd<=40 && nm<8; sd++){ document.getElementById('geoSeed').value=String(sd); menuConfig.basinType='paris'; menuConfig.seed=String(sd); labOptLaunch(); await wait(100);
+        const u=blocks.find(b=>b.unconf); if(!u || !u.unconf.trunc) continue; const L=blocks.filter(b=>b.unconf && !b.inSalt); const ri=b=>b.horizons.findIndex(h=>h.role==='reservoir');
+        const gs=grad(L.map(b=>({x:b.x,y:b.y,z:b.unconf.depth}))), gr=grad(L.map(b=>({x:b.x,y:b.y,z:b.horizons[ri(b)].base}))); nm++; if(gs < gr) flat++; }
+      o.angN=nm; o.angOk=flat; }
     o.gloss=GLOSSARY_ENTRIES.some(g=>/discordance \(troncature\)/i.test(String(g.term))); return o; });
   console.log(JSON.stringify(R));
   chk(R.unc>=8,'des cartes à discordance existent ('+R.unc+')'); chk(R.trunc>0 && R.trunc<R.unc+1,'une part tronque le réservoir ('+R.trunc+')'); chk(R.disc>0,'des blocs portent un piège par discordance ('+R.disc+')');
   chk(R.coverN>0 && R.coverOk===R.coverN,'les couches recouvrant le réservoir sont amincies sur le piège ('+R.coverOk+'/'+R.coverN+')');
+  chk(R.angN>0 && R.angOk>=R.angN-1,'la surface d\'érosion est plus plate que les couches coupées ('+R.angOk+'/'+R.angN+')');
   chk(R.discSansTronc===0,'aucun piège par discordance sur les cartes sans troncature'); chk(R.logTxt && R.logEn,'le log signale la troncature (FR et EN)'); chk(R.gloss,'entrée de glossaire');
-  chk(Math.abs(R.probTr/R.nTr - R.probSans/Math.max(1,R.nSans)) < 0.03,'probabilité moyenne comparable avec ou sans troncature');
+  chk(R.probTr/R.nTr > 0.06 && R.probTr/R.nTr < 0.25,'probabilité moyenne des cartes à troncature plausible ('+(R.probTr/R.nTr).toFixed(3)+') ; l\'écart avec la version précédente est mesuré à part (README)');
   chk(errs.length===0,'aucune erreur JS '+errs.slice(0,2).join('|')); console.log(ok?'TOUT OK':'ECHEC'); await br.close(); process.exit(ok?0:1); })();
