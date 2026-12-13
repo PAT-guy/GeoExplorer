@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.251</title>
+<title>GeoExplorer V5.252</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3431,14 +3431,24 @@ function generateGeology(gridSize, basinType, offshore, seed){
       if(unconf && !inSalt && horizons[unconf.iu]){
         // V5.249 : troncature. Le plan d'érosion enlève la part P du réservoir par le haut : son toit descend de P, ses bases gardent leur pendage naturel (les couches du dessous reprennent leur place). Les couches plissées qui le recouvraient, entre la discordance et le réservoir, sont ensuite coupées par le plan comme les autres.
         if(truncMode && truncP > 1){ const R = horizons[reservoirIdx]; R.top += truncP; R.base += truncP; for(let i=reservoirIdx+1;i<horizons.length;i++){ horizons[i].top += truncP; horizons[i].base += truncP; } }
-        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
+        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift) + 18*Math.sin(1.9*x + 6.28*uncDraw[4])*Math.cos(1.4*y + 6.28*uncDraw[5]), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
         let removed = 0;
         for(let i=iu;i<reservoirIdx;i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
         // V5.249 : la tranche de réservoir arrachée est comblée par la couverture plate qui se redépose au-dessus (les couches coupées restent empilées sur le toit du réservoir, sans vide)
         let esU = es;
         if(truncMode){ const cov = horizons.slice(iu, reservoirIdx), sumC = cov.reduce((t,h)=>t+h.thicknessLocal, 0); esU = Math.max(top0, resTop - sumC); if(esU > es + 0.5){ let t = esU; cov.forEach(h=>{ h.top = t; h.base = t + h.thicknessLocal; t = h.base; }); } else esU = es; }
-        const above = horizons.slice(0, iu), sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, esU - top0);
-        if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); }
+        // V5.252 : deux phases de déformation. La couverture déposée après l'érosion ne porte que la déformation postérieure : le pendage acquis avant (part 1 - truncF du pendage régional en troncature, part kU des plis sinon) est retiré de son toit.
+        // Remplissage par biseaux d'aggradation (onlap) : les couches hautes gardent leur épaisseur, la couche basale comble les creux et les couches basales disparaissent sur les hauts.
+        const preD = truncMode ? (1 - truncF)*regional : -unconf.kU*(anticlineUplift + saltUplift);
+        // Les limites internes de la couverture sont placées depuis un repère qui ne porte que la déformation postérieure (D), puis bornées entre la surface actuelle (toit de la colonne, inchangé) et la discordance :
+        // en amont, les couches basses de la couverture viennent buter contre la discordance (biseaux d'aggradation) ; en aval, les couches hautes sont tronquées par la surface actuelle ; la couche du haut monte jusqu'à la surface et la couche basale comble les creux.
+        const above = horizons.slice(0, iu);
+        if(truncMode && removed > 5){ const D = top0 - preD, lim = []; let cum = 0;
+          above.forEach(h=>{ lim.push(clamp(D + cum, top0, esU)); cum += h.thicknessLocal; });
+          lim[0] = Math.min(top0, esU); lim.push(esU);
+          above.forEach((h,i)=>{ h.top = lim[i]; h.base = Math.max(lim[i], lim[i+1]); h.thicknessLocal = h.base - h.top; }); }
+        else { const sumA = above.reduce((t,h)=>t+h.thicknessLocal, 0), room = Math.max(0, esU - top0);
+          if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); } }
         if(removed > 5){ uncInfo = { depth: Math.round(esU), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
       }
 
