@@ -1,6 +1,7 @@
 // Un bloc = 1 km × 1 km sur toutes les cartes (V5.74) : les tailles physiques (éventail deltaïque, barrière récifale, chenaux) ne grandissent plus avec la carte ; la carte 12 × 12 de référence est strictement inchangée.
 const { chromium } = require('playwright'); const path = require('path');
-const REF12 = {"paris":-1505180797,"aquitaine":375586430,"north_sea":854308664,"fluvial":-812639822,"reef":2017506218};   // V5.195 : épaisseur offshore ; avant : { paris:1318785133, aquitaine:674547164, north_sea:1391373682, fluvial:-2043128990, reef:1746135990 }
+const REF12 = {"paris":-351570551,"aquitaine":496209803,"north_sea":387989845,"fluvial":517875905,"reef":-1418261314};   // V5.249 : empreintes redéfinies (discordance angulaire : les cartes à troncature changent, celles sans troncature sont strictement inchangées, vérifié sur 88 cartes ; anciennes valeurs paris -1505180797, aquitaine 375586430, north_sea 854308664, fluvial -812639822, reef 2017506218)
+//   // V5.195 : épaisseur offshore ; avant : { paris:1318785133, aquitaine:674547164, north_sea:1391373682, fluvial:-2043128990, reef:1746135990 }
 //   // V5.191 : compaction par bassin (anciennes valeurs aquitaine -770917478, north_sea 976826487, reef 353624270)
 //   // V5.155 : empreintes redéfinies (failles inverses de V5.144 dans les bassins de compression ; sans elles les anciennes valeurs reviennent, vérifié en mettant REV_P à {} ; anciennes valeurs paris 833043951, aquitaine -1835887154, north_sea -437411428, fluvial -353276513, reef inchangé)
 // V5.133 :   // V5.133 : empreintes redéfinies (réservoir aminci contre les diapirs, étanchéité variable le long des failles ; anciennes valeurs paris 1261147539, aquitaine 383714869, north_sea -14377259, fluvial 1343186747, reef -1342058716)
