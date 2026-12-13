@@ -1,5 +1,5 @@
 // Géostatistique (V4.91) : noyau (krigeage exact aux données, variance, simulation conditionnelle), mini-jeu « Portée et variogramme »,
-// couche Incertitude, fourchette de production P90/P50/P10 et campagne planifiée. Rien de tout cela ne modifie la vraie géologie ni les estimations.
+// couche Incertitude, fourchette de production P90/P50/P10. Rien de tout cela ne modifie la vraie géologie ni les estimations.
 const { chromium } = require('playwright'); const path = require('path');
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
   const pg=await br.newPage({viewport:{width:1280,height:800}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
@@ -37,7 +37,7 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(M.win>=M.tot-1 && M.mBest<M.mBad, 'mini-jeu : la carte aux vrais paramètres bat « moyenne partout » ('+M.win+'/'+M.tot+') et, en moyenne, un mauvais modèle (erreur '+M.mBest.toFixed(3)+' contre '+M.mBad.toFixed(3)+')');
   ok(M.open && M.vario>=3, 'mini-jeu : s\'ouvre et trace des points expérimentaux ('+M.vario+')');
   ok(M.two && /\d+ %/.test(M.fb) && /Vrais paramètres/.test(M.fb), 'mini-jeu : validation révèle la vérité et explique le score');
-  // 3. partie Junior : incertitude, fourchette, campagne
+  // 3. partie Junior : incertitude, fourchette
   const J = await pg.evaluate(async()=>{ const o={}; document.getElementById('gsGameModal').classList.remove('open'); document.getElementById('geoSeed').value='4321'; menuConfig.mode='junior'; menuConfig.basinType='paris'; menuConfig.gridSize=12; menuConfig.offshore=false; labOptLaunch(); await new Promise(r=>setTimeout(r,1000)); setSpeed(0);
     const cand = blocks.filter(b=>!b.inSalt && !b.isOffshore); const A=cand[40], B=cand[41], Cb=cand[100];
     const snap = blocks.map(b=>b.trueProbability+'|'+b.trueQuality).join(',');
@@ -53,16 +53,6 @@ const { chromium } = require('playwright'); const path = require('path');
     selectedBlock=A.id; ensureEst(A).p = 0.4; const post = gsQualityPosterior(A); o.post = post && post.sd>0; const rg=gsProdRange(A, 1000); o.rg = rg && rg.p90<rg.p50 && rg.p50<rg.p10;
     // un puits voisin mesuré resserre l'écart-type du bloc A
     const sd0 = gsQualityPosterior(A).sd; const nb=blocks.find(b=>Math.hypot(b.x-A.x,b.y-A.y)>0.9&&Math.hypot(b.x-A.x,b.y-A.y)<1.1&&!b.inSalt); nb.estimate={quality:A.estimate.quality, qualErr:0, prob:.3}; const sd1=gsQualityPosterior(A).sd; o.sd=[+sd0.toFixed(2), +sd1.toFixed(2)]; o.tight = sd1<sd0;
-    // campagne : au moins deux blocs planifiés, déterministe, ordre des quantiles
-    A.planned=true; B.planned=true; ensureEst(B).p=0.4; const c1=gsCampaign(), c2=gsCampaign(); o.camp = c1 && c1.p90<=c1.p50 && c1.p50<=c1.p10 && c1.n===2; o.det = JSON.stringify(c1)===JSON.stringify(c2);
-    A.planned=false; B.planned=false; o.one = gsCampaign()===null;
-    // quatre blocs contigus contre quatre blocs éloignés, estimations identiques : le groupe contigu doit montrer plus de risque (voisinage, qualité corrélée) et un P90 plus bas
-    const land=blocks.filter(x=>!x.inSalt&&!x.isOffshore), set=x=>{ x.studyLevel=3; x.estimate={prob:0.3,probErr:0.05,quality:50,qualErr:5,depth:2000,isGas:false}; x.planned=false; x.studies=[]; };
-    land.forEach(set); const c0=land.find(x=>land.some(y=>y.x===x.x+1&&y.y===x.y)&&land.some(y=>y.x===x.x&&y.y===x.y+1)&&land.some(y=>y.x===x.x+1&&y.y===x.y+1));
-    const clus=[c0, land.find(y=>y.x===c0.x+1&&y.y===c0.y), land.find(y=>y.x===c0.x&&y.y===c0.y+1), land.find(y=>y.x===c0.x+1&&y.y===c0.y+1)];
-    const far=[]; for(const x of land){ if(far.every(y=>Math.hypot(x.x-y.x,x.y-y.y)>=6)) far.push(x); if(far.length===4) break; }
-    clus.forEach(x=>x.planned=true); const cc=gsCampaign(1500); clus.forEach(x=>x.planned=false); far.forEach(x=>x.planned=true); const cf=gsCampaign(1500); far.forEach(x=>x.planned=false);
-    o.farN=far.length; o.cl=cc&&[cc.p90,cc.p50,cc.ruin]; o.fr=cf&&[cf.p90,cf.p50,cf.ruin]; o.clustered = !!(cc&&cf&&far.length===4&&cc.p50<cf.p50&&cc.ruin>cf.ruin);
     // le panneau de forage affiche la fourchette
     selectedBlock=A.id; renderGeoPanel(A); renderStudiesPanel(A); updateDrillSummary(A.id); o.panel = /P90/.test(document.getElementById('drillSummary')?.textContent||'');
     o.same = snap===blocks.map(b=>b.trueProbability+'|'+b.trueQuality).join(','); return o; });
@@ -70,8 +60,6 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(J.btn && J.hatched>100 && J.opNear<J.opFar, 'la couche hachure la carte, moins fort sur les blocs mesurés ('+J.opNear+' contre '+J.opFar+')');
   ok(J.post && J.rg, 'fourchette de production : P90 < P50 < P10');
   ok(J.tight, 'un voisin mesuré resserre l\'écart-type de la qualité du bloc '+JSON.stringify(J.sd));
-  ok(J.camp && J.det && J.one, 'campagne planifiée : P90 ≤ P50 ≤ P10, déterministe, absente avec un seul bloc');
-  ok(J.clustered, 'campagne : quatre blocs contigus ont un gain médian plus bas et plus de chances de perdre que quatre blocs éloignés, à estimations identiques (contigus '+JSON.stringify(J.cl)+', éloignés '+JSON.stringify(J.fr)+')');
   ok(J.panel, 'le panneau de forage affiche la fourchette P90 / P10');
   ok(J.same, 'la vraie géologie (probabilité et qualité de chaque bloc) est inchangée');
   // 4. Découverte : couche et fourchette absentes

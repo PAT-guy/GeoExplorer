@@ -1476,3 +1476,25 @@ Cinq questions : quatre profils d'anomalie de Bouguer à rattacher à un type de
 
 ## V5.236 : textes justifiés, sans coupure de mots
 Bloc final du style : `text-align:justify` sur le corps et les conteneurs de texte (y compris les règles « à gauche » du téléphone, du glossaire et de l'interprétation), `hyphens:none`, `word-break:normal`, `overflow-wrap:normal` partout. Les boutons, champs et en-têtes de tableau gardent leur alignement. Sur écran étroit, la justification sans césure peut laisser des espaces larges entre les mots.
+
+## V5.237 : écran de résultat de forage défilable
+`#drillRevealBox` n'avait pas de hauteur maximale : sur téléphone, un résultat long (carte « Décision contre résultat », conseils) dépassait l'écran et le bouton Continuer devenait inatteignable. La boîte défile maintenant (`max-height` en dvh, `overflow-y:auto`) et les boutons restent collés en bas. Les lignes de la carte de décision ne sont plus étirées par la justification. Test : `tools/tests/reveal_defilement.js`.
+
+## V5.238 : derrick de l'accueil et audit de partie complète
+Le derrick de l'accueil (écran large) se place à droite de tous les textes de description des niveaux, avant les repères de durée alignés à droite, pour ne plus traverser le texte. `tools/tests/partie_complete_audit.js [mode] [graine]` joue une partie complète sur un écran de 390×844 et signale erreurs JS, débordement horizontal, fenêtres sans défilement, boutons hors écran et cibles tactiles trop petites. Limite : il pilote le jeu par son API (pas par des clics) et joue un forage naïf, donc peu de puits productifs.
+
+## V5.239 : lithologie de la carotte et gravimétrie sur la carte
+Après la carotte d'un sondage stratigraphique, le panneau du bloc affiche « Log géologique de la carotte » (colonne lithologique, sans les courbes) sans qu'il faille acheter la diagraphie ; la diagraphie reste une étude à part pour les courbes. La gravimétrie ne laisse plus de repère dans le coin des cases ni de pastille dans la légende « Sondés » (elle couvre presque toute la carte). Test : `tools/tests/sondage_log.js`.
+
+## V5.240 : puits de développement lisibles, lame mince d'un puits productif
+Puits de développement : le panneau du bloc annonce le temps restant avant le résultat, un toast donne le résultat à la fin (productif ou infructueux), et un bilan « déjà forés : N productifs, M infructueux » rappelle qu'un puits infructueux compte dans les 3 permis. Un puits productif sans carotte affiche une section « Lame mince » qui explique qu'il faut d'abord l'analyse de carotte, avec le bouton pour la lancer. Test : `tools/tests/puits_developpement.js`.
+
+## V5.241 : RIG dans le Bloc, fin de la planification de forage
+La carte RIG (installer un RIG ou une plateforme, voir la portée et les puits rattachés) s'affiche aussi dans le panneau du Bloc pour un puits productif, en plus de l'onglet Études. L'outil « Planifier un forage » est retiré (bouton, mode de carte, contour vert, ligne « Campagne planifiée » du résumé de forage, fonction `gsCampaign` et ses tests). Le conseil « Planifier le forage » du bloc « Que faire ? » reste : c'est une recommandation, pas l'outil.
+
+## V5.242 : guide masqué en Découverte, audits de modes
+En Découverte, `guideCoachApply` sortait sans remettre `G.guideWaiting` à faux quand le guide était masqué (la légende n'existe plus) : le temps restait figé pour toujours. Corrigé, test `guide_masque_temps.js`. `partie_eco_audit.js [mode] [graine]` joue l'économie d'un champ (carotte, lame mince, 3 puits de développement, RIG, satellites horizontaux, 36 mois) sur écran de téléphone.
+
+## V5.243
+- `audit_fenetres_generique.js` : force l'affichage de chaque fenêtre fixe, ajoute 3 000 px de contenu et vérifie qu'un conteneur défile. Résultat : les boîtes centrées de confirmation, d'alerte, de retours et de récupération assistée ne défilaient pas (corrigé par max-height + overflow-y). Le menu burger et l'écran de chargement restent sans défilement (contenu court).
+- `audit_anglais_partie.js [mode] [graine]` : partie complète en anglais, recherche de français dans le texte produit à la volée. A trouvé les mois « Fév », « Aoû », « Déc » dans la date et le journal (corrigé, `MONTHS_ABBR`).
