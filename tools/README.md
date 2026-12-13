@@ -1502,3 +1502,6 @@ En Découverte, `guideCoachApply` sortait sans remettre `G.guideWaiting` à faux
 ## V5.244 et V5.245
 - V5.244 : la carte « Que faire ? » dit « Forer ce bloc » (l'outil de planification n'existe plus).
 - V5.245 : `discordance_log.js`. Le log (diagraphie ou carotte) affiche la discordance avec sa profondeur et les mètres érodés, et signale un sceau arasé ; rien n'apparaît avant d'avoir le log, ni en Découverte. Essai abandonné : un flou sur les cases de sable de la carte 3D (taches, pas de bandes ; la grille de 1 km ne montre pas la sinuosité).
+
+## V5.246
+- `discordance_coupe.js` : la coupe trace la discordance en tirets bleus sur le toit de la première couche redéposée, sur toute la largeur, seulement si un bloc de la coupe a un log ou une carotte qui la révèle ; rien avant, rien en Découverte.

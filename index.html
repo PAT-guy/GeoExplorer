@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.245</title>
+<title>GeoExplorer V5.246</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -10858,6 +10858,10 @@ function renderSection(){
         const dash = avgConf < 0.5 ? 'stroke-dasharray="4,3"' : '';
         svg += `<path d="M${f1(topC[0].x)},${f1(topC[0].y)}${dTop}" fill="none"
           stroke="${strokeCol}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" ${dash}/>`;
+        // V5.246 : surface d'érosion (discordance) : trait bleu en tirets sur le toit de la couche redéposée à plat, seulement si un bloc de la coupe a un log ou une carotte qui la révèle
+        if(!LAB_ON && !G.simple && dispData.some(bd=>{ const q = bd.b; return q && q.unconf && ((q.estimate && q.estimate.horizons) || (q.strati && typeof labCored==='function' && labCored(q))); })
+          && group.some(({bd})=>{ const q = bd.b; if(!q || !q.unconf) return false; let fi = q.unconf.iu; while(bd.layers[fi] && bd.layers[fi].thickness < 1 && fi < bd.layers.length-1) fi++; return li === fi; }))
+          svg += `<path d="M${f1(topC[0].x)},${f1(topC[0].y)}${dTop}" fill="none" stroke="#3a6ea5" stroke-width="2" stroke-dasharray="7 4" stroke-linecap="round" pointer-events="none"><title>${TR('Discordance : surface d\'érosion','Unconformity: erosion surface')}</title></path>`;
         // Retenir ce fragment pour la passe de labellisation dédupliquée,
         // au lieu de poser le texte immédiatement ici.
         const full = pts.filter(p=>!p.skipTop && !p.skipBase);
