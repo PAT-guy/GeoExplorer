@@ -3311,11 +3311,11 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const baseDepth = bp.dBase + rng()*bp.dRange;
   // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (2 000 m de dénivelée sur 2 km, pendage de 45° entre blocs voisins et 56° au plus raide, trait sinueux) relève le côté amont du pendage. Le panneau couvre deux blocs : vu par blocs d'1 km il reste une pente régulière, pas une marche prise pour une faille : le bloc aval reste à sa profondeur, la crête monte de flexH.
   // Mécanisme : plissement d'abord, érosion ensuite. Le plan d'érosion, horizontal, est remonté (flexLift) pour passer flexC (45 à 60 % de la dénivelée) sous le toit du réservoir de la crête : il recoupe le flanc dans sa partie la plus raide, chaque couche du flanc bute contre lui sous 45° ou plus ; sur la crête il arrache le réservoir et les couches du dessous, en aval il ne touche rien. Terme antérieur à l'érosion : la couverture ne le porte pas. Flux propre `|flexure`.
-  const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexCr = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2800;
+  const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexCr = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2800 && basinType !== 'permian';
   const flexH = 2000, flexW = 2.0, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
   LAST_FLEX = flexOn ? { h:flexH, w:flexW, c:flexC, deg:Math.atan(1.5*flexH/(flexW*1000))*180/Math.PI } : null;
   const flexTerm = (x, y) => { if(!flexOn) return 0; const cx = x - gridSize/2, cy = y - gridSize/2, u = (cx*dipX + cy*dipY)/dipN, v = (-cx*dipY + cy*dipX)/dipN, q = clamp((u - flexU - 0.6*Math.sin(0.8*v + flexPh))/flexW + 0.5, 0, 1); return -flexH*(1 - q*q*(3 - 2*q)); };
-  GEO_SFN = (x, y) => tiltTerm(x, y) + domeTerm(x, y) + flexTerm(x, y);
+  GEO_SFN = (x, y) => domeTerm(x, y) + flexTerm(x, y);   // sans les blocs basculés : leur chute est une faille, pas un pli, la coupe la garde en marche
 
   // Gradient géothermique et exhumation
   const gradient  = (bp.gMin + rng()*bp.gRange) * (ADV.gradientMult ?? 1);
@@ -3452,7 +3452,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
         // V5.257 : toits avant l'érosion et plan d'érosion du bloc, pour la coupe fine (le réservoir reprend son toit d'avant l'arrachement)
         if(truncMode){ preTopsV = horizons.map(h=>h.top); if(reservoirIdx>=0) preTopsV[reservoirIdx] -= truncP; esPlaneV = truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift); }
         // V5.257 : là où le plan d'érosion passe sous la base du réservoir (réservoir entièrement arraché), il continue de couper les couches du dessous : chaque couche dont le toit dépasse le plan est tronquée à plat, et plusieurs couches viennent buter contre la discordance sous leur propre pendage (flanc de flexure, crête de bloc basculé, haut du pendage régional).
-        const deepCut = truncMode && reservoirIdx >= 0 && truncP >= nomEff - 1;
+        const deepCut = truncMode && reservoirIdx >= 0 && truncP >= nomEff - 1 && basinType !== 'permian';   // le Permien garde sa roche-mère du Wolfcamp sur toute la carte : c'est le jeu de schiste du bassin (fracturation), une érosion qui l'arracherait le viderait
         const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift) + 18*Math.sin(1.9*x + 6.28*uncDraw[4])*Math.cos(1.4*y + 6.28*uncDraw[5]), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), deepCut ? Infinity : resTop);
         let removed = 0;
         for(let i=iu;i<(deepCut ? horizons.length : reservoirIdx);i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
@@ -13230,7 +13230,7 @@ const SAVE_KEY = 'geoexplorer_save';
 function packBlocks(){
   const refs = {}, refKeys = new Map();
   const out = blocks.map(b => {
-    const { el, horizons, ...rest } = b;   // .el n'est pas sérialisable
+    const { el, horizons, preTops, esPlane, ...rest } = b;   // .el n'est pas sérialisable ; V5.257 : les toits d'avant l'érosion (coupe fine) ne sont pas sauvegardés (poids), la coupe d'une partie rechargée revient au tracé par blocs
     if(Array.isArray(rest.systems)) rest.systems = { k:1, v:rest.systems.map(q=>[q.ri, q.top, q.thick, q.porosity, q.prob, q.quality, q.gas?1:0, ['Immature','Fenêtre à huile','Surmature (gaz)'].indexOf(q.matClass), q.lower?1:0, q.hc?1:0, q.so, q.hcFrac, q.trap, q.res, q.seal, q.src]) };   // V5.80 : tableaux de nombres (le nom vient de la colonne), 5 fois plus compact que des objets
     if(Array.isArray(horizons)){
       rest._hz = horizons.map(h => {
