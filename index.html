@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.264</title>
+<title>GeoExplorer V5.265</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -560,6 +560,7 @@ body.mobile-layout .guide-mini{display:flex; align-items:center; gap:10px; width
 .guide-mini .gm-bars i.cur{background:linear-gradient(90deg, var(--ink) calc(var(--f,0)*100%), var(--line) calc(var(--f,0)*100%));}
 body.mobile-layout .guide-text{min-width:0; flex-basis:100%;}
 body.mobile-layout .guide-act{width:100%; padding:13px 14px; font-size:14px;}
+body.mobile-layout .guide-act{white-space:normal; line-height:1.3; text-align:center;}   /* V5.265 : sur 320 px, « Prochaine étape · Levé gravimétrique · 84 000 $ » était coupé avant le prix */
 /* Légende de la carte */
 .map-body{flex:1; min-height:0; display:flex;}
 #mapLegend{width:250px; flex-shrink:0; overflow-y:auto; padding:14px 16px 14px 6px; font-size:12.5px;}
@@ -15873,10 +15874,10 @@ function _doStartGame(){
   // V5.63 : tutoriel court pour la Découverte et la première visite (5 diapositives) ; le tutoriel complet reste à un clic
   const SLIDES_SHORT = [
     { title: TR('Votre mission','Your mission'), body: `${TR(`Vous cherchez du pétrole sous la terre. Un forage coûte cher, alors on <b>étudie d'abord</b> pour savoir où forer. Premier objectif : <b>trouver votre premier gisement</b>. Ensuite, faites grossir votre valeur jusqu'à <b>25 M$</b>.`,`You are looking for oil underground. A well is expensive, so you <b>study first</b> to know where to drill. First goal: <b>find your first field</b>. Then grow your value up to <b>$25M</b>.`)}` },
-    { title: TR('Le bouton « Prochaine étape »','The “Next step” button'), body: `${TR(`En haut de la carte, le guide vous propose le geste suivant dans un grand bouton orange. <b>Un clic suffit</b> : il fait le geste pour vous, et le bloc concerné clignote sur la carte. Vous gardez la main : cliquez un autre bloc pour voir sa fiche.`,`At the top of the map, the guide offers the next move in a big orange button. <b>One click is enough</b>: it does the move for you, and the block concerned blinks on the map. You stay in control: click another block to see its sheet.`)}` },
+    { title: TR('Le bouton « Prochaine étape »','The “Next step” button'), body: `${TR(`En haut de la carte, le guide affiche le geste suivant dans un grand bouton. En Découverte, il <b>vous montre le chemin</b> : touchez-le, l'onglet, le bloc ou le bouton à utiliser s'allume, avec une phrase qui dit à quoi il sert. Dans les autres modes, un clic fait le geste pour vous. Vous gardez la main : cliquez un autre bloc pour voir sa fiche.`,`At the top of the map, the guide shows the next move in a big button. In Discovery, it <b>shows you the way</b>: tap it, and the tab, block or button to use lights up, with a sentence saying what it is for. In the other modes, one click does the move for you. You stay in control: click another block to see its sheet.`)}` },
     { title: TR('Étudier avant de forer','Study before drilling'), body: `${TR(`Chaque étude coûte un peu d'argent mais réduit le risque. La <b>gravimétrie</b> montre où le sol se bombe, la <b>coupe</b> montre les couches vues de côté, la <b>sismique 3D</b> donne une <b>probabilité de succès</b> pour un bloc. Une probabilité de 40 % veut dire qu'on échoue en moyenne trois fois sur cinq : c'est normal.`,`Each study costs a little money but reduces risk. <b>Gravity</b> shows where the ground bulges, the <b>section</b> shows the layers seen from the side, <b>3D seismic</b> gives a <b>probability of success</b> for a block. A 40 % probability means failing three times out of five: that is normal.`)}` },
     { title: TR('Forer et comprendre','Drill and understand'), body: `${TR(`Forez le bloc le plus prometteur. Le résultat arrive en quelques secondes : <b>puits productif</b> (il rapporte de l'argent chaque mois) ou <b>puits sec</b>. Dans les deux cas, deux lignes vous expliquent ce qui s'est passé et pourquoi, avant le détail.`,`Drill the most promising block. The result arrives in a few seconds: <b>productive well</b> (it earns money every month) or <b>dry hole</b>. Either way, two lines explain what happened and why, before the details.`)}` },
-    { title: TR('À vous de jouer','Your turn'), body: `${TR(`Une partie dure environ 10 minutes. Si un mot vous échappe, passez la souris dessus : une courte définition apparaît. Le tutoriel complet (15 diapositives, règles avancées incluses) reste disponible ici : <a href="#" id="tutoFullLink" style="color:var(--amber);">ouvrir le tutoriel complet</a>.`,`A game lasts about 10 minutes. If a word is unclear, hover over it: a short definition appears. The full tutorial (15 slides, advanced rules included) stays available here: <a href="#" id="tutoFullLink" style="color:var(--amber);">open the full tutorial</a>.`)}` },
+    { title: TR('À vous de jouer','Your turn'), body: `${TR(`Une partie dure environ 10 minutes. Si un mot souligné vous échappe, passez la souris dessus ou touchez-le : une courte définition apparaît. Le tutoriel complet (15 diapositives, règles avancées incluses) reste disponible ici : <a href="#" id="tutoFullLink" style="color:var(--amber);">ouvrir le tutoriel complet</a>.`,`A game lasts about 10 minutes. If an underlined word is unclear, hover over it or tap it: a short definition appears. The full tutorial (15 slides, advanced rules included) stays available here: <a href="#" id="tutoFullLink" style="color:var(--amber);">open the full tutorial</a>.`)}` },
   ];
   let deck = SLIDES;
   // V5.64 : schémas du tutoriel (SVG en ligne, couleurs du thème, textes traduits). Un schéma par diapositive utile ; l'accessibilité passe par role="img" et aria-label.
@@ -18181,11 +18182,14 @@ details.fold > summary::-webkit-details-marker{ display:none; }
 .tuto-bar span{height:6px;flex:1;max-width:28px;min-width:6px;border-radius:3px;background:var(--line);}
 .tuto-bar span.on{background:var(--ink);}
 .tuto-skip{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;font-size:13px;cursor:pointer;margin-left:auto;}
-.tuto-title{font-family:var(--serif,Georgia,serif);font-size:24px;font-weight:700;color:var(--text);margin-bottom:12px;}
+.tuto-title{font-family:var(--serif,Georgia,serif);font-size:24px;font-weight:700;color:var(--text);margin-bottom:12px;text-align:left;}   /* V5.265 : un titre n'est pas justifié (sur téléphone, « 4/5 · Forer et comprendre » s'étirait en trous) */
 .tuto-nav{display:flex;align-items:center;gap:12px;margin-top:20px;}
 .tuto-prev{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:8px;padding:11px 18px;font:inherit;cursor:pointer;}
 .tuto-nextlbl{flex:1;text-align:right;font-size:13px;color:var(--muted);}
 .tuto-next{border:0;background:var(--ink);color:var(--on-ink);border-radius:8px;padding:12px 22px;font:inherit;font-weight:700;cursor:pointer;}
+/* V5.265 : téléphone étroit (320 à 420 px). Le lien « Passer le tutoriel » et le bouton « Suivant » sortaient de la carte (coupés à droite) ; la légende de l'étape suivante s'empilait mot par mot */
+@media (max-width:420px){ .tuto-card{padding:20px 16px;} .tuto-top{flex-wrap:wrap;gap:8px 12px;margin-bottom:12px;} .tuto-skip{padding:10px 0;min-height:40px;} .tuto-title{font-size:21px;} #tutoSlideBody{min-height:0 !important;}
+  .tuto-nav{flex-wrap:wrap;gap:10px;} .tuto-nextlbl{flex:1 1 100%;order:-1;text-align:left;} .tuto-prev{flex:0 0 auto;padding:11px 14px;} .tuto-next{flex:1 1 auto;min-height:44px;} }
 /* V5.209 (maquette L1.1) : pastilles radio, grille « Autres parcours », lien « Plus », résumé du bas en deux lignes */
 #quickModes .q-mode[data-mode="decouverte"],#quickModes .q-mode[data-mode="junior"],#quickModes .q-mode[data-mode="expert"],#quickModes .q-mode[data-mode="expedition"]{padding-left:54px;}
 #quickModes .q-mode[data-mode="decouverte"]::before,#quickModes .q-mode[data-mode="junior"]::before,#quickModes .q-mode[data-mode="expert"]::before,#quickModes .q-mode[data-mode="expedition"]::before{content:'';position:absolute;left:18px;top:50%;width:22px;height:22px;margin-top:-11px;border:2px solid var(--ink);border-radius:50%;background:transparent;box-sizing:border-box;}
