@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.268</title>
+<title>GeoExplorer V5.269</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -456,6 +456,7 @@ main{flex:1; display:grid; grid-template-columns:1fr var(--right-w, 380px); over
 .map-toolbar > span{font-size:12.5px; color:var(--muted);}
 #mapWrap{flex:1; min-height:0; overflow:auto; position:relative; padding:14px 14px 14px 18px;}
 .grid{display:grid; gap:2px; width:fit-content; position:relative;}
+.grid.zone-drag{touch-action:none; user-select:none; -webkit-user-select:none;}
 #secLineSvg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:6;}
 #secLineSvg .hit{pointer-events:stroke;cursor:pointer;}
 .lab-secchk{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap;margin-right:6px;}
@@ -4919,8 +4920,10 @@ function faultSealHtml(b){
 // Grains : diagramme de Voronoï pondéré (rayon variable selon le classement). Pores : les pixels les plus proches des joints entre grains, bruités (les gorges se pincent, la connectivité devient réelle). Ciment et argile bouchent d'abord les
 // gorges les plus étroites. Fluides : l'huile occupe les plus gros pores (roche mouillée à l'eau), l'eau le reste. Écoulement : équation de Laplace résolue sur le réseau de pores connecté de la face gauche à la face droite.
 // Indicatif : image 2D, échelle choisie pour montrer une douzaine de grains ; elle ne remplace pas une vraie lame.
-function lmParams(b){
-  const c = b.estimate && b.estimate.core; if(!c || c.noReservoir) return null;
+// V5.269 : une carotte par réservoir (coreChoices) : la lame mince se fait sur n'importe laquelle, plus seulement sur la dernière
+const coreResults = b => { const m = new Map(); (b.studies||[]).forEach(x=>{ if(x.type==='core' && x.result && !x.result.noReservoir) m.set(x.result.ri ?? -1, x.result); }); const last = b.estimate && b.estimate.core; if(last && !last.noReservoir) m.set(last.ri ?? -1, last); return [...m.values()]; };
+function lmParams(b, core){
+  const c = core || (b.estimate && b.estimate.core); if(!c || c.noReservoir) return null;
   const res = (c.ri!=null && b.horizons[c.ri]) || b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), nm = res ? `${FRN(res.name)||''} ${FRN(res.lith)||''}`.toLowerCase() : '';
   const carb = /calcaire|dolomi|carbonat|oolit|limestone/.test(nm), g = String(c.grain), so = String(c.sorting), ce = String(c.cement);
   const hc = c.hcSaturation ? clamp(+c.hcSaturation/100, 0, 0.95) : 0;
@@ -4928,7 +4931,7 @@ function lmParams(b){
   return { carb, dmm: /^(Fin|Fine)/.test(g) ? 0.18 : /^(Moyen|Medium)/.test(g) ? 0.35 : 1.0, sort: /^(Bien|Well)/.test(so) ? 0.12 : /^(Mod)/.test(so) ? 0.3 : 0.5,
     cem: /Calcit/.test(ce) ? { k:'calcite', f:0.08 } : /Silic/.test(ce) ? { k:'silice', f:0.06 } : { k:'argile', f:0.07 },
     phi: clamp(c.porosity/100, 0.02, 0.40), clay: clamp((c.vshale||0)/100*0.25, 0, 0.10), hc, gas: c.sys ? /^Gaz|^Gas/.test(String(c.rti||'')) : !!(b.isGas || /^Gaz|^Gas/.test(String(c.rti||''))), api, perm: c.permeability,
-    seedKey: `${G.seedNum ?? 'x'}|lame|${b.id}`, noise: carb ? 1.5 : 1.0 };
+    seedKey: `${G.seedNum ?? 'x'}|lame|${b.id}` + (c.ri!=null && b.estimate && b.estimate.core && c.ri!==b.estimate.core.ri ? `|r${c.ri}` : ''), noise: carb ? 1.5 : 1.0 };
 }
 // Rapport entre la perméabilité mesurée et celle de Kozeny-Carman (pores propres et connectés) : il pilote le pincement des gorges de l'image. Rapport proche de 1 : gorges larges, réseau connecté ; rapport faible : gorges pincées, pores isolés.
 function lmRatio(P){ const d = P.dmm*1e-3, kc = d*d*Math.pow(P.phi,3)/(180*Math.pow(1-P.phi,2))/9.869e-16; return clamp(P.perm/Math.max(1e-6, kc), 1e-3, 1); }
@@ -5153,13 +5156,13 @@ function lmAnimFrame(cv, L, P, mode, anim){
   A.ctx0.putImageData(A.img, 0, 0); lmDrawOut(cv, A.off, L, P);
 }
 // V5.76 : depuis le bouton, la fenêtre s'ouvre tout de suite avec un message, le calcul (quelques centaines de millisecondes, plusieurs secondes sur un téléphone lent) démarre juste après et ne laisse plus un écran figé.
-function lmOpenSoon(blockId){
-  const b = blocks[blockId]; if(!b || !lmParams(b)) return; lmAnimStop();
+function lmOpenSoon(blockId, ri){
+  const b = blocks[blockId], c0 = b && (ri==null ? null : coreResults(b).find(x=>(x.ri ?? -1)===ri)); if(!b || !lmParams(b, c0)) return; lmAnimStop();
   document.getElementById('lmModal').style.display = 'flex'; { const t = document.getElementById('lmText'); if(t) t.textContent = TR('Calcul de la lame mince en cours…','Computing the thin section…'); const lg = document.getElementById('lmLegend'); if(lg) lg.innerHTML = ''; const cv = document.getElementById('lmCanvas'); if(cv){ const c = cv.getContext('2d'); c.clearRect(0,0,cv.width,cv.height); } }
-  setTimeout(()=>{ if(document.getElementById('lmModal').style.display !== 'none') lmOpen(blockId); }, 40);
+  setTimeout(()=>{ if(document.getElementById('lmModal').style.display !== 'none') lmOpen(blockId, ri); }, 40);
 }
-function lmOpen(blockId){
-  const b = blocks[blockId], P = b && lmParams(b); if(!P) return;
+function lmOpen(blockId, ri){
+  const b = blocks[blockId], c0 = b && (ri==null ? null : coreResults(b).find(x=>(x.ri ?? -1)===ri)), P = b && lmParams(b, c0); if(!P) return;
   P.r = lmRatio(P); P.nz = clamp(0.55 - 0.3*Math.log10(Math.max(0.01, P.perm)), 0.1, 1.3);   // pincement des gorges selon la perméabilité mesurée : 0,1 mD → 0,85 ; 1 mD → 0,55 ; 10 mD → 0,25 ; 100 mD → 0,1
   // Une roche de 1 mD n'est pas une roche aux pores isolés, et une roche de 100 mD n'a pas des pores reliés à 100 % par hasard : la rugosité des gorges (P.rough, 0 : partie poreuse continue, 0,6 : gorges hachées) est ajustée par dichotomie, sans résoudre l'écoulement (rapide), pour que la part de pores reliés suive la perméabilité mesurée. L'écoulement n'est résolu qu'une fois, à la fin.
   const target = P.perm>=20 ? 0.95 : P.perm>=5 ? 0.7 : P.perm>=1 ? 0.4 : P.perm>=0.1 ? 0.15 : P.perm>=0.05 ? 0.05 : 0;
@@ -5172,7 +5175,7 @@ function lmOpen(blockId){
     setU(best.u); st = best.st;
   } else { setU(1); st = lmStruct(P); }
   P.iters = 600; L = lmFinish(P, st);   // V5.76 : la structure retenue est réutilisée, plus de reconstruction complète
-  LM.b = b; LM.P = P; LM.L = L; LM.mode = 'ppl'; document.getElementById('lmModal').style.display = 'flex'; lmRender();
+  LM.b = b; LM.c = c0 || b.estimate.core; LM.P = P; LM.L = L; LM.mode = 'ppl'; document.getElementById('lmModal').style.display = 'flex'; lmRender();
 }
 // V5.65 : animation des lames. Fluides : les hydrocarbures envahissent les pores en 2,8 s (gros pores d'abord, l'eau reste dans les petits). Écoulement : une onde avance dans les pores reliés, de la gauche vers la droite. Image fixe si les animations sont coupées.
 const LMA = { raf:0, t0:0 };
@@ -5237,10 +5240,10 @@ function lmRender(){
   document.getElementById('lmText').textContent = txt[LM.mode] + (xtra[LM.mode] || '') + hcHint;
   { const lg = document.getElementById('lmLegend'); if(lg) lg.innerHTML = lmLegendHtml(P, LM.mode); }
   const row = (l,v)=>`<div class="info-row"><span class="il">${l}</span><span>${v}</span></div>`;
-  document.getElementById('lmStats').innerHTML = (LM.b.estimate.core.depth!==undefined ? row(TR('Échantillon prélevé à','Sample taken at'), `${fx(LM.b.estimate.core.depth)} m`) : '') + row(TR('Porosité de l\'image (carotte)','Image porosity (core)'), `${pc(st.phi)} (${fx(LM.b.estimate.core.porosity.toFixed(1))} %)`)
+  document.getElementById('lmStats').innerHTML = (() => { const rs = LM.b.horizons.map((h,i)=>h.role==='reservoir' ? i : -1).filter(i=>i>=0), k = rs.indexOf(LM.c.ri); return rs.length>1 && k>=0 ? row(TR('Réservoir carotté','Cored reservoir'), `${TR(`n° ${k+1} sur ${rs.length}`,`no. ${k+1} of ${rs.length}`)}${LM.c.hcSaturation ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}`) : ''; })() + (LM.c.depth!==undefined ? row(TR('Échantillon prélevé à','Sample taken at'), `${fx(LM.c.depth)} m`) : '') + row(TR('Porosité de l\'image (carotte)','Image porosity (core)'), `${pc(st.phi)} (${fx(LM.c.porosity.toFixed(1))} %)`)
     + row(TR('Pores reliés d\'un bord à l\'autre','Pores linked edge to edge'), pc(st.conn))
     + row(TR('Conductance relative de la lame','Relative conductance of the slice'), fx(st.keff.toFixed(3)))
-    + row(TR('Perméabilité : Kozeny-Carman (carotte)','Permeability: Kozeny-Carman (core)'), `${fx(st.kcMd<10 ? st.kcMd.toFixed(1) : Math.round(st.kcMd))} mD (${fx(LM.b.estimate.core.permeability.toFixed(2))} mD)`)
+    + row(TR('Perméabilité : Kozeny-Carman (carotte)','Permeability: Kozeny-Carman (core)'), `${fx(st.kcMd<10 ? st.kcMd.toFixed(1) : Math.round(st.kcMd))} mD (${fx(LM.c.permeability.toFixed(2))} mD)`)
     + row(TR('Vue','Field of view'), `${fx(st.viewMm.toFixed(1))} mm`)
     + `<div style="color:var(--muted);font-size:12.5px;margin-top:6px;line-height:1.5;">${TR('Une coupe 2D sous-estime la connexion : des pores isolés dans le plan se rejoignent hors du plan, donc une roche perméable peut afficher peu de pores reliés. Kozeny-Carman suppose des pores propres et connectés ; l\'écart avec la mesure vient du ciment, de l\'argile et des gorges pincées. Image 2D indicative construite d\'après la carotte, elle ne remplace pas une vraie lame.','A 2D cut underestimates connection: pores isolated in the plane join out of the plane, so a permeable rock can show few linked pores. Kozeny-Carman assumes clean, connected pores; the gap with the measurement comes from cement, clay and pinched throats. Indicative 2D image built from the core, it does not replace a real thin section.')}</div>`;
 }
@@ -7656,7 +7659,7 @@ function campaignStory(reason){
   // une phrase de clôture dite par l'équipe, choisie d'après ce qui s'est passé (jamais décorative)
   const close = reason==='bankrupt' ? ['fin', `Nous n'avons pas manqué de géologie, nous avons manqué de marge. La prochaine fois, je garderais de quoi forer deux puits de plus.`, `We did not lack geology, we lacked margin. Next time I would keep enough to drill two more wells.`]
     : prod.length && !dry.length ? ['rig', `Chaque puits foré a produit. Je n'ai pas souvent vu ça.`, `Every well we drilled produced. I have not often seen that.`]
-    : prod.length ? ['geo', `${prod.length} sur ${prod.length+dry.length} : ${topF ? `les échecs viennent surtout de « ${FACTOR_LABEL[topF[0]].toLowerCase()} » : c'est là qu'il faut regarder la prochaine fois.` : 'regardez pourquoi les autres ont échoué avant la prochaine campagne.'}`, `${prod.length} out of ${prod.length+dry.length}: ${topF ? `the failures come mostly from “${FACTOR_LABEL[topF[0]].toLowerCase()}”: that is where to look next time.` : 'look at why the others failed before the next campaign.'}`]
+    : prod.length ? ['geo', `${prod.length} puits productif${prod.length>1?'s':''} sur ${prod.length+dry.length} : ${topF ? `les échecs viennent surtout de « ${FACTOR_LABEL[topF[0]].toLowerCase()} » : c'est là qu'il faut regarder la prochaine fois.` : 'regardez pourquoi les autres ont échoué avant la prochaine campagne.'}`, `${prod.length} productive well${prod.length>1?'s':''} out of ${prod.length+dry.length}: ${topF ? `the failures come mostly from “${FACTOR_LABEL[topF[0]].toLowerCase()}”: that is where to look next time.` : 'look at why the others failed before the next campaign.'}`]
     : dry.length ? ['geo', `Aucune découverte. Ça ne dit pas que le bassin est vide : ça dit que nous n'avons pas encore trouvé la bonne combinaison de piège, de réservoir et de charge.`, `No discovery. That does not mean the basin is empty: it means we have not yet found the right mix of trap, reservoir and charge.`]
     : ['geo', `Il faut forer pour savoir. Les études réduisent le risque, elles ne le suppriment pas.`, `You have to drill to know. Studies reduce risk, they do not remove it.`];
   const t = TEAM[close[0]];
@@ -8243,6 +8246,7 @@ function buildGrid(){
       div.className='block';
       div.dataset.id=b.id;
       div.addEventListener('click',()=>onBlockClick(b.id));
+      div.addEventListener('pointerdown',e=>{ if(G.tool!=='zone' || (e.pointerType==='mouse' && e.button!==0) || !window.z3dDrag) return; try{ div.releasePointerCapture(e.pointerId); }catch(_){} window.z3dDrag.start(b.id); });   // V5.269 : glisser pour choisir la zone 3D
       // L'info-bulle n'existe qu'avec une vraie souris. Sur écran tactile, le navigateur simule un survol au
       // toucher mais n'envoie jamais la sortie : la bulle restait collée par-dessus tous les autres écrans.
       div.addEventListener('pointerenter',e=>{ if(e.pointerType==='mouse') showTip(b,e); });
@@ -8662,7 +8666,9 @@ function renderGeoPanel(b){
     if(b.strati && !b.well && !b.dryHole) html+=`<div style="color:var(--muted);font-size:12.5px;margin-top:6px;">${TR(`Sondage stratigraphique : foré hors du sommet du piège, il ne renseigne pas sur les fluides.`,`Stratigraphic test well: drilled off the top of the trap, it gives no information on fluids.`)}</div>`;
     if(c.hcSaturation) html+=infoRow(TR('Saturation HC','HC saturation'),`${c.hcSaturation} %`);
     if(c.odour) html+=`<div style="color:var(--amber);font-size:12.5px;margin-top:6px;">${c.odour}</div>`;
-    html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id})">🔬 ${TR('Lame mince : fluides et écoulements','Thin section: fluids and flow')}</button>`;
+    const cr = coreResults(b);   // V5.269 : une lame par réservoir carotté
+    if(cr.length>1) cr.forEach(x=>{ html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id},${x.ri ?? -1})">🔬 ${TR('Lame mince','Thin section')} : ${x.horizon||''} (${x.depth} m)${x.hcSaturation ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}</button>`; });
+    else html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id})">🔬 ${TR('Lame mince : fluides et écoulements','Thin section: fluids and flow')}</button>`;
   }
 
   // V5.240 : un puits productif sans carotte n'offrait aucune lame mince, sans dire pourquoi : la lame mince vient de l'analyse de carotte
@@ -9366,7 +9372,7 @@ function renderStudiesPanel(b){
   }
 
   if(!G.simple && typeof z3dZones==='function'){ const zs = z3dZones();
-    html += `<div class="ps-section" style="margin-top:12px;">${TR('Sismique 3D sur une zone','3D seismic over a zone')}</div><div class="study-card"><div class="sc-desc">${TR(`Choisissez un rectangle (6 × 6 blocs au plus) : carte structurale avec fermetures et modèle 3D interactif de la zone, sans 2D préalable. Prix fixe plus prix par bloc dégressif.`,`Pick a rectangle (6 × 6 blocks at most): structural map with closures and an interactive 3D model of the zone, with no prior 2D. Fixed price plus a degressive price per block.`)}</div><button class="study-btn study-btn-compact" onclick="setTool('zone')">${TR('📡 Tracer une zone 3D','📡 Draw a 3D zone')}</button>${zs.map((z,i)=>` <button class="study-btn study-btn-compact" onclick="z3dOpenZone(${i})">${TR('Ouvrir la zone','Open the zone')} (${z.x0},${z.y0}) ${z.w}×${z.h}</button>`).join('')}</div>`; }
+    html += `<div class="ps-section" style="margin-top:12px;">${TR('Sismique 3D sur une zone','3D seismic over a zone')}</div><div class="study-card"><div class="sc-desc">${TR(`Glissez sur la carte pour tracer un rectangle (6 × 6 blocs au plus) : carte structurale avec fermetures et modèle 3D interactif de la zone, sans 2D préalable. Prix fixe plus prix par bloc dégressif.`,`Drag across the map to draw a rectangle (6 × 6 blocks at most): structural map with closures and an interactive 3D model of the zone, with no prior 2D. Fixed price plus a degressive price per block.`)}</div><button class="study-btn study-btn-compact" onclick="setTool('zone')">${TR('📡 Tracer une zone 3D','📡 Draw a 3D zone')}</button>${zs.map((z,i)=>` <button class="study-btn study-btn-compact" onclick="z3dOpenZone(${i})">${TR('Ouvrir la zone','Open the zone')} (${z.x0},${z.y0}) ${z.w}×${z.h}</button>`).join('')}</div>`; }
   html = html.replace(/<div style="font-size:12\.5px;color:var\(--red\);">(Nécessite[^<]*|Requires[^<]*)<\/div>/g, '<div class="sc-lock">🔒 $1</div>');   // V5.146 : études verrouillées en ligne compacte
   el.innerHTML=tipifyDescs(html);
 }
@@ -11505,8 +11511,9 @@ function updateHud(){
   if(typeof renderEndGisementsPanel==='function') renderEndGisementsPanel();
   const m=modeCfg();
   const d=new Date(2026,0,1); d.setMonth(d.getMonth()+G.month);
-  document.getElementById('hudDate').textContent=MONTHS_ABBR()
-  [d.getMonth()]+' '+d.getFullYear();
+  { const el = document.getElementById('hudDate'), maxM = (m && m.maxYears) ? m.maxYears*12 : 0, n = G.month + 1;   // V5.269 : numéro du mois de la partie, en plus de la date du calendrier
+    el.textContent = MONTHS_ABBR()[d.getMonth()]+' '+d.getFullYear() + ' · ' + TR('mois ','month ') + n;
+    el.title = TR(`Mois ${n}${maxM ? ' sur ' + maxM : ''} de la partie`, `Month ${n}${maxM ? ' of ' + maxM : ''} of the game`); }
   document.getElementById('hudBudget').textContent=formatM(G.budget);
   document.getElementById('hudBudget').style.color=G.budget<2e6?'var(--red)':G.budget<5e6?'var(--amber)':'var(--text)';
   const brandSub=document.getElementById('brandSub');
@@ -12405,8 +12412,12 @@ function updateToolLabel(){
     zone:T('Mode : Zone 3D : cliquez deux coins','Mode: 3D zone: click two corners'),
   }[G.tool];
 }
+// V5.269 : suivi du glisser de la zone 3D sur toute la carte (la souris comme le doigt)
+document.addEventListener('pointermove',e=>{ if(G.tool!=='zone' || !window.z3dDrag) return; const el = document.elementFromPoint(e.clientX, e.clientY), blk = el && el.closest && el.closest('.block'); if(blk && blk.dataset.id!==undefined) window.z3dDrag.move(+blk.dataset.id); });
+document.addEventListener('pointerup',()=>{ if(window.z3dDrag) window.z3dDrag.end(); });
+document.addEventListener('pointercancel',()=>{ if(window.z3dDrag) window.z3dDrag.cancel(); });
 function setTool(name){
-  G.tool=name;
+  G.tool=name; { const g = document.getElementById('grid'); if(g) g.classList.toggle('zone-drag', name==='zone'); }
   updateToolLabel();
   ['toolSelect','toolSection','toolZone'].forEach(id=>{
     document.getElementById(id).classList.toggle('active',
@@ -17078,9 +17089,15 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     Zs.rect = rect; blocks.forEach(b=>{ const on = !!rect && rect.ids.includes(b.id); if(b.el) b.el.classList.toggle('zone-sel', on); });
   }
   function z3dClick(id){
-    if(Zs.corner===null || Zs.rect){ Zs.corner = id; markZone(null); const b = blocks[id]; if(b.el) b.el.classList.add('zone-sel'); toast(TR(`Coin 1 : bloc (${b.x},${b.y}). Cliquez le coin opposé (6 × 6 blocs au plus).`,`Corner 1: block (${b.x},${b.y}). Click the opposite corner (6 × 6 blocks at most).`)); return; }
+    if(Zs.corner===null || Zs.rect){ Zs.corner = id; markZone(null); const b = blocks[id]; if(b.el) b.el.classList.add('zone-sel'); toast(TR(`Coin 1 : bloc (${b.x},${b.y}). Cliquez le coin opposé, ou glissez directement d'un coin à l'autre (6 × 6 blocs au plus).`,`Corner 1: block (${b.x},${b.y}). Click the opposite corner, or drag straight from one corner to the other (6 × 6 blocks at most).`)); return; }
     const rect = rectFrom(Zs.corner, id); Zs.corner = null; markZone(rect); openPlan(rect);
   }
+  // V5.269 : glisser pour choisir la zone (appui sur un bloc, glisser jusqu'au coin opposé, relâcher). Le clic en deux temps reste possible.
+  let zDrag = null;
+  function z3dDragStart(id){ zDrag = { a:id, cur:id, moved:false }; }
+  function z3dDragMove(id){ if(!zDrag || id===zDrag.cur) return; zDrag.cur = id; if(id!==zDrag.a || zDrag.moved){ zDrag.moved = true; Zs.corner = null; markZone(rectFrom(zDrag.a, id)); } }
+  function z3dDragEnd(){ const d = zDrag; zDrag = null; if(!d || !d.moved || d.cur===d.a) return false; Zs.corner = null; const rect = rectFrom(d.a, d.cur); markZone(rect); openPlan(rect); return true; }
+  function z3dDragCancel(){ if(zDrag && zDrag.moved) markZone(null); zDrag = null; }
   function openPlan(rect){
     const p = price(rect.ids), fr = falseRate(), allDone = p.nNew===0;
     $('z3dTitle').textContent = TR('📡 Sismique 3D sur une zone','📡 3D seismic over a zone'); $('z3dView').style.display = 'none'; $('z3dPlan').style.display = '';
@@ -17531,7 +17548,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     return Object.entries(by).map(([id,bs])=>{ const xs = bs.map(b=>b.x), ys = bs.map(b=>b.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), ids = []; for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const q = byXY(x,y); if(q) ids.push(q.id); } return { id, x0, x1, y0, y1, w:x1-x0+1, h:y1-y0+1, ids, month:bs[0].studies.find(s=>s.zone===id).month }; });
   }
   // ── Liens avec le jeu ──
-  window.z3dClick = z3dClick; window.z3dZones = zonesAcquired; window.z3dOpenZone = i => { const z = zonesAcquired()[i]; if(z) openModel(z); };
+  window.z3dClick = z3dClick; window.z3dDrag = { start:z3dDragStart, move:z3dDragMove, end:z3dDragEnd, cancel:z3dDragCancel }; window.z3dZones = zonesAcquired; window.z3dOpenZone = i => { const z = zonesAcquired()[i]; if(z) openModel(z); };
   window.z3dRefreshTool = () => { const bt = $('toolZone'); if(bt) bt.style.display = (G.simple ? 'none' : ''); };
   $('z3dClose').addEventListener('click', () => { markZone(null); Zs.corner = null; $('z3dModal').classList.remove('open'); });
   $('z3dTabMap').addEventListener('click', () => setTab('map')); $('z3dTab3d').addEventListener('click', () => setTab('3d')); $('z3dTabVol').addEventListener('click', () => setTab('vol')); $('z3dTabIso').addEventListener('click', () => setTab('iso')); $('z3dIsoSel').addEventListener('change', () => { Zs.isoK = +$('z3dIsoSel').value; if(Zs.model){ drawIso(Zs.model); isoLegend(Zs.model); } });

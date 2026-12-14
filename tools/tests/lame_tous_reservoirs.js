@@ -1,0 +1,24 @@
+// Lame mince sur chaque réservoir carotté (V5.269) : avec deux carottes (réservoir principal et système profond), la fiche du bloc propose une lame par réservoir, et chaque lame s'ouvre sur sa carotte (réservoir, profondeur, hydrocarbure).
+const { chromium } = require('playwright'); const path = require('path');
+(async()=>{ let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
+  const br=await chromium.launch(); const pg=await br.newPage({viewport:{width:1300,height:900}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+  await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
+  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
+  const r = await pg.evaluate(async()=>{ const o={};
+    menuConfig.mode='expert'; menuConfig.gridSize=14; menuConfig.basinType='passive'; document.getElementById('geoSeed').value='5'; menuConfig.seed='5'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0); G.mode='sandbox';
+    const B = blocks.find(b=>!b.isOffshore && b.resThicknessLocal>20 && Array.isArray(b.systems) && b.systems.some(q=>q.thick>=3)), q = B.systems.find(q=>q.thick>=3);
+    B.well = {cost:1e6, method:'vertical', status:'producing'}; B.studyLevel = 1; B.td = wellTdDefault(B); G.labPick = null; B.deepFound = null; B.coreRi = undefined;
+    selectedBlock = B.id; performStudy(B.id,'core'); o.n1 = coreResults(B).length;
+    renderGeoPanel(B); o.btn1 = (document.getElementById('geoContent').innerHTML.match(/lmOpenSoon\(/g)||[]).length;
+    B.td = q.top + q.thick + 30; coreSelect(B.id, q.ri); performStudy(B.id,'core'); o.n2 = coreResults(B).length;
+    renderGeoPanel(B); const html = document.getElementById('geoContent').innerHTML; o.btn2 = (html.match(/lmOpenSoon\(/g)||[]).length; o.ris = [...html.matchAll(/lmOpenSoon\(\d+,(-?\d+)\)/g)].map(m=>+m[1]);
+    const first = coreResults(B).find(x=>x.ri!==q.ri), deep = coreResults(B).find(x=>x.ri===q.ri);
+    lmOpen(B.id, deep.ri); o.ri = LM.c.ri; o.deepOk = LM.c===deep; o.stats = document.getElementById('lmStats').textContent;
+    lmOpen(B.id, first.ri); o.ri2 = LM.c.ri; o.firstOk = LM.c===first; o.q = q.ri; o.hcDeep = !!deep.hcSaturation; o.hcFirst = !!first.hcSaturation;
+    return o; });
+  ok(r.n1===1 && r.btn1===1,'une carotte : un seul bouton de lame mince');
+  ok(r.n2===2 && r.btn2===2 && r.ris.length===2 && r.ris[0]!==r.ris[1],'deux carottes : une lame par réservoir ('+r.ris.join(', ')+')');
+  ok(r.deepOk && r.ri===r.q && /Réservoir carotté/.test(r.stats),'la lame du système profond s\'ouvre sur sa carotte et nomme le réservoir');
+  ok(r.firstOk && r.ri2!==r.q,'la lame du réservoir principal reste accessible après la seconde carotte');
+  ok(errs.length===0,'aucune erreur JS '+errs.join('|'));
+  await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();
