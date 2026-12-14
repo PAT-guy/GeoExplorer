@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.265</title>
+<title>GeoExplorer V5.266</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -5943,6 +5943,8 @@ function resolveDrillingCore(d){
   const isFrac = d.method==='frac', sh = isFrac ? shaleTrue(b) : null;
   const wsgP = (!isFrac && d.wsg) ? d.wsg.p : 1;   // V5.153 : suivi par le géologue de sonde (même nombre de tirages, seule la chance change)
   let geoOk  = isFrac ? (rd(), sh.ok) : rd() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
+  const firstSure = !isFrac && !d.reentry && G.simple && G.firstPickId === b.id && !blocks.some(o=>o!==b && (o.well || o.dryHole));   // V5.266 : premier puits guidé de la Découverte, réussi à coup sûr (géologie et matériel)
+  if(firstSure) geoOk = true;
   if(d.reentry) geoOk = d.priorTechFail ? true : (SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95));
   if(d.wsg && !isFrac) addLog(TR(`🪨 Suivi par le géologue de sonde : chances ×${d.wsg.p.toFixed(2).replace('.',',')}, risque d'éruption ×${d.wsg.bo.toFixed(1).replace('.',',')}.`,`🪨 Wellsite geologist follow-up: chances ×${d.wsg.p.toFixed(2)}, blowout risk ×${d.wsg.bo.toFixed(1)}.`), d.wsg.p>=1?'ev':'bad');
   const labResIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
@@ -5952,7 +5954,7 @@ function resolveDrillingCore(d){
   // trou foré, on règle l'écart avec la profondeur réelle (dépassement ou
   // économie), et un matériel trop faible pour la vraie profondeur échoue.
   const trueDepth = isFrac ? (b.srcTopDepth || b.topOfReservoir) : (G.labPick!=null && b.horizons[G.labPick]) ? b.horizons[G.labPick].top : b.topOfReservoir;
-  const techRel = eqReliability(eq, d.prog ? trueDepth*(1 + PROG_LOAD*d.prog.shoes.length) : trueDepth), techRoll = rd() < techRel;
+  const techRel = eqReliability(eq, d.prog ? trueDepth*(1 + PROG_LOAD*d.prog.shoes.length) : trueDepth), techRoll = rd() < techRel || firstSure;
   const settleDelta = (trueDepth - d.depth) * eq.costM * (d.mcm ?? me.costMult) * siteCost(b, d.cf ?? 1);
   const fs = d.farm ? d.farm.share : 0;   // V5.154 : le partenaire supporte sa part des écarts de coût
   if(Math.abs(settleDelta) > 1000){
@@ -11691,6 +11693,7 @@ function guideCompute(){
   const ranked = drillable.map(b=>({b, e:guideEV(b)})).filter(x=>x.e).sort((a,z)=>z.e.ev-a.e.ev);
   // le bloc sélectionné par le joueur passe en tête s'il est rentable : le guide travaille sur lui
   { const si = ranked.findIndex(x=>x.b.id===selectedBlock && x.e.ev>0); if(si>0) ranked.unshift(ranked.splice(si,1)[0]); }
+  { const fp = guideFirstPick(), fi = fp ? ranked.findIndex(x=>x.b.id===fp.id) : -1; if(fi>0) ranked.unshift(ranked.splice(fi,1)[0]); }   // V5.266 : premier puits de la Découverte
   // Plafond d'études atteint (et au moins un bloc déjà étudié en 3D) : on ne prospecte plus, on décide parmi les blocs étudiés
   const initBudget = modeCfg().budget || 0;
   const studySpent = guideStudySpent(), studyCap = GUIDE_STUDY_CAP*initBudget;
@@ -11745,6 +11748,7 @@ function guideCompute(){
   const cands = prof.map(o=>o.b).filter(b=>free(b) && b.estimate?.depth!==undefined && !b.studies.some(st=>st.type==='seismic3d'))
                     .sort((a,z)=>a.estimate.depth-z.estimate.depth);
   { const si = cands.findIndex(b=>b.id===selectedBlock); if(si>0) cands.unshift(cands.splice(si,1)[0]); }
+  { const fp = guideFirstPick(), fi = fp ? cands.findIndex(b=>b.id===fp.id) : -1; if(fi>0) cands.unshift(cands.splice(fi,1)[0]); }   // V5.266 : premier puits de la Découverte
   if(cands.length && !promising && n3d < 4 && !capped){
     const b = cands[0];
     const c = STUDIES.seismic3d.cost*(b.isOffshore?STUDIES.seismic3d.offMult:1);
@@ -11859,7 +11863,7 @@ function guideCoachInfo(g){
     if(mob && cur!=='map') return { el:tabEl('map'), text:TR(`Revenez sur l'onglet « Carte » : la coupe se trace en cliquant deux blocs.`,`Go back to the “Map” tab: a section is drawn by clicking two blocks.`) };
     const sg = guideSuggestedSection();
     if(G.tool!=='section') return btn('#toolSection', `Choisissez l'outil « Coupe A→B » : il trace une vue de côté des couches entre deux blocs.`, `Pick the “Section A→B” tool: it draws a side view of the layers between two blocks.`);
-    if(sg && G.sectionA===null) return blk(sg.A, `Cliquez le bloc A qui clignote : c'est le point le plus haut de la carte, le début de la coupe.`, `Click the flashing block A: it is the highest point on the map, the start of the section.`);
+    if(sg && G.sectionA===null) return sg.pick ? blk(sg.A, `Cliquez le bloc A qui clignote : un bloc prometteur, le début de la coupe.`, `Click the flashing block A: a promising block, the start of the section.`) : blk(sg.A, `Cliquez le bloc A qui clignote : c'est le point le plus haut de la carte, le début de la coupe.`, `Click the flashing block A: it is the highest point on the map, the start of the section.`);
     if(sg && G.sectionB===null) return blk(sg.B, `Cliquez le bloc B qui clignote pour terminer la coupe.`, `Click the flashing block B to finish the section.`);
     return null;
   }
@@ -11944,15 +11948,31 @@ function jargon(html){
     return out;
   }).join('');
 }
+// V5.266 : premier puits de la Découverte. Le guide ne vise pas le meilleur bloc : il choisit, dans la vraie géologie, un bloc d'huile à terre
+// aux bons indices (probabilité vraie >= 50 %, sinon >= 35 %) dont la production de départ est la plus proche de 1 500 barils/mois,
+// y conduit la coupe, la sismique 3D et le forage, et ce forage-là réussit à coup sûr. Tant qu'aucun puits n'a été foré.
+const FIRST_PICK_PROD = 1500;
+function firstPickProd(b){ const res = b.horizons.find(l=>l.role==='reservoir' && !l.upperSys); return prodIdx(b.trueQuality, res?.thicknessLocal||20, res?.permeability, b.pressureRes) * METHODS.vertical.prodMult * prodSite(b); }
+function guideFirstPick(){
+  if(!G.simple || blocks.some(b=>b.well || b.dryHole)) return null;
+  if(G.firstPickId != null) return blocks[G.firstPickId] || null;
+  const maxD = Math.max(...Object.values(EQUIPMENT).map(e=>e.maxDepth));
+  const ok = blocks.filter(b=>!b.isGas && !b.res && !b.inSalt && !b.isOffshore && b.topOfReservoir <= maxD).map(b=>({ b, q:firstPickProd(b) })).filter(x=>x.q >= 800);
+  const near = arr => arr.sort((u,v)=>Math.abs(Math.log(u.q/FIRST_PICK_PROD)) - Math.abs(Math.log(v.q/FIRST_PICK_PROD)))[0];
+  const pick = near(ok.filter(x=>x.b.trueProbability >= 0.5)) || near(ok.filter(x=>x.b.trueProbability >= 0.35)) || ok.sort((u,v)=>v.b.trueProbability - u.b.trueProbability)[0];
+  G.firstPickId = pick ? pick.b.id : -1;
+  return pick ? pick.b : null;
+}
 function guideSuggestedSection(){
   const c = blocks.filter(b=>!b.inSalt && !b.isOffshore).sort((u,w)=>(w.estimate?.structPos??-1)-(u.estimate?.structPos??-1)); if(c.length<2) return null;
+  { const fp = guideFirstPick(); if(fp){ const B = c.find(x=>x.id!==fp.id && Math.hypot(x.x-fp.x,x.y-fp.y)>=2 && Math.hypot(x.x-fp.x,x.y-fp.y)<=4) || c.find(x=>x.id!==fp.id); return B ? { A:fp, B, pick:true } : null; } }
   const A = c[0], B = c.find(x=>x.id!==A.id && Math.hypot(x.x-A.x,x.y-A.y)>=2 && Math.hypot(x.x-A.x,x.y-A.y)<=4) || c[1]; return { A, B };
 }
 function guideDo(kind, id){
   if(kind==='gravity'){ performStudy(null,'gravity'); return; }
   if(G.simple && kind==='section'){ const sg = guideSuggestedSection(); if(!sg){ setTool('section'); return; }
     G.sectionA = sg.A.id; G.sectionB = sg.B.id; G.labSecPrev = null; secRemember(sg.A.id, sg.B.id); setTool('select'); showMobileScreen('section'); renderSection(); rerenderAllBlocks();
-    toast(TR(`Coupe tracée de (${sg.A.x}, ${sg.A.y}) à (${sg.B.x}, ${sg.B.y}) : elle passe par le point le plus haut de la carte.`,`Section drawn from (${sg.A.x}, ${sg.A.y}) to (${sg.B.x}, ${sg.B.y}): it crosses the highest point of the map.`)); return; }
+    toast(sg.pick ? TR(`Coupe tracée de (${sg.A.x}, ${sg.A.y}) à (${sg.B.x}, ${sg.B.y}) : elle part d'un bloc prometteur.`,`Section drawn from (${sg.A.x}, ${sg.A.y}) to (${sg.B.x}, ${sg.B.y}): it starts from a promising block.`) : TR(`Coupe tracée de (${sg.A.x}, ${sg.A.y}) à (${sg.B.x}, ${sg.B.y}) : elle passe par le point le plus haut de la carte.`,`Section drawn from (${sg.A.x}, ${sg.A.y}) to (${sg.B.x}, ${sg.B.y}): it crosses the highest point of the map.`)); return; }
   if(kind==='section'){ setTool('section'); return; }
   if(G.simple && kind==='strati'){ guideSelect(id); launchStrati(id); return; }
   if(G.simple && kind==='drill'){ guideSelect(id); launchDrill(id); return; }
@@ -13457,7 +13477,7 @@ function loadGame(key){
 function applyPayload(payload){
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('endScreen').style.display = 'none';
-  Object.assign(G, payload.G);
+  G.firstPickId = null; Object.assign(G, payload.G);
   G.advOn = payload.G.advOn; G.roseV = payload.G.roseV;   // Object.assign garde la valeur de la partie en cours quand la sauvegarde n'a pas la clé : on lit la sauvegarde seule
   advMigrate(G);
   if(G.labOpt) LABOPT = labNormOpt(G.labOpt); else LABOPT = labNormOpt({ ...LAB_PRESETS.decouverte.o }); // sauvegarde d'avant V4.33 : règles d'origine
@@ -13534,6 +13554,7 @@ function _doStartGame(){
   const m = MODES[menuConfig.mode];
   if(m.basinChoices && !m.basinChoices.includes(menuConfig.basinType)){ const sd = menuConfig.seed ? seedToInt(String(menuConfig.seed)) : Math.floor(Math.random()*1e6); menuConfig.basinType = m.basinChoices[sd % m.basinChoices.length]; }   // hydrogène ou hélium selon la graine
   Object.assign(G,{
+    firstPickId:    null,   // V5.266 : bloc du premier puits guidé (Découverte), choisi à la première demande
     mode:           menuConfig.mode,
     gridSize:       menuConfig.gridSize,
     offshore:       menuConfig.offshore,
