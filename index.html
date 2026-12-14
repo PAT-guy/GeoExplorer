@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.257</title>
+<title>GeoExplorer V5.258</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3309,10 +3309,10 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const tiltTerm = (x, y) => { if(!tiltOn) return 0; const u = (x*Math.cos(tiltAng) + y*Math.sin(tiltAng))/tiltW + tiltPh, f = u - Math.floor(u), r = Math.min(f/(1 - tiltS), 1), q = clamp((f - (1 - tiltS))/tiltS, 0, 1), d = q*q*(3 - 2*q); return tiltRel*(r*(1 - d) - 0.5); };
   const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0 - flexLift;   // V5.257 : flexLift (0 hors flexure) remonte le plan au-dessus de la crête relevée
   const baseDepth = bp.dBase + rng()*bp.dRange;
-  // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (2 000 m de dénivelée sur 2 km, pendage de 45° entre blocs voisins et 56° au plus raide, trait sinueux) relève le côté amont du pendage. Le panneau couvre deux blocs : vu par blocs d'1 km il reste une pente régulière, pas une marche prise pour une faille : le bloc aval reste à sa profondeur, la crête monte de flexH.
+  // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (jusqu'à 2 250 m de dénivelée sur 4,5 km, soit 4 à 5 blocs ; pendage de 25 à 30° en moyenne, 37° au plus raide, trait sinueux) relève le côté amont du pendage. Étalé sur plusieurs blocs, il reste une pente régulière, jamais une marche prise pour une faille ; sur une coupe longue, l'exagération verticale le montre entre 45 et 60° : le bloc aval reste à sa profondeur, la crête monte de flexH.
   // Mécanisme : plissement d'abord, érosion ensuite. Le plan d'érosion, horizontal, est remonté (flexLift) pour passer flexC (45 à 60 % de la dénivelée) sous le toit du réservoir de la crête : il recoupe le flanc dans sa partie la plus raide, chaque couche du flanc bute contre lui sous 45° ou plus ; sur la crête il arrache le réservoir et les couches du dessous, en aval il ne touche rien. Terme antérieur à l'érosion : la couverture ne le porte pas. Flux propre `|flexure`.
   const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexCr = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2800 && basinType !== 'permian';
-  const flexH = 2000, flexW = 2.0, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
+  const flexH = Math.min(2250, baseDepth - 700), flexW = 4.5, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
   LAST_FLEX = flexOn ? { h:flexH, w:flexW, c:flexC, deg:Math.atan(1.5*flexH/(flexW*1000))*180/Math.PI } : null;
   const flexTerm = (x, y) => { if(!flexOn) return 0; const cx = x - gridSize/2, cy = y - gridSize/2, u = (cx*dipX + cy*dipY)/dipN, v = (-cx*dipY + cy*dipX)/dipN, q = clamp((u - flexU - 0.6*Math.sin(0.8*v + flexPh))/flexW + 0.5, 0, 1); return -flexH*(1 - q*q*(3 - 2*q)); };
   GEO_SFN = (x, y) => domeTerm(x, y) + flexTerm(x, y);   // sans les blocs basculés : leur chute est une faille, pas un pli, la coupe la garde en marche
