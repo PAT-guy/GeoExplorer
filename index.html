@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.255</title>
+<title>GeoExplorer V5.257</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2770,7 +2770,7 @@ const GENERIC_TEMPLATES = {
 // La qualité du faciès devient un mélange : plaine (peu de sable) ou chenal (bon réservoir), plus un liseré de levée autour du chenal.
 // V5.74 : UN BLOC = 1 km × 1 km, sur toutes les cartes. Toutes les tailles physiques (longueur des failles, largeur et sinuosité des chenaux, récifs, éventail deltaïque, zone de biseau, portée de migration, mailles des faciès) sont fixées en cases, donc en km, et ne grandissent plus avec la carte ; seul le NOMBRE d'objets suit la taille de la carte (inchangé). Les valeurs sont celles qui étaient calibrées pour la carte de 12 × 12 : cette carte est strictement inchangée.
 const GEO_REF = 12;   // côté de la carte de référence (cases = km)
-let CHAN_FIELDS = {}, LAST_TILT = null, LAST_DOME = null;
+let CHAN_FIELDS = {}, LAST_TILT = null, LAST_DOME = null, LAST_FLEX = null, GEO_SFN = null;   // V5.257 : GEO_SFN(x, y) = relief structural fin (blocs basculés, dôme, flexure), lu par la coupe fine
 const CHAN_STYLES = {   // geom : forme du corps de sable ; k : part de la qualité qui vient du faciès (le reste garde le champ lisse d'origine) ; lo et hi : qualité hors corps et dans le corps, a + b × champ lisse
   fluvial:   { geom:'belts', n:[2,4], w:[1.2,2.0], amp:[1.0,2.4], lam:[6,10],  lo:[.12,.15], hi:[.55,.45], drift:.25, k:1 },
   deltaic:   { geom:'delta', n:[3,5], w:[0.9,1.4], amp:[0.3,0.8], lam:[3,5],   lo:[.22,.20], hi:[.60,.50], spread:1.7, bar:[1.0,1.6], k:.7 },
@@ -3307,8 +3307,15 @@ function generateGeology(gridSize, basinType, offshore, seed){
   LAST_DOME = domeOn ? { r:domeR, a:domeA, deg:Math.atan(0.86*domeA/(domeR*1000))*180/Math.PI } : null;
   const domeTerm = (x, y) => domeOn ? -domeA*Math.exp(-(Math.pow(x - domeX, 2) + Math.pow(y - domeY, 2))/(domeR*domeR)) : 0;
   const tiltTerm = (x, y) => { if(!tiltOn) return 0; const u = (x*Math.cos(tiltAng) + y*Math.sin(tiltAng))/tiltW + tiltPh, f = u - Math.floor(u), r = Math.min(f/(1 - tiltS), 1), q = clamp((f - (1 - tiltS))/tiltS, 0, 1), d = q*q*(3 - 2*q); return tiltRel*(r*(1 - d) - 0.5); };
-  const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0;
+  const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0 - flexLift;   // V5.257 : flexLift (0 hors flexure) remonte le plan au-dessus de la crête relevée
   const baseDepth = bp.dBase + rng()*bp.dRange;
+  // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (2 000 m de dénivelée sur 2 km, pendage de 45° entre blocs voisins et 56° au plus raide, trait sinueux) relève le côté amont du pendage. Le panneau couvre deux blocs : vu par blocs d'1 km il reste une pente régulière, pas une marche prise pour une faille : le bloc aval reste à sa profondeur, la crête monte de flexH.
+  // Mécanisme : plissement d'abord, érosion ensuite. Le plan d'érosion, horizontal, est remonté (flexLift) pour passer flexC (45 à 60 % de la dénivelée) sous le toit du réservoir de la crête : il recoupe le flanc dans sa partie la plus raide, chaque couche du flanc bute contre lui sous 45° ou plus ; sur la crête il arrache le réservoir et les couches du dessous, en aval il ne touche rien. Terme antérieur à l'érosion : la couverture ne le porte pas. Flux propre `|flexure`.
+  const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexCr = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2800;
+  const flexH = 2000, flexW = 2.0, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
+  LAST_FLEX = flexOn ? { h:flexH, w:flexW, c:flexC, deg:Math.atan(1.5*flexH/(flexW*1000))*180/Math.PI } : null;
+  const flexTerm = (x, y) => { if(!flexOn) return 0; const cx = x - gridSize/2, cy = y - gridSize/2, u = (cx*dipX + cy*dipY)/dipN, v = (-cx*dipY + cy*dipX)/dipN, q = clamp((u - flexU - 0.6*Math.sin(0.8*v + flexPh))/flexW + 0.5, 0, 1); return -flexH*(1 - q*q*(3 - 2*q)); };
+  GEO_SFN = (x, y) => tiltTerm(x, y) + domeTerm(x, y) + flexTerm(x, y);
 
   // Gradient géothermique et exhumation
   const gradient  = (bp.gMin + rng()*bp.gRange) * (ADV.gradientMult ?? 1);
@@ -3392,7 +3399,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
       const regional = (x-gridSize/2)*dipX + (y-gridSize/2)*dipY;
       const noise = (rng()-.5)*60*(ADV.structNoiseMult ?? 1);
-      const tiltV = tiltTerm(x, y) + domeTerm(x, y), structureMap = regional - anticlineUplift - saltUplift + faultThrow + noise + tiltV; // profondeur relative du toit du réservoir
+      const tiltV = tiltTerm(x, y) + domeTerm(x, y) + flexTerm(x, y), structureMap = regional - anticlineUplift - saltUplift + faultThrow + noise + tiltV; // profondeur relative du toit du réservoir
 
       // Profondeur absolue de chaque horizon
       const topOfReservoir = clamp(baseDepth + structureMap, 300, deepGas ? 7000 : 5500);
@@ -3438,12 +3445,17 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // V5.119 : surface d'érosion. Elle se trouve à la base de la couche iu, plus haut que ce que la structure donnerait sur une crête : tout ce qui est sous elle et dépasse est arraché (épaisseur réduite, nulle si la couche disparaît).
       // Au-dessus, les couches se redéposent à plat entre le sommet de la colonne et la surface (elles s'épaississent dans les creux). Le réservoir reste intact : seule la couverture est touchée.
       let uncInfo = null;
+      let preTopsV = null, esPlaneV = null;
       if(unconf && !inSalt && horizons[unconf.iu]){
         // V5.249 : troncature. Le plan d'érosion enlève la part P du réservoir par le haut : son toit descend de P, ses bases gardent leur pendage naturel (les couches du dessous reprennent leur place). Les couches plissées qui le recouvraient, entre la discordance et le réservoir, sont ensuite coupées par le plan comme les autres.
         if(truncMode && truncP > 1){ const R = horizons[reservoirIdx]; R.top += truncP; R.base += truncP; for(let i=reservoirIdx+1;i<horizons.length;i++){ horizons[i].top += truncP; horizons[i].base += truncP; } }
-        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift) + 18*Math.sin(1.9*x + 6.28*uncDraw[4])*Math.cos(1.4*y + 6.28*uncDraw[5]), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), resTop);
+        // V5.257 : toits avant l'érosion et plan d'érosion du bloc, pour la coupe fine (le réservoir reprend son toit d'avant l'arrachement)
+        if(truncMode){ preTopsV = horizons.map(h=>h.top); if(reservoirIdx>=0) preTopsV[reservoirIdx] -= truncP; esPlaneV = truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift); }
+        // V5.257 : là où le plan d'érosion passe sous la base du réservoir (réservoir entièrement arraché), il continue de couper les couches du dessous : chaque couche dont le toit dépasse le plan est tronquée à plat, et plusieurs couches viennent buter contre la discordance sous leur propre pendage (flanc de flexure, crête de bloc basculé, haut du pendage régional).
+        const deepCut = truncMode && reservoirIdx >= 0 && truncP >= nomEff - 1;
+        const iu = unconf.iu, top0 = horizons[0].top, resTop = horizons[reservoirIdx].top, es = clamp(truncMode ? Math.max(truncPlane(x,y) - 0.5*(anticlineUplift + saltUplift) + 18*Math.sin(1.9*x + 6.28*uncDraw[4])*Math.cos(1.4*y + 6.28*uncDraw[5]), horizons[iu].top) : horizons[iu].top + unconf.kU*(anticlineUplift + saltUplift), Math.min(top0 + 20, horizons[iu].top), deepCut ? Infinity : resTop);
         let removed = 0;
-        for(let i=iu;i<reservoirIdx;i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
+        for(let i=iu;i<(deepCut ? horizons.length : reservoirIdx);i++){ const h = horizons[i], t0 = h.top, b0 = h.base; h.top = Math.max(h.top, es); h.base = Math.max(h.base, es); h.thicknessLocal = h.base - h.top; removed += (b0 - t0) - h.thicknessLocal; if(h.thicknessLocal < 0.5 && (b0 - t0) > 0.5) h.eroded = true; }
         // V5.249 : la tranche de réservoir arrachée est comblée par la couverture plate qui se redépose au-dessus (les couches coupées restent empilées sur le toit du réservoir, sans vide)
         let esU = es;
         if(truncMode){ const cov = horizons.slice(iu, reservoirIdx), sumC = cov.reduce((t,h)=>t+h.thicknessLocal, 0); esU = Math.max(top0, resTop - sumC); if(esU > es + 0.5){ let t = esU; cov.forEach(h=>{ h.top = t; h.base = t + h.thicknessLocal; t = h.base; }); } else esU = es; }
@@ -3461,6 +3473,9 @@ function generateGeology(gridSize, basinType, offshore, seed){
           if(sumA > 0 && Math.abs(room - sumA) > 0.5){ let t = top0; above.forEach(h=>{ const th = h.thicknessLocal*room/sumA; h.top = t; h.base = t + th; h.thicknessLocal = th; t += th; }); } }
         if(removed > 5){ uncInfo = { depth: Math.round(esU), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !(truncMode && horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded)) }; horizons[iu].unconf = true; }
       }
+
+      // V5.257 : sur une carte à flexure, la surface actuelle est la même partout : la couche du haut (postérieure à l'érosion) monte jusqu'à elle, sinon le bloc aval montrerait un vide au-dessus de sa colonne à côté de la crête relevée
+      if(flexOn && horizons.length && horizons[0].top > 50){ const h0 = horizons[0]; h0.thicknessLocal += h0.top - 50; h0.top = 50; }
 
       // Température et pression au réservoir
       const tempAtRes  = 14 + topOfReservoir/1000*gradient;
@@ -3579,7 +3594,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
       const systems = inSalt ? [] : computeSystems(horizons, reservoirIdx, { x, y, gradient, exhumation, trapFactor, trapKind, sysFields, seedKey: seed+'|sys|'+id });   // V5.80
       raw.push({
-        id, x, y, horizons, systems, topOfReservoir, tempAtRes, tempAtSrc, pressureRes,
+        id, x, y, horizons, systems, topOfReservoir, tempAtRes, tempAtSrc, pressureRes, preTops: preTopsV, esPlane: esPlaneV,
         maturity, maturityClass, isGas, res: RESOURCE_BASINS[basinType] || null,
         gradient, exhumation, paleoTemp, srcTopDepth, // exposés pour les quiz générés (Rock-Eval, Maturation) : aucun effet sur la géologie
         trapFactor, trapKind, resFactor, sealFactor, genStrength, trueQuality, upperGen, faultJuxt, faultRole, faultInfo, faultAz, faultRev, chan:chanInfo,
@@ -3742,7 +3757,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
       id:b.id, x:b.x, y:b.y,
       el: null,
       trueProbability, trueQuality:b.trueQuality, isGas:b.isGas, res:b.res, chan:b.chan || null,
-      horizons:b.horizons, systems:b.systems,
+      horizons:b.horizons, systems:b.systems, preTops:b.preTops, esPlane:b.esPlane,
       topOfReservoir:b.topOfReservoir, tempAtRes:b.tempAtRes, tempAtSrc:b.tempAtSrc, pressureRes:b.pressureRes,
       maturity:b.maturity, maturityClass:b.maturityClass,
       unconf:b.unconf, gradient:b.gradient, exhumation:b.exhumation, paleoTemp:b.paleoTemp, srcTopDepth:b.srcTopDepth,
@@ -10512,7 +10527,7 @@ function secScaleNote(km, PW, PH, dRange){
   const ve = (PH/dRange)/(PW/(km*1000)), v = ve >= 10 ? Math.round(ve) : ve.toFixed(1).replace('.', TR(',','.'));
   return TR(`Échelle horizontale réelle : ${Math.round(km*10)/10} km (1 bloc = 1 km) · profondeur exagérée ×${v}`, `True horizontal scale: ${Math.round(km*10)/10} km (1 block = 1 km) · depth exaggerated ×${v}`);
 }
-let SEC_LBL_BOXES = [];   // V5.251 : cases d'étiquettes déjà posées sur la coupe
+let SEC_LBL_BOXES = [], SEC_FINE = 0;   // V5.257 : nombre d'intervalles tracés en coupe fine (lu par les tests)   // V5.251 : cases d'étiquettes déjà posées sur la coupe
 function renderSection(){
   labApplyOpt(); SEC_LBL_BOXES = [];
   const svgEl    = document.getElementById('sectionSvg');
@@ -10964,10 +10979,55 @@ function renderSection(){
       });
     }
 
+    // V5.257 : coupe fine. Entre deux blocs voisins d'une zone de discordance, la coupe recalcule la géologie tous les 1/12 de l'intervalle (environ 80 m) au lieu d'une droite entre deux colonnes : le relief fin (flanc de flexure, bloc basculé, dôme) est rejoué
+    // sur les toits d'avant l'érosion, puis le plan d'érosion les rabote. Chaque couche bute contre la discordance sous son propre pendage. L'écart entre ce que le joueur sait (estimation) et la vérité aux deux blocs est réparti le long de l'intervalle :
+    // le tracé fin passe exactement par les colonnes affichées, il ne révèle que la forme entre elles. Pas de tracé fin à travers une faille détectée ni en mode laboratoire.
+    SEC_FINE = 0; const SEC_FINE_SET = new Set();
+    if(!LAB_ON && typeof GEO_SFN === 'function'){
+      const NS = 12, sfn = (x, y) => GEO_SFN(x, y) || 0, lerp = (u, v, t) => u + (v - u)*t, f1 = v => v.toFixed(1);
+      const showUnc = !G.simple && dispData.some(bd=>{ const q = bd.b; return q && q.unconf && ((q.estimate && q.estimate.horizons) || (q.strati && typeof labCored==='function' && labCored(q))); });
+      for(let i=0;i+1<dispData.length;i++){
+        const A = dispData[i], B = dispData[i+1], a = A.b, b = B.b;
+        if(!a || !b || !A.layers || !B.layers || !a.preTops || !b.preTops || a.esPlane == null || b.esPlane == null || !(a.unconf || b.unconf)) continue;
+        if(Math.hypot(a.x - b.x, a.y - b.y) > 1.5) continue;
+        const xa = xOf(A.t), xb = xOf(B.t);
+        // une vraie faille entre les deux blocs garde le tracé par blocs ; une marche que la sismique prend pour une faille alors qu'aucune faille ne passe là (flanc raide) est tracée finement, et son trait de faille n'est pas posé
+        const mx = (a.x + b.x)/2, my = (a.y + b.y)/2;
+        if((LAST_FAULTS || []).some(f => ((a.x-f.px)*f.nx + (a.y-f.py)*f.ny)*((b.x-f.px)*f.nx + (b.y-f.py)*f.ny) < 0 && faultEnv(f, mx, my) > 0.05 && Math.abs(f.throw) > 15)) continue;
+        const nL = Math.min(A.layers.length, B.layers.length, a.horizons.length, b.horizons.length, a.preTops.length, b.preTops.length);
+        const iu = (a.unconf || b.unconf).iu; if(!(iu > 0 && iu < nL)) continue;
+        // Colonne vraie fine au paramètre t (0 = bloc A, 1 = bloc B), avant correction
+        const sA = sfn(a.x, a.y), sB = sfn(b.x, b.y);
+        const raw = t => { const x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), c = sfn(x, y) - lerp(sA, sB, t), es = lerp(a.esPlane, b.esPlane, t), tops = [];
+          for(let li=0; li<nL; li++){ if(li < iu) tops.push(lerp(a.horizons[li].top, b.horizons[li].top, t)); else tops.push(Math.max(lerp(a.preTops[li], b.preTops[li], t) + c, es)); }
+          return { tops, es }; };
+        const r0 = raw(0), r1 = raw(1), d0 = r0.tops.map((v, li)=>A.layers[li].top - v), d1 = r1.tops.map((v, li)=>B.layers[li].top - v);
+        const S = []; for(let k=0;k<=NS;k++){ const t = k/NS, r = raw(t), tops = r.tops.map((v, li)=>v + lerp(d0[li], d1[li], t)); for(let li=1; li<nL; li++) tops[li] = Math.max(tops[li], tops[li-1]);
+          const lastB = lerp(A.layers[nL-1].top + A.layers[nL-1].thickness, B.layers[nL-1].top + B.layers[nL-1].thickness, t);
+          S.push({ x: lerp(xa, xb, t), tops, bot: Math.max(lastB, tops[nL-1], dMax), es: tops[iu] }); }
+        // Un tracé fin seulement si la forme diffère vraiment d'une droite (plus de 15 m sur une limite) : sinon le dessin par blocs suffit
+        let dev = 0; S.forEach((q, k)=>{ const t = k/NS; q.tops.forEach((v, li)=>{ dev = Math.max(dev, Math.abs(v - lerp(A.layers[li].top, B.layers[li].top, t))); }); }); if(dev < 15) continue;
+        SEC_FINE++; SEC_FINE_SET.add(i);
+        const yT = v => yOf(clamp(v, dMin, dMax));
+        [[0, NS/2, A], [NS/2, NS, B]].forEach(([k0, k1, SRC], h)=>{
+          const cid = 'secFine' + i + '_' + h, cx0 = h ? (xa + xb)/2 : xa, cx1 = h ? xb : (xa + xb)/2;
+          let g = `<clipPath id="${cid}"><rect x="${f1(cx0 - (h ? 0.3 : 0))}" y="${MARG.t}" width="${f1(cx1 - cx0 + 0.3)}" height="${PH}"/></clipPath><g clip-path="url(#${cid})"><rect x="${f1(cx0 - 1)}" y="${MARG.t}" width="${f1(cx1 - cx0 + 2)}" height="${PH}" fill="var(--sec-paper)"/>`;
+          const part = S.slice(Math.max(0, k0 - 1), Math.min(S.length, k1 + 2));
+          for(let li=0; li<nL; li++){ const L = SRC.layers[li]; if(!L) continue;
+            const top = part.map(q=>[q.x, yT(q.tops[li])]), base = part.map(q=>[q.x, yT(li < nL-1 ? q.tops[li+1] : q.bot)]);
+            if(!top.some((p, k)=>base[k][1] - p[1] > 0.3)) continue;
+            const d = 'M' + top.map(p=>f1(p[0]) + ',' + f1(p[1])).join(' L') + ' L' + base.reverse().map(p=>f1(p[0]) + ',' + f1(p[1])).join(' L') + ' Z';
+            const op = 0.4 + (L.confidence ?? 0)*0.5;
+            g += `<path d="${d}" fill="${L.col || '#555'}" fill-opacity="${op.toFixed(2)}" stroke="var(--sec-ink-edge)" stroke-width=".4" stroke-linejoin="round" class="sec-layer-poly sec-fine" data-li="${li}" data-layer-name="${(L.name||'').replace(/"/g,'&quot;')}" onclick="labPickAt(event)" style="cursor:pointer;"/>` + figOverlay(L, d, 0.5 + (L.confidence ?? 0)*0.45);
+            g += `<path d="M${top.map(p=>f1(p[0]) + ',' + f1(p[1])).join(' L')}" fill="none" stroke="${(L.confidence ?? 0) >= 0.7 ? 'var(--sec-line-strong)' : 'var(--sec-line-soft)'}" stroke-width="${(L.role==='reservoir' || L.role==='source') ? 1.6 : 0.6}" stroke-linejoin="round"/>`; }
+          if(showUnc) g += `<path d="M${part.map(q=>f1(q.x) + ',' + f1(yT(q.es))).join(' L')}" fill="none" stroke="#3a6ea5" stroke-width="2" stroke-dasharray="7 4" stroke-linecap="round" pointer-events="none"><title>${TR('Discordance : surface d\'érosion','Unconformity: erosion surface')}</title></path>`;
+          svg += g + '</g>'; }); }
+    }
+
     // ── Failles : saut significatif de profondeur entre blocs contigus avec données ──
     let faultLabelToggle = false; // alterne haut/bas pour éviter que deux failles proches se chevauchent
     blockData.forEach((bd, i)=>{
-      if(i===0 || !bd.layers) return;
+      if(i===0 || !bd.layers || SEC_FINE_SET.has(i-1)) return;
       const prev = blockData[i-1];
       if(!prev.layers) return;
       const resIdx = STRAT.findIndex(l=>l.role==='reservoir');
