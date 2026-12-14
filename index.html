@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.256</title>
+<title>GeoExplorer V5.255</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2770,7 +2770,7 @@ const GENERIC_TEMPLATES = {
 // La qualité du faciès devient un mélange : plaine (peu de sable) ou chenal (bon réservoir), plus un liseré de levée autour du chenal.
 // V5.74 : UN BLOC = 1 km × 1 km, sur toutes les cartes. Toutes les tailles physiques (longueur des failles, largeur et sinuosité des chenaux, récifs, éventail deltaïque, zone de biseau, portée de migration, mailles des faciès) sont fixées en cases, donc en km, et ne grandissent plus avec la carte ; seul le NOMBRE d'objets suit la taille de la carte (inchangé). Les valeurs sont celles qui étaient calibrées pour la carte de 12 × 12 : cette carte est strictement inchangée.
 const GEO_REF = 12;   // côté de la carte de référence (cases = km)
-let CHAN_FIELDS = {}, LAST_TILT = null, LAST_DOME = null, LAST_FLEX = null;
+let CHAN_FIELDS = {}, LAST_TILT = null, LAST_DOME = null;
 const CHAN_STYLES = {   // geom : forme du corps de sable ; k : part de la qualité qui vient du faciès (le reste garde le champ lisse d'origine) ; lo et hi : qualité hors corps et dans le corps, a + b × champ lisse
   fluvial:   { geom:'belts', n:[2,4], w:[1.2,2.0], amp:[1.0,2.4], lam:[6,10],  lo:[.12,.15], hi:[.55,.45], drift:.25, k:1 },
   deltaic:   { geom:'delta', n:[3,5], w:[0.9,1.4], amp:[0.3,0.8], lam:[3,5],   lo:[.22,.20], hi:[.60,.50], spread:1.7, bar:[1.0,1.6], k:.7 },
@@ -3309,11 +3309,6 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const tiltTerm = (x, y) => { if(!tiltOn) return 0; const u = (x*Math.cos(tiltAng) + y*Math.sin(tiltAng))/tiltW + tiltPh, f = u - Math.floor(u), r = Math.min(f/(1 - tiltS), 1), q = clamp((f - (1 - tiltS))/tiltS, 0, 1), d = q*q*(3 - 2*q); return tiltRel*(r*(1 - d) - 0.5); };
   const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0;
   const baseDepth = bp.dBase + rng()*bp.dRange;
-  // V5.256 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur une carte tronquée sur quatre (profondeur de base d'au moins 2 550 m, le relief ne tient pas dans une colonne mince), la structure porte un flanc en S (marche de 1 400 à 1 600 m en 0,9 km, pendage maximal de 67°, trait sinueux ; échantillonné par blocs d'1 km, la marche entre deux blocs voisins fait 46° au moins) placé là où le plan d'érosion croise le réservoir : le plan horizontal recoupe les couches du flanc sous leur pendage maximal. Terme antérieur à l'érosion (la couverture ne le porte pas), centré sur zéro (le relief monte d'un côté, descend de l'autre : pas de dérive de profondeur moyenne). Flux propre `|flexure` ; les autres cartes sont inchangées.
-  const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2550;
-  const flexH = Math.min(1600, 0.55*baseDepth), flexW = 0.9, flexU = truncU0 + 0.4*(flexJit - 0.5)*2;
-  LAST_FLEX = flexOn ? { h:flexH, w:flexW, deg:Math.atan(1.5*flexH/(flexW*1000))*180/Math.PI } : null;
-  const flexTerm = (x, y) => { if(!flexOn) return 0; const cx = x - gridSize/2, cy = y - gridSize/2, u = (cx*dipX + cy*dipY)/dipN, v = (-cx*dipY + cy*dipX)/dipN, q = clamp((u - flexU - 0.6*Math.sin(0.8*v + flexPh))/flexW + 0.5, 0, 1); return flexH*(q*q*(3 - 2*q) - 0.5); };
 
   // Gradient géothermique et exhumation
   const gradient  = (bp.gMin + rng()*bp.gRange) * (ADV.gradientMult ?? 1);
@@ -3397,7 +3392,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
       const regional = (x-gridSize/2)*dipX + (y-gridSize/2)*dipY;
       const noise = (rng()-.5)*60*(ADV.structNoiseMult ?? 1);
-      const tiltV = tiltTerm(x, y) + domeTerm(x, y) + flexTerm(x, y), structureMap = regional - anticlineUplift - saltUplift + faultThrow + noise + tiltV; // profondeur relative du toit du réservoir
+      const tiltV = tiltTerm(x, y) + domeTerm(x, y), structureMap = regional - anticlineUplift - saltUplift + faultThrow + noise + tiltV; // profondeur relative du toit du réservoir
 
       // Profondeur absolue de chaque horizon
       const topOfReservoir = clamp(baseDepth + structureMap, 300, deepGas ? 7000 : 5500);
