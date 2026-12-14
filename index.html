@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.263</title>
+<title>GeoExplorer V5.264</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -10787,12 +10787,12 @@ function renderSection(){
       const T = lerpv(A.top,B.top,t), Bs = lerpv(A.base,B.base,t);
       const D = upper ? lerpv(A.base,B.top,e) : lerpv(A.top,B.base,e);
       if(k===0){
-        startB.push(upper ? {x, yTop:A.base, yBase:A.base} : {x, yTop:A.top, yBase:A.top});
+        startB.push(upper ? {x, yTop:A.base, yBase:A.base, inTop:true} : {x, yTop:A.top, yBase:A.top, inBase:true});
       } else if(k<=N_TR){
-        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true, tr:true} : {x, yTop:D, yBase:Bs, skipBase:true, tr:true});
-        startB.push(upper ? {x, yTop:D, yBase:Bs, skipBase:true, tr:true} : {x, yTop:T, yBase:D, skipTop:true, tr:true});
+        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true} : {x, yTop:D, yBase:Bs, skipBase:true, tr:true, inTop:true});
+        startB.push(upper ? {x, yTop:D, yBase:Bs, skipBase:true, tr:true, inTop:true} : {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true});
       } else {
-        endA.push(upper ? {x:B.x, yTop:B.top, yBase:B.top} : {x:B.x, yTop:B.base, yBase:B.base});
+        endA.push(upper ? {x:B.x, yTop:B.top, yBase:B.top, inBase:true} : {x:B.x, yTop:B.base, yBase:B.base, inTop:true});
       }
     }
     return { endA, startB };
@@ -10941,14 +10941,14 @@ function renderSection(){
           const prevG = WELD[li-1], TOL = 60;   // plusieurs fragments de la couche du dessus peuvent se chevaucher (transition de lithologie) : on soude au plus proche
           const yOnG = (G, x) => { if(x < G[0].x - 0.6 || x > G[G.length-1].x + 0.6) return null; const h = G.find(b=>Math.abs(b.x-x) < 0.6); if(h) return h.y; const k = G.findIndex(b=>b.x > x); if(k < 1) return null; const a = G[k-1], b = G[k]; return a.y + (b.y-a.y)*(x-a.x)/(b.x-a.x); };
           const nearest = (x, y0) => { let best = null; prevG.forEach(G=>{ const y = yOnG(G, x); if(y !== null && Math.abs(y - y0) < TOL && (best === null || Math.abs(y - y0) < Math.abs(best - y0))) best = y; }); return best; };
-          pts.forEach(q=>{ if(q.skipTop) return; const y = nearest(q.x, q.yTop); if(y !== null) q.yTop = y; });
-          const tops = pts.filter(q=>!q.skipTop); if(tops.length >= 2){ const xa = tops[0].x, xb = tops[tops.length-1].x, add = [];
+          pts.forEach(q=>{ if(q.skipTop || q.inTop) return; const y = nearest(q.x, q.yTop); if(y !== null) q.yTop = y; });   // V5.264 : la diagonale d'un biseau de faciès (inTop / inBase) est un contact interne à la couche, pas une limite avec la couche voisine : ni soudée ni offerte à la soudure (sinon la couche du dessous remontait le long de la diagonale en triangle)
+          const tops = pts.filter(q=>!q.skipTop && !q.inTop); if(tops.length >= 2){ const xa = tops[0].x, xb = tops[tops.length-1].x, add = [];
             const ownTop = x => { const k = tops.findIndex(q=>q.x > x); if(k < 1) return null; const a = tops[k-1], b = tops[k]; return a.yTop + (b.yTop-a.yTop)*(x-a.x)/(b.x-a.x); };
             prevG.forEach(G=>G.forEach(b=>{ if(b.x > xa + 0.6 && b.x < xb - 0.6 && !tops.some(q=>Math.abs(q.x-b.x) < 0.6)){ const y0 = ownTop(b.x); if(y0 !== null && Math.abs(y0 - b.y) < TOL && Math.abs(b.y - (nearest(b.x, y0) ?? b.y)) < 0.6 /* V5.263 : dans un biseau de faciès, la couche du dessus a deux fragments superposés ; on n'ajoute que la base la plus proche (sinon la base du fragment supérieur, qui remonte vers la surface, tirait le toit en pointe) */ && !add.some(c=>Math.abs(c.x-b.x) < 0.6)) add.push({ x:b.x, yTop:b.y, yBase:b.y, skipBase:true }); } }));
             if(add.length){ pts.push(...add); pts.sort((u,v)=>u.x-v.x); } }
           pts.forEach(q=>{ if(!q.skipBase && q.yBase < q.yTop) q.yBase = q.yTop; });
         }
-        WELD[li] = WELD[li] || []; { const G = pts.filter(q=>!q.skipBase).map(q=>({ x:q.x, y:q.yBase })); if(G.length >= 2) WELD[li].push(G); }
+        WELD[li] = WELD[li] || []; { const G = pts.filter(q=>!q.skipBase && !q.inBase).map(q=>({ x:q.x, y:q.yBase })); if(G.length >= 2) WELD[li].push(G); }
 
         // Tracé : toit et mur en courbes lisses (plis arrondis), failles en droites
         const topC  = pts.filter(p=>!p.skipTop).map(p=>({x:p.x, y:p.yTop, tr:p.tr}));
