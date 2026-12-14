@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(400);
   const r = await pg.evaluate(()=>{ const BT=['paris','permian','rift','north_sea','aquitaine','passive','foreland','random','fluvial','reef']; const o={ maps:0, cont:0, neg:0, wedgeMaps:0, blocks:0 };
     for(const bt of BT) for(let s=0;s<12;s++){ generateGeology(12,bt,false,'a'+s); const T=blocks.filter(b=>b.unconf&&b.unconf.trunc&&!b.inSalt); if(!T.length) continue; o.maps++; o.blocks+=T.length;
-      let wedge=false; for(const b of blocks){ const H=b.horizons; for(let i=0;i<H.length;i++) if(H[i].thicknessLocal<-0.01) o.neg++; const R=H.findIndex(h=>h.role==='reservoir'); for(let i=0;i<Math.max(0,R);i++) if(Math.abs(H[i].top+H[i].thicknessLocal-H[i+1].top)>1) o.cont++; }
+      let wedge=false; for(const b of blocks){ const H=b.horizons; for(let i=0;i<H.length;i++) if(H[i].thicknessLocal<-0.01) o.neg++; const R=H.findIndex(h=>h.role==='reservoir' && !h.upperSys); for(let i=0;i<Math.max(0,R);i++) if(Math.abs(H[i].top+H[i].thicknessLocal-H[i+1].top)>1) o.cont++; }
       for(let li=0; li<8 && !wedge; li++){ const C=T.filter(b=>b.unconf.iu>li && b.horizons[li]); if(C.some(b=>b.horizons[li].thicknessLocal<0.5 && (b.horizons[li].thickness||0)>20) && C.some(b=>b.horizons[li].thicknessLocal>20)) wedge=true; }
       if(wedge) o.wedgeMaps++; }
     return o; });

@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const out={}; generateGeology(12,'permian',false,7000); const b=blocks.find(x=>!x.inSalt&&x.horizons.some(h=>h.role==='reservoir'&&h.thicknessLocal>40));
-    const hr=b.horizons.find(h=>h.role==='reservoir').thicknessLocal; const mk=(T,sd=20)=>({ raised:b.id, jump:T, sd });
+    const hr=b.horizons.find(h=>h.role==='reservoir' && !h.upperSys).thicknessLocal; const mk=(T,sd=20)=>({ raised:b.id, jump:T, sd });
     // colonne type : une argile au-dessus du réservoir
     const big=gsFaultSeal(mk(hr*3)); out.hr=hr; out.big=big.verdict; out.bigLeak=big.leakFrac;
     // petit rejet : le réservoir fait face à lui-même ; l'argile au-dessus colmate (SGR élevé)

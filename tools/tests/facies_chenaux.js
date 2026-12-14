@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
     // 1. bassins sans faciès de chenal : géologie strictement inchangée (références mesurées avant V5.66)
     o.hash={}; for(const bs of ['paris','rift','aquitaine','foreland']){ let h=0; for(const sd of ['3','17','29','41']){ await start(bs,sd); blocks.forEach(b=>{ h=(Math.imul(h,31)+Math.round(b.trueQuality*10)+Math.round(b.trueProbability*1e4))|0; }); } o.hash[bs]=h; }
     // 2. styles par bassin
-    o.styles={}; for(const bs of ['fluvial','reef','gulf_coast','permian','north_sea']){ await start(bs,'17'); const c={}; let n=0; blocks.forEach(b=>{ if(!b.inSalt&&b.horizons&&b.horizons.find(h=>h.role==='reservoir')){ n++; if(b.chan) c[b.chan.style]=(c[b.chan.style]||0)+1; } }); o.styles[bs]={ n, c }; }
+    o.styles={}; for(const bs of ['fluvial','reef','gulf_coast','permian','north_sea']){ await start(bs,'17'); const c={}; let n=0; blocks.forEach(b=>{ if(!b.inSalt&&b.horizons&&b.horizons.find(h=>h.role==='reservoir' && !h.upperSys)){ n++; if(b.chan) c[b.chan.style]=(c[b.chan.style]||0)+1; } }); o.styles[bs]={ n, c }; }
     // 3. géométries : couverture du sable sur une grille 24 × 24
     o.cov={}; for(const st of ['fluvial','deltaic','turbidite','reef']){ const fl=makeChannelField(st,24,'cov|'+st), fl2=makeChannelField(st,24,'cov|'+st); let n=0,c=0,same=true; for(let y=0;y<24;y++) for(let x=0;x<24;x++){ const v=fl(x,y); n++; if(v>0.5) c++; if(v!==fl2(x,y)) same=false; } o.cov[st]={ share:c/n, same }; }
     // 4. contraste de qualité

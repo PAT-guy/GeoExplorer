@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={ txt:{} };
     document.getElementById('geoSeed').value='4242'; menuConfig.daily=null; labOptLaunch(); await new Promise(r=>setTimeout(r,900));
-    const resIdx = STRAT.findIndex(l=>l.role==='reservoir');
+    const resIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
     const run = (tops)=>{ const bd = tops.map((top,i)=>{ const layers=[]; layers[resIdx]={ top, thickness:50, confidence:0.7 }; return { t:i/(tops.length-1), layers, b:blocks[i] }; }); interpretSection(bd, bd.map(d=>({b:d.b,t:d.t}))); return document.getElementById('sectionInterpret').innerText.replace(/\s+/g,' '); };
     o.txt.anticlinal = run([800,700,650,500,640,790,900]);    // sommet au centre : 500 m, flancs à 800 et 900 m
     o.txt.synclinal  = run([500,600,750,900,760,610,500]);    // creux au centre : 900 m

@@ -7,11 +7,11 @@ const { chromium } = require('playwright'); const path = require('path');
   const T = await pg.evaluate(()=>{ const o={maps:0,low:[],noSeal:[],special:0,sterile:0,minShare:1,nanProb:0,absentKitchen:0,byBasin:{}};
     for(const bt of ['random','rift','passive','foreland','paris','north_sea','aquitaine','gulf_coast','permian']) for(let s=1;s<=60;s++){
       const gs = s%3===0?20:12, seed = s*977+13; generateGeology(gs, bt, true, seed); o.maps++;
-      const ri = STRAT.findIndex(l=>l.role==='reservoir');
-      const good = b => { const col = STRAT_PROVINCES[b.provinceIdx], r = col.findIndex(l=>l.role==='reservoir'); return !b.srcAbsent && col.some((l,i)=>l.role==='source' && i>r && !l.hiatus); };
+      const ri = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+      const good = b => { const col = STRAT_PROVINCES[b.provinceIdx], r = col.findIndex(l=>l.role==='reservoir' && !l.upperSys); return !b.srcAbsent && col.some((l,i)=>l.role==='source' && i>r && !l.hiatus); };
       const share = blocks.filter(good).length / blocks.length; o.minShare = Math.min(o.minShare, share); if(share < 0.25) o.low.push([bt,seed,+share.toFixed(2)]);
-      STRAT_PROVINCES.forEach((col,pi)=>{ const r=col.findIndex(l=>l.role==='reservoir'); if(!(col.slice(0,r).some(l=>l.role==='seal') || col[r-1]?.role==='source')) o.noSeal.push([bt,seed,pi]); });
-      if(STRAT_PROVINCES.some(col=>col.some((l,i)=>l.role==='source' && i<col.findIndex(x=>x.role==='reservoir')))){ o.special++; o.byBasin[bt]=(o.byBasin[bt]||0)+1; if(blocks.some(b=>b.srcAbsent)) o.sterile++; }
+      STRAT_PROVINCES.forEach((col,pi)=>{ const r=col.findIndex(l=>l.role==='reservoir' && !l.upperSys); if(!(col.slice(0,r).some(l=>l.role==='seal') || col[r-1]?.role==='source')) o.noSeal.push([bt,seed,pi]); });
+      if(STRAT_PROVINCES.some(col=>col.some((l,i)=>l.role==='source' && i<col.findIndex(x=>x.role==='reservoir' && !x.upperSys)))){ o.special++; o.byBasin[bt]=(o.byBasin[bt]||0)+1; if(blocks.some(b=>b.srcAbsent)) o.sterile++; }
       if(blocks.some(b=>!isFinite(b.trueProbability) || !isFinite(b.maturity))) o.nanProb++;
       if(blocks.some(b=>b.srcAbsent && b.genStrength>0.021)) o.absentKitchen++; }
     return o; });

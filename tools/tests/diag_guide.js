@@ -12,7 +12,7 @@ const res = await pg.evaluate(()=>{ document.getElementById('tutorialModal').sty
    top.forEach(b=>{ G.sectionA=G.sectionB=b.id; performStudy(b.id,'seismic2d'); performStudy(b.id,'seismic3d'); });
    top.forEach(b=>{ if(b.estimate?.prob===undefined) return; const e=guideEV(b); est.push(b.estimate.prob); tru.push(b.trueProbability); if(e) gev.push(e.ev);
      // espérance « vraie » : probabilité vraie, qualité et épaisseur vraies
-     const depth=drillDepthEstimate(b); const res=b.horizons.find(l=>l.role==='reservoir'); const prod0=(b.trueQuality/100)*(res?.thicknessLocal||0)*PROD_BASE;
+     const depth=drillDepthEstimate(b); const res=b.horizons.find(l=>l.role==='reservoir' && !l.upperSys); const prod0=(b.trueQuality/100)*(res?.thicknessLocal||0)*PROD_BASE;
      let v=0; const fixed=b.isOffshore?30000:8000, varOp=(b.isOffshore?14:4)+6; for(let m=0;m<400;m++){ const p=prod0*declineFactor(m); const net=p*G.price-fixed-p*varOp; if(net<=0||p<5) break; v+=net; }
      const cost=depth*EQUIPMENT.standard.costM*(b.isOffshore?2.8:1); tev.push(b.trueProbability*EQUIPMENT.standard.reliability*v-cost); }); }
  const avg=a=>a.reduce((x,y)=>x+y,0)/a.length; const frac=(a,f)=>a.filter(f).length/a.length;

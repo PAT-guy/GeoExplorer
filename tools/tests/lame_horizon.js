@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={};
     menuConfig.mode='expert'; menuConfig.gridSize=14; menuConfig.basinType='passive'; document.getElementById('geoSeed').value='5'; menuConfig.seed='5'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0);
-    const B = blocks.find(b=>!b.isOffshore && b.resThicknessLocal>20 && Array.isArray(b.systems) && b.systems.some(q=>q.thick>=3)); const prim = B.horizons.findIndex(h=>h.role==='reservoir'), q = B.systems.find(q=>q.thick>=3), rng = ()=>0.5;
+    const B = blocks.find(b=>!b.isOffshore && b.resThicknessLocal>20 && Array.isArray(b.systems) && b.systems.some(q=>q.thick>=3)); const prim = B.horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys), q = B.systems.find(q=>q.thick>=3), rng = ()=>0.5;
     o.hasTwo = !!B && q && q.ri!==prim;
     B.well = {cost:1e6, method:'vertical'}; B.td = wellTdDefault(B); G.labPick = null; B.deepFound = null;
     const c1 = STUDIES.core.do(B, rng); o.c1 = { ri:c1.ri, prim, depth:c1.depth, top:c1.top, thick:c1.thick, name:c1.horizon, sys:c1.sys };
