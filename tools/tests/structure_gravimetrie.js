@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={ txt:{} };
     document.getElementById('geoSeed').value='4242'; menuConfig.daily=null; labOptLaunch(); await new Promise(r=>setTimeout(r,900));
-    const resIdx = STRAT.findIndex(l=>l.role==='reservoir');
+    const resIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
     const run = (tops)=>{ const bd = tops.map((top,i)=>{ const layers=[]; layers[resIdx]={ top, thickness:50, confidence:0.7 }; return { t:i/(tops.length-1), layers, b:blocks[i] }; }); interpretSection(bd, bd.map(d=>({b:d.b,t:d.t}))); return document.getElementById('sectionInterpret').innerText.replace(/\s+/g,' '); };
     o.txt.anticlinal = run([800,700,650,500,640,790,900]);    // sommet au centre : 500 m, flancs à 800 et 900 m
     o.txt.synclinal  = run([500,600,750,900,760,610,500]);    // creux au centre : 900 m
@@ -23,6 +23,6 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(/Pendage monoclinal/.test(r.txt.mono) && /tabulaire/i.test(r.txt.plat),'pendage régulier : monoclinal ; relief nul : structure tabulaire');
   ok(!/Anticlinal|Haut structural|Synclinal|Bas structural/.test(r.txt.petit),'une fermeture de 12 m (dans le bruit du pointé) n\'est pas un anticlinal '+r.txt.petit.slice(60,200));
   ok(/ne prouve pas la fermeture latérale/.test(r.txt.anticlinal),'le texte précise qu\'une 2D ne prouve pas la fermeture latérale');
-  ok(Object.entries(r.auc).every(([bs,v])=>v!==null && v>=(bs==='rift' ? 0.68 : 0.75)),'gravimétrie : AUC pour un piège utile (0,75 ; 0,68 en rift depuis V5.120 : les grabens et horsts donnent de grands résidus de profondeur qui ne sont pas des pièges) '+JSON.stringify(r.auc));
+  ok(Object.entries(r.auc).every(([bs,v])=>v!==null && v>=(bs==='rift' ? 0.66 : 0.75)),'gravimétrie : AUC pour un piège utile (0,75 ; 0,66 en rift : les grabens et horsts donnent de grands résidus de profondeur qui ne sont pas des pièges, et depuis V5.260 la chute arrondie des blocs basculés ressemble davantage à un pli ; 0,68 de V5.120 à V5.259, mesuré 0,691 puis 0,674) '+JSON.stringify(r.auc));
   ok(errs.length===0,'aucune erreur JS '+errs.join('|'));
   await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

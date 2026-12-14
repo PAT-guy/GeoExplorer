@@ -54,7 +54,7 @@ const { chromium, devices } = require('playwright'); const path = require('path'
     for(let i=0;i<40;i++){ const sc=R.rigScenario(); if(!sc) continue; o.n++;
       // le GR suit la nature de la couche (moyenne sur la couche à ±10 API de sa valeur de référence) ; toit argileux net au-dessus du réservoir
       let ok=true; sc.layers.forEach(l=>{ if(l.th<20) return; let m=0,n=0; for(let z=Math.ceil(l.top/10)*10; z<l.top+l.th && n<30; z+=10){ m+=sc.gr(z); n++; } if(n && Math.abs(m/n-l.gr0)>10) ok=false; }); if(ok) o.grOk++;
-      const ri=sc.layers.findIndex(l=>l.role==='reservoir'), res=sc.layers[ri], above=sc.layers[ri-1]; if(above.gr0>=95 && res.gr0<=60 && above.th>=60) o.contraste++;
+      const ri=sc.layers.findIndex(l=>l.role==='reservoir' && !l.upperSys), res=sc.layers[ri], above=sc.layers[ri-1]; if(above.gr0>=95 && res.gr0<=60 && above.th>=60) o.contraste++;
       // tops prévus : écart borné par l'incertitude affichée, pas toujours nul
       if(sc.layers.every(l=>Math.abs(l.pred-l.top) <= l.unc+10)) o.predOk++; if(sc.layers.some(l=>Math.abs(l.pred-l.top)>=10)) o.predVar++;
       const mk=(z)=>{ const S=R.rigNew(sc); S.z=z; S.status='run'; return S; };

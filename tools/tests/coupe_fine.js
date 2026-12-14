@@ -1,0 +1,22 @@
+// V5.257 : coupe fine. Entre deux blocs d'une zone de discordance, la coupe recalcule la géologie tous les 1/12 d'intervalle ; ailleurs, rien ne change.
+const { chromium } = require('playwright'); const path = require('path');
+(async()=>{ const br = await chromium.launch(), pg = await (await br.newContext({ viewport:{ width:1400, height:900 } })).newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(e.message)); let fails=0; const ok=(c,m)=>{ console.log((c?'ok ':'ECHEC ')+m); if(!c) fails++; };
+  await pg.addInitScript(()=>{ try{ localStorage.setItem('geoexplorer_tutorialSeen','1'); localStorage.setItem('geoexplorer_menu','full'); }catch(e){} });
+  const IDX = 'file://'+path.resolve(__dirname,'../../index.html');
+  const run = async (bt, sd, col, y0, y1)=>{ await pg.goto(IDX); await pg.waitForTimeout(300);
+    await pg.click('.menu-tab[data-tab="world"]'); await pg.click(`#basinPicker button[data-val="${bt}"]`); await pg.fill('#geoSeed', String(sd)); await pg.click('#startBtn'); await pg.click('#labOptGo'); await pg.waitForTimeout(500);
+    return pg.evaluate(([col, y0, y1])=>{ setSpeed(0); G.budget = 30e6; const r = blocks.filter(b=>b.x===col && b.y>=y0 && b.y<=y1).sort((a,z)=>a.y-z.y);
+      r.forEach(b=>{ b.estimate = b.estimate || {}; b.estimate.horizons = b.horizons.map(h=>({...h})); }); G.sectionA = r[0].id; G.sectionB = r[r.length-1].id; performStudy(null,'seismic2d');
+      r.forEach(b=>{ b.estimate = b.estimate || {}; b.estimate.horizons = b.horizons.map(h=>({...h})); }); switchTab('section'); renderSection();
+      const polys = [...document.querySelectorAll('#sectionSvg .sec-fine')];
+      return { fine: SEC_FINE, polys: polys.length, flex: !!LAST_FLEX, nan: polys.some(p=>/NaN|Infinity/.test(p.getAttribute('d'))) }; }, [col, y0, y1]); };
+  const a = await run('north_sea', 9, 5, 0, 11);
+  console.log(JSON.stringify(a));
+  ok(a.flex && a.fine >= 1 && a.polys >= 3, 'zone de discordance tracée en coupe fine ('+a.fine+' intervalle, '+a.polys+' couches)');
+  ok(!a.nan, 'aucune coordonnée invalide dans le tracé fin');
+  const b = await run('paris', 3, 5, 0, 11);
+  console.log(JSON.stringify(b));
+  ok(b.fine === 0 || b.polys > 0, 'carte sans flexure : coupe fine absente ou cohérente');
+  const c = await run('gulf_coast', 4, 5, 0, 11);
+  ok(c.fine === 0, 'carte sans discordance tronquée : pas de coupe fine');
+  ok(errs.length===0, 'aucune erreur JS '+errs.slice(0,2).join(' | ')); await br.close(); console.log(fails?'ECHECS: '+fails:'TOUT OK'); process.exit(fails?1:0); })();

@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const path = require('path');
       land.forEach((b,i)=>{ if(i%5===4){ b.dryHole=true; b.dryHoleInfo={techFail:false}; const r=logFluidReading(b); st.eauN++; if(r && (r.fluid==='eau'||r.fluid==='incertain')) st.eauOk++; return; }
         b.well={status:'producing',production:1000,wp:waterParams(b,false),monthsActive:0}; const r=logFluidReading(b); if(!r){ st.errs.push('null'); return; } st.n++;
         const trueFluid=b.isGas?'gaz':'huile'; if(r.fluid==='ambigu'||r.fluid==='incertain') st.amb++; else { st.dec++; if(r.fluid===trueFluid) st.decOk++; } if(r.fluid===trueFluid||r.fluid==='ambigu'||r.fluid==='incertain') st.fluidOk++; if(b.isGas&&r.fluid!=='ambigu'&&r.fluid!=='incertain'){ st.gas++; if(r.fluid==='gaz') st.gasOk++; }
-        const rh=b.horizons.find(h=>h.role==='reservoir'), th=rh.thicknessLocal??rh.thickness, trueCol=hcFracOf(b)*th; if(Math.abs(r.column-trueCol)<=Math.max(8,0.08*th)) st.colOk++;
+        const rh=b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), th=rh.thicknessLocal??rh.thickness, trueCol=hcFracOf(b)*th; if(Math.abs(r.column-trueCol)<=Math.max(8,0.08*th)) st.colOk++;
         const tbw=b.well.wp.tb; if(Math.abs(r.tb-tbw)/tbw<=0.3) st.tbOk++; }); }
     o.st=st;
     // carte du puits

@@ -13,7 +13,7 @@ const KNOWN_PAIRS = [
     for(const k in o.bad) o.bad[k]=[...o.bad[k]];
     const t=(l)=>layerAgeText(l);
     o.ref={ brent:t({id:'ns_brent',name:'x',lith:'x'}), wolfcamp:t({id:'prm_wolfcamp',name:'x',lith:'x'}), generic:t({id:'sandstone',name:'Grès poreux',lith:'Grès à ciment calcitique'}), keuper:t({id:'zz',name:'Argiles du Keuper',lith:'x'}), chalk:t({id:'chalk',age:80,name:'Craie blanche',lith:'x'}), coal:t({id:'coal_source',age:310,name:'Charbon houiller',lith:'x'}) };
-    await start('north_sea','17'); const b=blocks.find(x=>x.horizons&&x.horizons.find(h=>h.role==='reservoir')); b.studyLevel=3; selectedBlock=b.id; renderStudiesPanel(b); await new Promise(r=>setTimeout(r,150));
+    await start('north_sea','17'); const b=blocks.find(x=>x.horizons&&x.horizons.find(h=>h.role==='reservoir' && !h.upperSys)); b.studyLevel=3; selectedBlock=b.id; renderStudiesPanel(b); await new Promise(r=>setTimeout(r,150));
     o.fiche=/ Ma/.test(document.getElementById('studiesContent').innerText);
     return o; });
   const KNOWN = new Set(KNOWN_PAIRS); let all=[]; for(const bs in r.bad) for(const p of r.bad[bs]) all.push(bs+' '+p);

@@ -16,7 +16,7 @@ await pg.mouse.click(x,y); await pg.waitForTimeout(200);
 out.pickSouris = await pg.evaluate(()=>G.labPick);
 out.trait = await pg.evaluate(()=>/🎯/.test(document.getElementById('sectionSvg').innerHTML));
 // mauvaise cible
-const resIdx = await pg.evaluate(()=>STRAT.findIndex(l=>l.role==='reservoir'));
+const resIdx = await pg.evaluate(()=>STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys));
 out.resIdx=resIdx;
 const wrong = await pg.evaluate((r)=>{ const nl = getBlockLayerData(blocks.find(b=>b.id===window.__row[4])).length; return nl>1 ? (r===0?1:0) : null; }, resIdx);
 await pg.evaluate(w=>labSetPick(G.labPick===w? (w+1) : w), wrong); 

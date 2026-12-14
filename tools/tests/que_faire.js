@@ -19,6 +19,6 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(/gravimétrie/i.test(R.t0), 'sans étude : gravimétrie régionale'); ok(R.panel, 'la carte s\'affiche dans Géologie');
   ok(/Sismique 2D/.test(R.t1), 'gravimétrie faite : sismique 2D'); ok(/Sismique 3D avant de forer/.test(R.t2), 'niveau 2 et 30 % : sismique 3D');
   ok(/Forer seulement avec un partenaire/.test(R.t4), '3D faite, 18 % : forer avec partenaire'); ok(/Laisser ce bloc/.test(R.t5), '3D faite, 6 % : laisser');
-  ok(/Planifier le forage/.test(R.t6), '3D faite, 40 % : planifier le forage'); ok(/Attendre le forage/.test(R.t7), 'forage en cours : attendre');
+  ok(/Forer ce bloc/.test(R.t6), '3D faite, 40 % : forer le bloc'); ok(/Attendre le forage/.test(R.t7), 'forage en cours : attendre');
   ok(R.simple, 'mode Découverte : rien'); ok(/Tourner la page/.test(R.t8), 'puits sec : tourner la page'); ok(/Laisser produire/.test(R.t9), 'puits productif : surveiller');
   ok(errs.length===0, 'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

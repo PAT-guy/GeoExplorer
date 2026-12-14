@@ -1,0 +1,26 @@
+// Le guide présente chaque outil débloqué en Découverte (V5.272) : une carte dédiée apparaît sous la barre d'étapes, une fois par outil, sans changer le conseil normal du guide ni le pas (cur).
+const { chromium } = require('playwright'); const path = require('path');
+(async()=>{ let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
+  const br=await chromium.launch(); const pg=await br.newPage({viewport:{width:1300,height:900}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+  await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
+  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
+  const r = await pg.evaluate(async()=>{ const o={}; menuConfig.mode='decouverte'; menuConfig.basinType='paris'; menuConfig.gridSize=8; menuConfig.offshore=false; menuConfig.financeMode=false; menuConfig.seed=5; LABOPT = labNormOpt({ ...LAB_DEFAULT_OPT, ...LAB_PRESETS.decouverte.o, cheat:false, finance:false });
+    document.getElementById('menu').classList.add('hidden'); startGame(); setSpeed(0); updateHud();
+    o.before = document.getElementById('guideBar').innerHTML.includes('guide-newtool');
+    const cur0 = guideCompute().cur;
+    blocks.slice(0,3).forEach(b=>{ b.studyLevel = 1; }); updateHud(); renderGuide();
+    o.after3 = document.getElementById('guideBar').innerHTML.includes('guide-newtool'); o.txt = document.getElementById('guideBar').innerText; o.firstKeys = Object.keys(G.discOpen||{});
+    o.curSame = guideCompute().cur === cur0;
+    document.querySelector('.guide-newtool button').click(); renderGuide();
+    document.querySelector('.guide-newtool button')?.click(); renderGuide();
+    o.afterDismiss = document.getElementById('guideBar').innerHTML.includes('guide-newtool');
+    blocks[10].dryHole = true; blocks[10].dryHoleInfo = { method:'vertical' }; updateHud(); renderGuide();
+    o.afterWell = document.getElementById('guideBar').innerHTML.includes('guide-newtool');
+    return o; });
+  ok(!r.before,'rien au premier écran');
+  ok(r.after3 && /zone 3D|3D zone|tracez un rectangle/i.test(r.txt),'après 3 blocs étudiés, la carte présente un outil débloqué');
+  ok(r.curSame,'le pas du guide (cur) ne change pas pendant la présentation');
+  ok(!r.afterDismiss,'« J\'ai vu » referme la carte');
+  ok(r.afterWell,'le puits débloque une nouvelle carte (prochain outil en attente)');
+  ok(errs.length===0,'aucune erreur JS '+errs.join('|'));
+  await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

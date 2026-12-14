@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const T = await pg.evaluate(()=>{ const o={maps:0,special:0,vf:0,blocksSpecial:0,badCond:0,badCharge:0,leak:0,txt:0,nan:0,mapsWithVf:0,gen:[]};
     for(const bt of ['random','rift','passive','foreland','north_sea','paris','aquitaine','gulf_coast','permian']) for(let s=1;s<=60;s++){
       const r = generateGeology(12, bt, true, s*4391+7); o.maps++;
-      const hasUpper = STRAT_PROVINCES.some(col=>col.some((l,i)=>l.role==='source' && !l.deepSource && i<col.findIndex(x=>x.role==='reservoir')));
+      const hasUpper = STRAT_PROVINCES.some(col=>col.some((l,i)=>l.role==='source' && !l.deepSource && i<col.findIndex(x=>x.role==='reservoir' && !x.upperSys)));
       let vfHere = 0;
       blocks.forEach(b=>{ if(!isFinite(b.srcFactor) || !isFinite(b.trueProbability)) o.nan++;
         if(!hasUpper){ if(b.viaFault || b.upperGen>0) o.leak++; return; }

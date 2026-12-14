@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={};
     menuConfig.mode='expert'; menuConfig.gridSize=14; menuConfig.basinType='passive'; document.getElementById('geoSeed').value='5'; menuConfig.seed='5'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0); G.mode='sandbox';
-    const B = blocks.find(b=>!b.isOffshore && Array.isArray(b.systems) && b.systems.some(q=>q.thick>=3)), q = B.systems.find(q=>q.thick>=3), prim = B.horizons.findIndex(h=>h.role==='reservoir');
+    const B = blocks.find(b=>!b.isOffshore && b.resThicknessLocal>20 && Array.isArray(b.systems) && b.systems.some(q=>q.thick>=3)), q = B.systems.find(q=>q.thick>=3), prim = B.horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys);
     B.well = {cost:1e6, method:'vertical'}; B.studyLevel = 1; B.td = wellTdDefault(B); G.labPick = null; B.deepFound = null; B.coreRi = undefined;
     selectedBlock = B.id; renderStudiesPanel(B); const html1 = document.getElementById('studiesContent').innerHTML; o.sel1 = /Réservoir à carotter/.test(html1); o.ch1 = coreChoices(B).length;
     performStudy(B.id,'core'); o.n1 = B.studies.filter(s=>s.type==='core').length; o.ri1 = B.estimate.core.ri;

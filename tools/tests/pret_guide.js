@@ -19,7 +19,7 @@ const res = await pg.evaluate(()=>{ document.getElementById('tutorialModal').sty
   ended=null; G.budget = 20e6; const dette0=debtTotal(); repayLoan(0); out.apresSolde = { prets:G.loans.length, budget:+(G.budget/1e6).toFixed(2), attendu:+((20e6-dette0)/1e6).toFixed(2) };
   // --- capacité qui croît avec un puits producteur (bloc à terre le plus prometteur)
   start(7,'junior',true); const c0=loanCapacity();
-  const res0 = b=>{ const r=b.horizons.find(l=>l.role==='reservoir'); return b.inSalt||b.isOffshore||!r ? -1 : b.trueQuality*r.thicknessLocal; };
+  const res0 = b=>{ const r=b.horizons.find(l=>l.role==='reservoir' && !l.upperSys); return b.inSalt||b.isOffshore||!r ? -1 : b.trueQuality*r.thicknessLocal; };
   const c = [...blocks].sort((x,y)=>res0(y)-res0(x))[0]; G.sectionA=G.sectionB=c.id; performStudy(null,'gravity'); performStudy(c.id,'seismic2d'); performStudy(c.id,'seismic3d');
   drillBlock(c.id,'vertical','standard'); { const rnd=Math.random; while(G.drilling.length){ const d=G.drilling.shift(); Math.random=()=>0.0001; resolveDrilling(d); Math.random=rnd; } }   // tirage forcé uniquement pour le forage, pas pour les accidents du mois
   out.capaciteAvecPuits = { avant:+(c0/1e6).toFixed(2), apres:+(loanCapacity()/1e6).toFixed(2), puitsProductif:!!c.well };
@@ -34,7 +34,7 @@ const res = await pg.evaluate(()=>{ document.getElementById('tutorialModal').sty
   }
   GUIDE_STUDY_CAP = 0.35;
   // --- bonus de cible : une fois par province
-  start(9,'junior',false); G.labPick = STRAT.findIndex(l=>l.role==='reservoir'); const ri=G.labPick;
+  start(9,'junior',false); G.labPick = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys); const ri=G.labPick;
   const bs = blocks.filter(b=>!b.isOffshore); const b1 = bs[0], b2 = bs.find(x=>x.provinceIdx!==b1.provinceIdx) || null;
   const bud0=G.budget; labResultHtml(b1,false,ri); const g1=G.budget-bud0; const bud1=G.budget; labResultHtml(blocks.find(x=>x!==b1 && x.provinceIdx===b1.provinceIdx),false,ri); const g2=G.budget-bud1;
   out.bonusProvince = { premier:g1, memeProvince:g2 };

@@ -9,8 +9,9 @@ const { chromium } = require('playwright'); const path = require('path');
     const f = LAST_FAULTS.find(q=>q.rev && Math.abs(q.throw)>=100 && q.px>2 && q.px<10 && Math.round(q.py)===5); o.hasRev = !!f; if(!f) return o;
     const A = blocks.find(q=>q.x===0&&q.y===5), B = blocks.find(q=>q.x===11&&q.y===5); secRemember(A.id,B.id); secReopen(A.id,B.id); await wait(100);
     [...document.querySelectorAll('button')].find(q=>/Lancer sismique 2D/.test(q.textContent))?.click(); await wait(200); for(let i=0;i<14;i++) monthTick(); renderSection(); await wait(200);
-    const prof = getProfileBlocks(A.id,B.id); let rightDeeper = null; for(let i=0;i<prof.length-1;i++){ const a = prof[i].b, c = prof[i+1].b, s1 = (a.x-f.px)*f.nx+(a.y-f.py)*f.ny, s2 = (c.x-f.px)*f.nx+(c.y-f.py)*f.ny; if(s1*s2<0){ const ri = a.horizons.findIndex(h=>h.role==='reservoir'); rightDeeper = c.horizons[ri].top > a.horizons[ri].top; } }
-    o.rightDeeper = rightDeeper; o.signs = [...new Set(SEC_FAULT_SPANS.map(s=>s[2]))]; o.expected = (rightDeeper ? 1 : -1) * -1;
+    const prof = getProfileBlocks(A.id,B.id); let rightDeeper = null; for(let i=0;i<prof.length-1;i++){ const a = prof[i].b, c = prof[i+1].b, s1 = (a.x-f.px)*f.nx+(a.y-f.py)*f.ny, s2 = (c.x-f.px)*f.nx+(c.y-f.py)*f.ny; if(s1*s2<0){ const ri = a.horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys); rightDeeper = c.horizons[ri].top > a.horizons[ri].top; } }
+    // V5.255 : seules les marches voisines de la faille testée comptent (un bord de troncature ailleurs sur le profil n'est pas la faille)
+    o.rightDeeper = rightDeeper; o.signs = [...new Set(SEC_FAULT_SPANS.filter(s=>Math.min(s[3],s[4]) - 1 <= f.px && f.px <= Math.max(s[3],s[4]) + 1).map(s=>s[2]))]; o.expected = (rightDeeper ? 1 : -1) * -1;
     return o; });
   console.log(JSON.stringify(R));
   ok(R.hasRev, 'une faille inverse franchit le profil');

@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const pg = await br.newPage({ viewport:{ width:430, height:900 } }); pg.on('pageerror', e=>errs.push(e.message));
   await pg.addInitScript(()=>{ try{ localStorage.setItem('geoexplorer_tutorialSeen','1'); localStorage.setItem('geoexplorer_played','1'); }catch(e){} });
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
-  const R = await pg.evaluate(async()=>{ const wait = ms=>new Promise(r=>setTimeout(r,ms)); const o = { sections:0, samples:0, bad:[], big:0, faults:0 };
+  const R = await pg.evaluate(async()=>{ const wait = ms=>new Promise(r=>setTimeout(r,ms)); const o = { sections:0, samples:0, bad:[], big:0, faults:0, scarp:0 };
     for(const [bt,sd] of [['gulf_coast','2'],['gulf_coast','5'],['north_sea','1'],['rift','1'],['foreland','1'],['paris','1']]){
       document.getElementById('geoSeed').value=sd; menuConfig.mode='expert'; menuConfig.basinType=bt; menuConfig.seed=sd; menuConfig.gridSize=12; labOptLaunch(); await wait(400); setSpeed(0);
       for(const row of [2,5,8]){ const A = blocks.find(b=>b.x===1&&b.y===row), B = blocks.find(b=>b.x===9&&b.y===row); if(!A||!B) continue; secRemember(A.id,B.id); secReopen(A.id,B.id); await wait(120);
@@ -13,8 +13,9 @@ const { chromium } = require('playwright'); const path = require('path');
         const svg = document.getElementById('sectionSvg'), m = svg.getScreenCTM(), polys = [...svg.querySelectorAll('path.sec-layer-poly')]; if(!polys.length) continue; o.sections++; o.faults += SEC_FAULT_SPANS.length ? 1 : 0;
         const vb = svg.viewBox.baseVal; let ytop = 1e9, ybot = -1e9; polys.forEach(p=>{ const b = p.getBBox(); ytop = Math.min(ytop,b.y); ybot = Math.max(ybot,b.y+b.height); }); ybot = Math.min(ybot, SEC_FAULT_Y0+SEC_FAULT_PH-2);
         for(let x=54;x<vb.width-32;x+=2){ if(SEC_STEMS.some(st=>Math.abs(x-st.cx) < st.hw*1.05)) continue; const col = [];   // sous le corps du diapir, dessiné par-dessus : pas une couche
-          for(let y=ytop+2;y<ybot-2;y+=2){ const pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const c = pt.matrixTransform(m); col.push([y, !!document.elementsFromPoint(c.x,c.y).find(e=>e.classList&&e.classList.contains('sec-layer-poly'))]); }
-          const f = col.findIndex(q=>q[1]), l = col.map(q=>q[1]).lastIndexOf(true); let run = 0; for(let i=f;i>=0&&i<=l;i++){ o.samples++; if(!col[i][1]){ run++; if(run === 2){ o.big++; if(o.bad.length < 5) o.bad.push(bt+' '+sd+' rangée '+row+' x='+x+' y='+col[i][0]); } } else run = 0; } } } }
+          for(let y=ytop+2;y<ybot-2;y+=2){ const pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const c = pt.matrixTransform(m); const hit = document.elementsFromPoint(c.x,c.y).find(e=>e.classList&&e.classList.contains('sec-layer-poly')); col.push([y, !!hit, hit ? hit.dataset.li : null]); }
+          const f = col.findIndex(q=>q[1]), l = col.map(q=>q[1]).lastIndexOf(true); let run = 0; for(let i=f;i>=0&&i<=l;i++){ o.samples++; if(!col[i][1]){ run++; if(run === 2){ const up = col.slice(0, i).reverse().find(q=>q[1]), dn = col.slice(i).find(q=>q[1]); if(up && dn && up[2]==='0' && dn[2]==='0') { o.scarp++; continue; }   // V5.262 : escarpement de faille en surface (air au-dessus du compartiment abaissé, couche de surface des deux côtés) : pas un vide entre couches
+ o.big++; if(o.bad.length < 5) o.bad.push(bt+' '+sd+' rangée '+row+' x='+x+' y='+col[i][0]); } } else run = 0; } } } }
     return o; });
   console.log(JSON.stringify(R));
   ok(R.sections >= 12, 'au moins 12 coupes contrôlées ('+R.sections+')');
