@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.258</title>
+<title>GeoExplorer V5.259</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2155,7 +2155,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
         <div style="font-size:12.5px; color:var(--muted); margin-bottom:6px;" id="sectionSeismicInfo"></div>
         <button class="study-btn" id="btnSeismic2d" onclick="performStudy(null,'seismic2d')">📡 Lancer sismique 2D sur ce profil</button>
       </div>
-      <div id="sectionTools" style="display:none;text-align:right;padding:6px 8px;"><label class="lab-secchk" id="secClosLbl" style="display:none; margin-right:10px;" title="Dessine en vert sur la coupe la zone fermée sous le point de fuite. Senior et Grande exploration la masquent par défaut : c'est au géologue de la repérer."><input type="checkbox" id="secClosChk"> <span class="i18n" data-fr="Montrer la fermeture" data-en="Show closure">Montrer la fermeture</span></label><button class="study-btn study-btn-compact" onclick="openBigView('section')">⤢ <span class="i18n" data-fr="Agrandir la coupe" data-en="Enlarge section">Agrandir la coupe</span></button> <button class="study-btn study-btn-compact" onclick="openLithoLib()">📚 <span class="i18n" data-fr="Lithologies" data-en="Lithologies">Lithologies</span></button> <button class="study-btn study-btn-compact" id="labTruthBtn" onclick="LAB.truth=!LAB.truth; this.textContent = LAB.truth ? '🙈 Cacher la vérité' : '👁 Voir la vérité (triche)'; renderSection();">👁 Voir la vérité (triche)</button> <button class="study-btn study-btn-compact" id="labOptBtn" onclick="labOptOpen('game')">⚙ Options</button></div>
+      <div id="sectionTools" style="display:none;text-align:right;padding:6px 8px;"><label class="lab-secchk" id="secClosLbl" style="display:none; margin-right:10px;" title="Dessine en vert sur la coupe la zone fermée sous le point de fuite. Senior et Grande exploration la masquent par défaut : c'est au géologue de la repérer."><input type="checkbox" id="secClosChk"> <span class="i18n" data-fr="Montrer la fermeture" data-en="Show closure">Montrer la fermeture</span></label><label class="lab-secchk" style="margin-right:10px;" title="Exagération verticale de la coupe : Auto ajuste la profondeur à la zone utile, ×1 montre les pendages réels"><span class="i18n" data-fr="Exagération verticale" data-en="Vertical exaggeration">Exagération verticale</span> <select id="secVeSel" onchange="SEC_VE = +this.value; renderSection();"><option value="0">Auto</option><option value="1">×1</option><option value="2">×2</option><option value="3">×3</option><option value="5">×5</option></select></label><button class="study-btn study-btn-compact" onclick="openBigView('section')">⤢ <span class="i18n" data-fr="Agrandir la coupe" data-en="Enlarge section">Agrandir la coupe</span></button> <button class="study-btn study-btn-compact" onclick="openLithoLib()">📚 <span class="i18n" data-fr="Lithologies" data-en="Lithologies">Lithologies</span></button> <button class="study-btn study-btn-compact" id="labTruthBtn" onclick="LAB.truth=!LAB.truth; this.textContent = LAB.truth ? '🙈 Cacher la vérité' : '👁 Voir la vérité (triche)'; renderSection();">👁 Voir la vérité (triche)</button> <button class="study-btn study-btn-compact" id="labOptBtn" onclick="labOptOpen('game')">⚙ Options</button></div>
       <svg id="sectionSvg" style="display:none;"></svg>
       <div class="sec-actions" id="sectionActions" style="display:none;"></div>
       <div class="section-legend" id="sectionLegend" style="display:none;"></div>
@@ -3309,10 +3309,10 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const tiltTerm = (x, y) => { if(!tiltOn) return 0; const u = (x*Math.cos(tiltAng) + y*Math.sin(tiltAng))/tiltW + tiltPh, f = u - Math.floor(u), r = Math.min(f/(1 - tiltS), 1), q = clamp((f - (1 - tiltS))/tiltS, 0, 1), d = q*q*(3 - 2*q); return tiltRel*(r*(1 - d) - 0.5); };
   const truncPlane = (x, y) => baseDepth + truncF*((x-gridSize/2)*dipX + (y-gridSize/2)*dipY) + (1-truncF)*dipN*truncU0 - flexLift;   // V5.257 : flexLift (0 hors flexure) remonte le plan au-dessus de la crête relevée
   const baseDepth = bp.dBase + rng()*bp.dRange;
-  // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (jusqu'à 2 250 m de dénivelée sur 4,5 km, soit 4 à 5 blocs ; pendage de 25 à 30° en moyenne, 37° au plus raide, trait sinueux) relève le côté amont du pendage. Étalé sur plusieurs blocs, il reste une pente régulière, jamais une marche prise pour une faille ; sur une coupe longue, l'exagération verticale le montre entre 45 et 60° : le bloc aval reste à sa profondeur, la crête monte de flexH.
+  // V5.256, revu en V5.257 : flexure raide sous la discordance (angle réel de 45° ou plus). Sur 30 % des cartes tronquées dont la profondeur de base atteint 2 800 m, un panneau incliné en S (jusqu'à 1 500 m de dénivelée sur 7 km, soit 6 à 7 blocs ; pendage de 12° en moyenne, 18° au plus raide, charnières arrondies, trait sinueux) relève le côté amont du pendage. Étalé sur plusieurs blocs, il reste une pente régulière, jamais une marche prise pour une faille , plis doux ; le joueur choisit l'exagération verticale de la coupe (×1 montre l'angle réel) : le bloc aval reste à sa profondeur, la crête monte de flexH.
   // Mécanisme : plissement d'abord, érosion ensuite. Le plan d'érosion, horizontal, est remonté (flexLift) pour passer flexC (45 à 60 % de la dénivelée) sous le toit du réservoir de la crête : il recoupe le flanc dans sa partie la plus raide, chaque couche du flanc bute contre lui sous 45° ou plus ; sur la crête il arrache le réservoir et les couches du dessous, en aval il ne touche rien. Terme antérieur à l'érosion : la couverture ne le porte pas. Flux propre `|flexure`.
   const flexRng = makeRng(seedToInt(seed+'|flexure')), flexDraw = flexRng(), flexPh = flexRng()*6.28, flexJit = flexRng(), flexCr = flexRng(), flexOn = truncMode && flexDraw < 0.3 && baseDepth >= 2800 && basinType !== 'permian';
-  const flexH = Math.min(2250, baseDepth - 700), flexW = 4.5, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
+  const flexH = Math.min(1500, baseDepth - 700), flexW = 7, flexU = (flexJit - 0.5)*0.4*gridSize, flexC = (0.45 + 0.15*flexCr)*flexH, flexLift = flexOn ? flexH - flexC : 0;
   LAST_FLEX = flexOn ? { h:flexH, w:flexW, c:flexC, deg:Math.atan(1.5*flexH/(flexW*1000))*180/Math.PI } : null;
   const flexTerm = (x, y) => { if(!flexOn) return 0; const cx = x - gridSize/2, cy = y - gridSize/2, u = (cx*dipX + cy*dipY)/dipN, v = (-cx*dipY + cy*dipX)/dipN, q = clamp((u - flexU - 0.6*Math.sin(0.8*v + flexPh))/flexW + 0.5, 0, 1); return -flexH*(1 - q*q*(3 - 2*q)); };
   GEO_SFN = (x, y) => domeTerm(x, y) + flexTerm(x, y);   // sans les blocs basculés : leur chute est une faille, pas un pli, la coupe la garde en marche
@@ -10527,7 +10527,8 @@ function secScaleNote(km, PW, PH, dRange){
   const ve = (PH/dRange)/(PW/(km*1000)), v = ve >= 10 ? Math.round(ve) : ve.toFixed(1).replace('.', TR(',','.'));
   return TR(`Échelle horizontale réelle : ${Math.round(km*10)/10} km (1 bloc = 1 km) · profondeur exagérée ×${v}`, `True horizontal scale: ${Math.round(km*10)/10} km (1 block = 1 km) · depth exaggerated ×${v}`);
 }
-let SEC_LBL_BOXES = [], SEC_FINE = 0;   // V5.257 : nombre d'intervalles tracés en coupe fine (lu par les tests)   // V5.251 : cases d'étiquettes déjà posées sur la coupe
+let SEC_LBL_BOXES = [], SEC_FINE = 0, SEC_VE = 0;   // V5.259 : SEC_VE = exagération verticale choisie (0 = automatique)
+   // V5.257 : nombre d'intervalles tracés en coupe fine (lu par les tests)   // V5.251 : cases d'étiquettes déjà posées sur la coupe
 function renderSection(){
   labApplyOpt(); SEC_LBL_BOXES = [];
   const svgEl    = document.getElementById('sectionSvg');
@@ -10606,6 +10607,9 @@ function renderSection(){
   }
   // Garantir une plage minimale de 500m pour éviter les écrasements
   if(dMax - dMin < 500) dMax = dMin + 500;
+  // V5.259 : exagération verticale choisie par le joueur. La plage de profondeur part du haut de la zone utile (ou de son centre si la plage est plus courte que la zone) pour que (PH/plage)/(PW/longueur) vaille la valeur choisie ; bornée entre 0 et 8 000 m.
+  if(SEC_VE > 0){ const kmV = (()=>{ const pa = (G.sectionPath && G.sectionPath.length>2 && G.sectionPath[0]===G.sectionA && G.sectionPath[G.sectionPath.length-1]===G.sectionB) ? G.sectionPath : [G.sectionA, G.sectionB]; let t = 0; for(let i=0;i<pa.length-1;i++){ const p = blocks[pa[i]], q = blocks[pa[i+1]]; if(p && q) t += Math.hypot(q.x-p.x, q.y-p.y); } return t; })();
+    if(kmV > 0){ const rng = Math.min(8000, PH*kmV*1000/(PW*SEC_VE)), c = (dMin + dMax)/2; dMin = Math.max(0, Math.min(dMin, c - rng/2)); dMax = dMin + rng; if(dMax > 8000){ dMax = 8000; dMin = Math.max(0, 8000 - rng); } } }
   const yOf = d => MARG.t + clamp((d-dMin)/(dMax-dMin), 0, 1)*PH;
   const xOf = t => MARG.l + t*PW;
 
