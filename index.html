@@ -9004,7 +9004,7 @@ function wlGrid(b, zoom){
   { const r2 = makeRng(((b.id+1)*104729) ^ 0x2545F491), WEAK = { shale:0.55, source:0.4, halite:0.85, coal:0.8, uncons:0.6, gypsum:0.7, potash:0.8 };
     out.cal = out.z.map((z,i)=>BIT_IN + 0.04*Math.sin(i*1.7) + 0.03*Math.sin(i*0.37));
     H.forEach(h=>{ const cls = wlLithClass(h), pr = WEAK[cls]; const a0 = Math.max(z0, h.top), b0 = Math.min(z1, h.top + (h.thicknessLocal ?? h.thickness)), th = b0 - a0; const u = [r2(), r2(), r2(), r2()];
-      if(!pr || h.role==='reservoir' || th < 14 || u[0] > pr) return; const len = clamp(th*(0.15 + 0.25*u[1]), Math.max(6, 3*dz), 40), a = a0 + u[2]*(th - len), mag = (cls==='halite' || cls==='gypsum' ? 2.5 : 1.8) + 2.2*u[3];
+      if(!pr || h.role==='reservoir' || th < 14 || u[0] > pr) return; const len = Math.min(th, clamp(th*(0.15 + 0.25*u[1]), Math.max(6, 3*dz), 40)), a =   /* V5.263 : jamais plus long que la couche (sinon l'éboulement débordait d'une couche fine) */ a0 + u[2]*(th - len), mag = (cls==='halite' || cls==='gypsum' ? 2.5 : 1.8) + 2.2*u[3];
       out.washouts.push({ a, b:a+len, mag, name:h.name }); out.z.forEach((z,i)=>{ if(z<a || z>a+len) return; const t = (z-a)/len, bump = Math.pow(Math.sin(Math.PI*t), 0.45); out.cal[i] += mag*bump; out.rho[i] -= 0.17*bump*(mag/3); out.nphi[i] += 0.05*bump*(mag/3); }); }); }
   return out;
 }
