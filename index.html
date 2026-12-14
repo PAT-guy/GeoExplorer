@@ -3516,7 +3516,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // s'épaississent en proportion jusqu'à la surface (50 m) ; ce qui est dessous ne bouge pas.
       if(horizons.length && horizons[0].top > 50.5){ let k = 0; while(k < horizons.length - 1 && (horizons[k].role==='overburden' || horizons[k].role==='neutral') && !horizons[k].upperSys) k++;
         const cov = horizons.slice(0, Math.max(1, k)), bot = cov[cov.length-1].base, sumC = cov.reduce((t,h)=>t+h.thicknessLocal, 0), room = bot - 50;
-        let t = 50; cov.forEach((h,i)=>{ const th = sumC > 0.5 ? h.thicknessLocal*room/sumC : (i===0 ? room : 0); h.top = t; h.base = i===cov.length-1 ? bot : t + th; h.thicknessLocal = h.base - h.top; t = h.base; }); }
+        let t = 50; cov.forEach((h,i)=>{ let th = sumC > 0.5 ? h.thicknessLocal*room/sumC : (i===0 ? room : 0); if(th < 1e-6) th = 0; h.top = t; h.base = i===cov.length-1 ? Math.max(t, bot) : t + th; h.thicknessLocal = h.base - h.top; if(h.thicknessLocal < 1e-6){ h.thicknessLocal = 0; h.base = h.top; } t = h.base; }); }   // épaisseurs nulles (lacunes) gardées exactement nulles
 
       // Température et pression au réservoir
       const tempAtRes  = 14 + topOfReservoir/1000*gradient;
@@ -9783,6 +9783,8 @@ function secFaultPlaneX(sp, y){ const dx = sp[1]-sp[0], t = Math.max(0, Math.min
 let SEC_LEG_OPEN = null;   // V5.146 : état de la légende repliable de la coupe (null : selon la largeur de l'écran)
 let SEC_FAULT_SPANS = [];   // V5.115 : intervalles (x de deux blocs voisins) où le test de faille est positif : le rejet y est tracé en marche
 // V5.263 : toit repère d'une colonne de la coupe pour dire quel côté d'une faille est abaissé : le réservoir principal (la couche du haut monte désormais jusqu'à la surface partout, son toit ne dit plus rien)
+// V5.263 : toit de la première couche sous la surface (la couche du haut d'une colonne de puits part de la surface, plate)
+function secTopSub(d){ const L = d.layers, l = L.find(q=>q.top > 60) || L[0]; return l.top; }
 function secRefTop(d){ const L = d.layers, i = L.findIndex(l=>l.role==='reservoir' && !l.upperSys); return L[i>=0 ? i : Math.min(1, L.length-1)].top; }
 function secSmoothPath(pts, faultPx){
   const n = pts.length; let d = '';
@@ -10728,7 +10730,7 @@ function renderSection(){
     // tendance régionale d'une surface (base du sel, toit des couches sous le sel) : droite des moindres carrés sur les blocs hors influence des dômes
     // V5.136 : la droite régionale ignorait les failles et effaçait leur rejet sous le sel (la coupe montrait le rejet en haut et un fond lisse en bas). Le rejet de chaque faille du profil (saut du toit de la colonne moins la pente moyenne hors faille) est retiré avant l'ajustement puis remis après.
     const cum = {}; { const sorted = info.slice().sort((u,v)=>u.di-v.di), jumps = [], faultJ = []; let c = 0;
-      for(let k=1;k<sorted.length;k++){ const A = sorted[k-1], B = sorted[k]; if(B.di-A.di !== 1 || !A.bd.layers[0] || !B.bd.layers[0]) continue; const xa = xOf(A.bd.t), xb = xOf(B.bd.t), j = secRefTop(B.bd) - secRefTop(A.bd);
+      for(let k=1;k<sorted.length;k++){ const A = sorted[k-1], B = sorted[k]; if(B.di-A.di !== 1 || !A.bd.layers[0] || !B.bd.layers[0]) continue; const xa = xOf(A.bd.t), xb = xOf(B.bd.t), j = secTopSub(B.bd) - secTopSub(A.bd);
         if((SEC_FAULT_SPANS||[]).some(sp=>Math.abs(sp[0]-xa)<2 && Math.abs(sp[1]-xb)<2)) faultJ.push([B.di, j]); else jumps.push(j); }
       const norm = jumps.length ? jumps.reduce((t,v)=>t+v,0)/jumps.length : 0, st = {}; faultJ.forEach(([d,j])=>{ st[d] = j - norm; });
       sorted.forEach(o=>{ if(st[o.di]) c += st[o.di]; cum[o.di] = c; }); }
