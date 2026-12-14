@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.271</title>
+<title>GeoExplorer V5.272</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1149,6 +1149,15 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 #tpAddTargetBtn:disabled{opacity:.55;cursor:default;}
 .pause-nav-btn.danger{color:var(--red);}
 #pauseSummary{margin:12px 0 4px;}
+/* V5.272 : refonte du menu pause, demande de Guy (trop moche, trop long). Groupes titrés, boutons secondaires plus plats, icônes SVG à la place des emoji. */
+.pz-grp{margin-top:18px;}
+.pz-grp:first-of-type{margin-top:16px;}
+.pz-lbl{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 6px 2px;}
+.pz-grp .pause-nav-btn{background:none;border:1px solid transparent;padding:11px 10px;margin-top:2px;font-size:13.5px;}
+.pz-grp .pause-nav-btn:hover{background:var(--panel2);border-color:var(--line);}
+.pz-grp .pause-nav-btn .ico{width:17px;height:17px;flex:none;opacity:.8;}
+.pz-sub{font-size:11.5px;color:var(--muted);margin-left:auto;}
+#pauseMainView>.pause-nav-btn.danger{margin-top:22px;}
 /* Notification passagère : refus d'une action (budget, matériel…) sans devoir ouvrir le journal */
 #toast{position:fixed;left:50%;top:calc(var(--header-h, 56px) + 10px);transform:translateX(-50%);z-index:1500;max-width:min(92vw,520px);padding:11px 16px;border-radius:10px;background:var(--ink);color:var(--on-ink);font-size:13px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none;}
 #toast.show{display:block;}
@@ -1395,6 +1404,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <!-- Icônes au trait (style Lucide, licence ISC), utilisées par <svg class="ico"><use href="#i-..."/></svg> -->
@@ -1948,15 +1958,25 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 
     <div id="pauseMainView">
       <div class="q-sum" id="pauseSummary"></div>
-      <button class="start-btn" id="pauseResumeBtn">▶ <span class="i18n" data-fr="Reprendre la partie" data-en="Resume game">Reprendre la partie</span></button>
-      <button class="adv-reset pause-nav-btn" id="pauseFeedbackBtn" onclick="fbOpen()">💬 <span class="i18n" data-fr="Faire un retour sur le jeu" data-en="Send feedback about the game">Faire un retour sur le jeu</span></button>
-      <button class="adv-reset pause-nav-btn" id="pauseExportBtn" onclick="exportGameFile()">⬇ <span class="i18n" data-fr="Exporter la partie (fichier)" data-en="Export game (file)">Exporter la partie (fichier)</span></button>
-      <button class="adv-reset pause-nav-btn" id="pauseImportBtn" onclick="importGamePick()">⬆ <span class="i18n" data-fr="Importer une partie (fichier)" data-en="Import a game (file)">Importer une partie (fichier)</span></button>
-      <button class="adv-reset pause-nav-btn" id="pauseSaveBtn">💾 <span class="i18n" data-fr="Sauvegarder la partie" data-en="Save game">Sauvegarder la partie</span></button>
-      <button class="adv-reset pause-nav-btn" data-pause-view="settings">⚙ Paramètres de confort</button>
-      <button class="adv-reset pause-nav-btn" id="pauseInfosBtn">📖 <span class="i18n" data-fr="Infos" data-en="Info">Infos</span> <span style="font-size:12.5px;color:var(--muted);margin-left:auto;"><span class="i18n" data-fr="glossaire, lithologies, diagraphies, fiche" data-en="glossary, lithologies, well logs, teacher sheet">glossaire, lithologies, diagraphies, fiche</span></span></button>
-      <button class="adv-reset pause-nav-btn" id="pauseTutorialBtn">🎓 Revoir le tutoriel</button>
-      <button class="adv-reset pause-nav-btn danger" id="pauseHomeBtn">🏠 Retour à l'accueil</button>
+      <button class="start-btn" id="pauseResumeBtn"><svg class="ico"><use href="#i-play"/></svg> <span class="i18n" data-fr="Reprendre la partie" data-en="Resume game">Reprendre la partie</span></button>
+
+      <div class="pz-grp"><div class="pz-lbl"><span class="i18n" data-fr="Partie" data-en="Game">Partie</span></div>
+        <button class="adv-reset pause-nav-btn" id="pauseSaveBtn"><svg class="ico"><use href="#i-save"/></svg> <span class="i18n" data-fr="Sauvegarder la partie" data-en="Save game">Sauvegarder la partie</span></button>
+        <button class="adv-reset pause-nav-btn" id="pauseFeedbackBtn" onclick="fbOpen()"><svg class="ico"><use href="#i-feedback"/></svg> <span class="i18n" data-fr="Faire un retour sur le jeu" data-en="Send feedback about the game">Faire un retour sur le jeu</span></button>
+      </div>
+
+      <div class="pz-grp"><div class="pz-lbl"><span class="i18n" data-fr="Fichier" data-en="File">Fichier</span></div>
+        <button class="adv-reset pause-nav-btn" id="pauseExportBtn" onclick="exportGameFile()"><svg class="ico"><use href="#i-export"/></svg> <span class="i18n" data-fr="Exporter la partie" data-en="Export game">Exporter la partie</span></button>
+        <button class="adv-reset pause-nav-btn" id="pauseImportBtn" onclick="importGamePick()"><svg class="ico"><use href="#i-import"/></svg> <span class="i18n" data-fr="Importer une partie" data-en="Import a game">Importer une partie</span></button>
+      </div>
+
+      <div class="pz-grp"><div class="pz-lbl"><span class="i18n" data-fr="Aide" data-en="Help">Aide</span></div>
+        <button class="adv-reset pause-nav-btn" id="pauseInfosBtn"><svg class="ico"><use href="#i-book"/></svg> <span class="i18n" data-fr="Infos" data-en="Info">Infos</span> <span class="pz-sub"><span class="i18n" data-fr="glossaire, lithologies, diagraphies, fiche" data-en="glossary, lithologies, well logs, teacher sheet">glossaire, lithologies, diagraphies, fiche</span></span></button>
+        <button class="adv-reset pause-nav-btn" id="pauseTutorialBtn"><svg class="ico"><use href="#i-tuto"/></svg> <span class="i18n" data-fr="Revoir le tutoriel" data-en="Replay the tutorial">Revoir le tutoriel</span></button>
+        <button class="adv-reset pause-nav-btn" data-pause-view="settings"><svg class="ico"><use href="#i-gear"/></svg> <span class="i18n" data-fr="Paramètres de confort" data-en="Comfort settings">Paramètres de confort</span></button>
+      </div>
+
+      <button class="adv-reset pause-nav-btn danger" id="pauseHomeBtn"><svg class="ico"><use href="#i-home"/></svg> <span class="i18n" data-fr="Retour à l'accueil" data-en="Back to home">Retour à l'accueil</span></button>
     </div>
 
     <div id="pauseSettingsView" style="display:none;">
@@ -5845,6 +5865,9 @@ const DISC_TOOLS = {
   lame:  { when: () => G.wells.length>0 || blocks.some(b=>b.dryHole), fr:'Carotte et lame mince : sur un puits foré, analyse de la roche au microscope.', en:'Core and thin section: on a drilled well, microscope analysis of the rock.' }
 };
 const discOpen = k => !G.simple || !!(G.discOpen && G.discOpen[k]);
+// V5.272 : le guide présente lui-même chaque outil débloqué (demande de Guy), en plus du message du journal. Carte dédiée, une fois par outil, sans toucher au conseil normal du guide.
+function discPresentPending(){ if(!G.simple || !G.discOpen) return null; return Object.keys(DISC_TOOLS).find(k=>G.discOpen[k] && !(G.discPresented && G.discPresented[k])) || null; }
+function discPresentDismiss(k){ G.discPresented = G.discPresented || {}; G.discPresented[k] = 1; renderGuide(); }
 function discCheck(){
   if(!G.simple || !blocks.length) return; const O = G.discOpen || (G.discOpen = {}); let any = false;
   Object.keys(DISC_TOOLS).forEach(k=>{ if(O[k]) return; let ok = false; try{ ok = !!DISC_TOOLS[k].when(); }catch(e){} if(!ok) return; O[k] = 1; any = true; const m = TR(DISC_TOOLS[k].fr, DISC_TOOLS[k].en); addLog(TR('Nouvel outil : ','New tool: ') + m, 'ev'); toast(TR('Nouvel outil : ','New tool: ') + m); });
@@ -11907,8 +11930,11 @@ function renderGuide(){
       : `<button class="guide-act" onclick="${g.act.call}" data-call="${g.act.call.replace(/"/g,'&quot;')}" ${g.act.ok?'':'disabled'}>${alabel}</button>`) : '';
     const coach = G.simple ? '<div class="guide-coach" id="guideCoach" aria-live="polite"></div>' : '';
     const why = g.act && !g.act.ok && g.act.why ? `<div class="guide-why">${g.act.why}</div>` : '';
+    // V5.272 : carte « Nouvel outil », une fois par outil débloqué, sans toucher au conseil normal (demande de Guy)
+    const pk = discPresentPending(), present = pk ? `<div class="guide-newtool"><strong>${TR('Nouvel outil','New tool')}</strong><div>${TR(DISC_TOOLS[pk].fr,DISC_TOOLS[pk].en)}</div><button class="guide-newtool-ok" onclick="discPresentDismiss('${pk}')">${TR("J'ai vu","Got it")}</button></div>` : '';
     html = `<ol class="guide-steps" aria-label="${TR(`Étapes`,`Steps`)}">${steps}</ol>
       <div class="guide-mini" onclick="document.getElementById('guideBar').classList.toggle('open'); if(typeof updateGuideHeight==='function') updateGuideHeight();"><span class="gm-bars">${bars}</span><span>${T('Étape','Step')} ${g.cur+1} ${T('sur','of')} 5 · ${stepName(g.cur)}${gd.n ? ' · '+gd.n : ''}</span></div>
+      ${present}
       <div class="guide-text"><strong>${T('Étape','Step')} ${g.cur+1}${TR(' :',':')}</strong> ${jargon(g.text)}</div>${act}
       ${coach}
       <button class="guide-hide" onclick="guideToggle()">${T('Masquer le guide','Hide guide')}</button>${why}`;
@@ -17102,6 +17128,10 @@ html.no-anim .dra.ok .oil{transform:scaleY(1);} html.no-anim .dra.dry .dryx{opac
 #coachTag::after{ content:''; position:absolute; left:50%; bottom:-5px; margin-left:-5px; border:5px solid transparent; border-bottom:0; border-top-color:var(--ink,#1c170e); }
 .guide-coach::before{ content:'\2192  '; font-weight:700; }
 .guide-coach{ width:100%; font-size:14px; line-height:1.55; padding:9px 12px; border-left:4px solid var(--ink); background:var(--panel-2,var(--panel)); border-radius:0 8px 8px 0; }
+.guide-newtool{ width:100%; font-size:13.5px; line-height:1.5; padding:10px 12px; margin:8px 0; border:1px solid var(--amber); background:var(--panel2,var(--panel)); border-radius:8px; }
+.guide-newtool strong{ color:var(--amber); text-transform:uppercase; font-size:11.5px; letter-spacing:.06em; }
+.guide-newtool div{ margin:4px 0 8px; }
+.guide-newtool-ok{ font-size:13px; padding:7px 12px; border:1px solid var(--ink); background:var(--ink); color:var(--on-ink); border-radius:8px; cursor:pointer; font-family:var(--sans); }
 .guide-coach:empty{ display:none; }
 
 
