@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.267</title>
+<title>GeoExplorer V5.268</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -17457,7 +17457,9 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       g.font = 'bold 13px sans-serif'; const cw = g.measureText(cap).width + 16; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(10, 10, cw, 26); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(10, 10, cw, 26); g.fillStyle = '#111'; g.fillText(cap, 18, 28); }
     if(KU){ const cx = Math.round((M.rect.x0+M.rect.x1)/2), cy = Math.round((M.rect.y0+M.rect.y1)/2), bc = byXY(cx,cy); let t = TR('Gris = peu connu : toit du réservoir sur le dessus, chaque couche sur les parois (krigeage de vos mesures)','Grey = poorly known: reservoir top on the surface, each layer on the walls (kriging of your measures)');
       if(bc && !KU.own[bc.id]) t += ' · ' + TR('centre de la zone : ','zone centre: ') + gsRangeText(KU.m[bc.id], KU.sd[bc.id], { unit:' m' });
-      g.font = 'bold 13px sans-serif'; const cw = g.measureText(t).width + 16, cy0 = Zs.sharpA ? 42 : 10; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(10, cy0, cw, 26); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(10, cy0, cw, 26); g.fillStyle = '#111'; g.fillText(t, 18, cy0+18); }
+      g.font = 'bold 13px sans-serif'; const cy0 = Zs.sharpA ? 42 : 10, maxW = W - 120, lines = []; let cur = '';   // V5.268 : le bandeau passe à la ligne au lieu de déborder du canevas
+      t.split(' ').forEach(wd => { const tt = cur ? cur + ' ' + wd : wd; if(cur && g.measureText(tt).width > maxW){ lines.push(cur); cur = wd; } else cur = tt; }); if(cur) lines.push(cur);
+      const cw = Math.min(maxW, Math.max(...lines.map(l => g.measureText(l).width))) + 16, bh = 8 + 18 * lines.length; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(10, cy0, cw, bh); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(10, cy0, cw, bh); g.fillStyle = '#111'; lines.forEach((l, i) => g.fillText(l, 18, cy0 + 18 + 18 * i)); }
     M._W = W; M._H = H; M._vol = { ztop:G3.ztop, faces:faces.length };
   }
   function pickVol(M, ev){
