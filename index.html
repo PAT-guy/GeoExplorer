@@ -10789,8 +10789,8 @@ function renderSection(){
       if(k===0){
         startB.push(upper ? {x, yTop:A.base, yBase:A.base, inTop:true} : {x, yTop:A.top, yBase:A.top, inBase:true});
       } else if(k<=N_TR){
-        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true} : {x, yTop:D, yBase:Bs, skipBase:true, tr:true, inTop:true});
-        startB.push(upper ? {x, yTop:D, yBase:Bs, skipBase:true, tr:true, inTop:true} : {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true});
+        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true} : {x, yTop:D, yBase:Bs, tr:true, inTop:true});
+        startB.push(upper ? {x, yTop:D, yBase:Bs, tr:true, inTop:true} : {x, yTop:T, yBase:D, skipTop:true, tr:true, inBase:true});
       } else {
         endA.push(upper ? {x:B.x, yTop:B.top, yBase:B.top, inBase:true} : {x:B.x, yTop:B.base, yBase:B.base, inTop:true});
       }
