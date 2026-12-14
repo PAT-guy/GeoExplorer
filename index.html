@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.270</title>
+<title>GeoExplorer V5.271</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -627,7 +627,32 @@ body.mobile-layout #mapPanel.has-sheet #mapWrap{padding-bottom:150px;}
 .pc-band{position:absolute; top:0; bottom:0; border-radius:3px; background:var(--amber); opacity:.55;}
 .pc-tick{position:absolute; top:-4px; width:2px; height:14px; background:var(--ink); margin-left:-1px;}
 .pc-note{font-size:12.5px; color:var(--muted); line-height:1.45;}
-.kgrid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;}
+.kgrid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:6px;}
+/* V5.271 : onglet Bloc lisible. Chaque rubrique est une carte repliable avec son résumé d'une ligne ; les chiffres clés sont des tuiles. */
+#geoContent .kcard{min-width:0;}
+#geoContent .kgrid + div{font-size:12px; color:var(--muted); line-height:1.45;}
+#geoContent .kcard .k-top{flex-wrap:wrap;}
+.bsec{border:1px solid var(--line); border-radius:var(--radius); background:var(--panel2); margin:10px 0; overflow:hidden;}
+.bsec > summary{list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; padding:11px 14px; min-height:44px; box-sizing:border-box;}
+.bsec > summary::-webkit-details-marker{display:none;}
+.bsec > summary .bs-t{font-size:12.5px; font-weight:600; text-transform:uppercase; letter-spacing:.07em; color:var(--text); flex-shrink:0;}
+.bsec > summary .bs-d{font-size:12.5px; color:var(--muted); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right;}
+.bsec > summary::after{content:''; width:7px; height:7px; border-right:1.5px solid var(--muted); border-bottom:1.5px solid var(--muted); transform:rotate(45deg); margin:-4px 2px 0 0; flex-shrink:0; transition:transform .15s;}
+.bsec[open] > summary::after{transform:rotate(225deg); margin-top:4px;}
+.bsec[open] > summary{border-bottom:1px solid var(--line);}
+.bsec > .bs-body{padding:10px 14px 12px; background:var(--bg);}
+.bsec > .bs-body > .ps-section:first-child{margin-top:0;}
+.bsec.bs-flat{border:0; background:none; overflow:visible;}
+.bsec.bs-flat > summary{padding:0; min-height:0; margin:16px 0 8px; cursor:default;}
+.bsec.bs-flat > summary .bs-t{font-weight:500; color:var(--muted);}
+.bsec.bs-flat > summary::after, .bsec.bs-flat > summary .bs-d{display:none;}
+.bsec.bs-flat > .bs-body{padding:0; background:none;}
+.bsec.bs-flat[open] > summary{border:0;}
+.kfacts{display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:8px;}
+.kfacts > .info-row{display:flex; flex-direction:column; align-items:flex-start; gap:3px; border:1px solid var(--line); border-radius:var(--radius); padding:8px 10px; background:var(--panel2); margin:0;}
+.kfacts > .info-row > .il{font-size:11.5px; color:var(--muted); text-transform:none;}
+.kfacts > .info-row > span:last-child{font-family:var(--mono); font-size:14px; font-weight:600; color:var(--text); text-align:left;}
+.kfacts > :not(.info-row){grid-column:1/-1;}
 .kcard{background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:5px;}
 .kcard .k-top{display:flex; justify-content:space-between; align-items:center; gap:6px;}
 .kcard .k-name{font-weight:600; font-size:13.5px;}
@@ -8651,18 +8676,19 @@ function renderGeoPanel(b){
 
   // Détails chiffrés de l'évaluation
   if(e?.prob!==undefined || e?.depth!==undefined || e?.saltHint){
-    html += `<div class="ps-section">${TR(`Détails`,`Details`)}</div>`;
-    if(e.depth) html+=infoRow(TR('Profondeur du réservoir','Reservoir depth'), `${Math.round(e.depth)} m ±${Math.round(e.depthErr)} m`);
+    html += `<div class="ps-section">${TR(`Chiffres clés`,`Key figures`)}</div><div class="kfacts">`;
+    if(e.depth) html+=infoRow(TR('Profondeur du réservoir','Reservoir depth'), `${Math.round(e.depth)} m${Math.round(e.depthErr) ? ' ±' + Math.round(e.depthErr) + ' m' : ''}`);
     else if(!G.simple){ const kz=gsKrig(b,'z'); if(kz && kz.n>=2){ html+=infoRow(TR('Profondeur du réservoir (interpolée)','Reservoir depth (interpolated)'), `${kz.fmt} m`) + `<div style="font-size:12.5px;color:var(--muted);margin:-2px 0 4px;">${gsRangeText(kz.m, kz.sd, {unit:' m'})}</div>`;
       if(e.structPos!==undefined){ const gz=depthFromGravity(b), dz=Math.abs(gz-kz.m)/Math.max(1,kz.sd); if(dz>2) html+=`<div style="font-size:12.5px;color:var(--amber);margin:2px 0 4px;">${TR(`La gravimétrie seule donnerait ~${Math.round(gz/10)*10} m, soit ${dz.toFixed(1).replace('.',DEC)} écarts-types d'écart : l'interpolation et la gravimétrie ne s'accordent pas, méfiez-vous de ce bloc.`,`Gravity alone would give ~${Math.round(gz/10)*10} m, ${dz.toFixed(1)} standard deviations away: the interpolation and the gravity do not agree, be wary of this block.`)}</div>`; } } }
-    if(e.quality!==undefined) html+=infoRow(TR('Qualité réservoir','Reservoir quality'), `${Math.round(e.quality)}/100 ±${Math.round(e.qualErr)}`);
+    if(e.quality!==undefined) html+=infoRow(TR('Qualité réservoir','Reservoir quality'), `${Math.round(e.quality)}/100${Math.round(e.qualErr) ? ' ±' + Math.round(e.qualErr) : ''}`);
     else if(!G.simple){ const kq=gsKrig(b,'q'); if(kq && kq.n>=2) html+=infoRow(TR('Qualité réservoir (interpolée)','Reservoir quality (interpolated)'), `${kq.fmt}/100`) + `<div style="font-size:12.5px;color:var(--muted);margin:-2px 0 4px;">${gsRangeText(kq.m, kq.sd, {step:1, min:0, max:100, unit:'/100'})}</div>`; }
     if(e.amplitude) html+=infoRow(TR('Indicateur direct (DHI)','Direct indicator (DHI)'), e.amplitude);
     if(e.maturityClass) html+=infoRow(TR('Maturité roche-mère','Source rock maturity'), matLbl(e.maturityClass));
     if(e.isGas) html+=`<div style="color:var(--amber);font-size:12.5px;margin-top:6px;">${TR(`Cible probablement `,`Target probably `)}<strong>gazeuse</strong> (surmaturation)</div>`;
     if(e.tempAtRes) html+=infoRow(TR('T° au réservoir','Reservoir temperature'),`${Math.round(e.tempAtRes)} °C`);
-    if(e.pressureRes) html+=infoRow('Pression',`${e.pressureRes.toFixed(1)} MPa`);
+    if(e.pressureRes) html+=infoRow(TR('Pression','Pressure'),`${e.pressureRes.toFixed(1).replace('.',DEC)} MPa`);
     if(e.saltHint) html+=infoRow(TR('Anomalie gravimétrique','Gravity anomaly'), e.saltHint);
+    html += `</div>`;
   }
   html += vipHtml(b);
   html += fracNeighHtml(b);
@@ -8743,6 +8769,37 @@ function renderGeoPanel(b){
   if(b.well && b.well.status==='producing') html += rigCardHtml(b);   // V5.241 : le RIG n'était que dans l'onglet Études, introuvable depuis le Bloc
   html += anaPanelHtml(b);
   el.innerHTML=tipifyBlock(html);
+  bsecGroup(el, b);
+}
+// V5.271 : l'onglet Bloc range chaque rubrique (titre .ps-section et tout ce qui suit jusqu'au titre suivant) dans une carte repliable.
+// Restent ouvertes et à plat : ce que vous savez, études, chiffres clés. Les autres sont repliées avec un résumé d'une ligne ; l'état choisi par le joueur est gardé.
+const BSEC_OPEN = {};
+function bsecGroup(el, b){
+  const kids = [...el.children], heads = kids.filter(k=>k.classList.contains('ps-section')); if(!heads.length) return;
+  const flatRe = /ce que vous savez|what you know|études sur ce bloc|studies on this block|chiffres clés|key figures/i;
+  const openRe = /approfondir|deepen|reprise|re-entry/i;   // une décision à prendre ne se cache pas
+  const sysRe = /systèmes superposés|stacked systems|superposed systems/i, decide = heads.some(h=>openRe.test(h.textContent));   // le tableau des systèmes accompagne la décision d'approfondir
+  const e = b.estimate || {}, c = e.core, r = e.rockeval;
+  const digest = (t, body) => {
+    if(/carotte|core analysis/i.test(t) && c && c.porosity!=null) return `φ ${c.porosity.toFixed(1).replace('.',DEC)} % · k ${c.permeability<10 ? c.permeability.toFixed(1).replace('.',DEC) : Math.round(c.permeability)} mD${c.hcSaturation ? ' · HC ' + c.hcSaturation + ' %' : ''}`;
+    if(/rock-eval/i.test(t) && r && r.toc!=null) return `TOC ${String(r.toc).replace('.',DEC)} %${r.genPotential ? ' · ' + r.genPotential : ''}`;
+    if(/log stratigraphique|stratigraphic log|log géologique|geological log/i.test(t)){ const n = body.filter(x=>x.matches && x.matches('div[style*="display:flex"]')).length; return n ? TR(`${n} couches`,`${n} layers`) : ''; }
+    if(/diagraphie|wireline|log$/i.test(t)) return TR('GR, résistivité, densité, neutron, sonique','GR, resistivity, density, neutron, sonic');
+    const row = body.map(x=>x.querySelector ? (x.matches('.info-row') ? x : x.querySelector('.info-row')) : null).find(Boolean);
+    if(row){ const v = row.lastElementChild; return v ? v.textContent.trim() : ''; }
+    return '';
+  };
+  let i = kids.indexOf(heads[0]);
+  heads.forEach((h, hi) => {
+    const end = hi+1 < heads.length ? kids.indexOf(heads[hi+1]) : kids.length, body = kids.slice(kids.indexOf(h)+1, end), t = h.textContent.trim(), key = t.toLowerCase().replace(/[0-9]+/g,'');
+    const flat = flatRe.test(t), det = document.createElement('details'); det.className = 'bsec' + (flat ? ' bs-flat' : ''); det.dataset.k = key;
+    det.open = flat ? true : (BSEC_OPEN[key]!==undefined ? !!BSEC_OPEN[key] : (openRe.test(t) || (decide && sysRe.test(t))));
+    const sm = document.createElement('summary'), d = flat ? '' : digest(t, body); sm.innerHTML = `<span class="bs-t"></span><span class="bs-d"></span>`; sm.firstChild.textContent = t; sm.lastChild.textContent = d;
+    if(flat) sm.addEventListener('click', ev => ev.preventDefault());
+    const bd = document.createElement('div'); bd.className = 'bs-body'; body.forEach(x=>bd.appendChild(x));
+    det.appendChild(sm); det.appendChild(bd); h.replaceWith(det);
+    det.addEventListener('toggle', () => { if(!flat) BSEC_OPEN[key] = det.open; });
+  });
 }
 
 

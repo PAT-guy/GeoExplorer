@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
     await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500); return pg; };
   const setup = async()=>{ document.getElementById('geoSeed').value='1001'; menuConfig.mode='junior'; menuConfig.basinType='paris'; menuConfig.seed='1001'; labOptLaunch(); await new Promise(r=>setTimeout(r,900)); setSpeed(0); G.budget=60e6; LABOPT.pick=false; G.labOpt.pick=false; performStudy(null,'gravity');
     const c=blocks.filter(b=>!b.inSalt&&!b.isOffshore).sort((a,z)=>z.trueProbability-a.trueProbability); let well=null; for(const b of c.slice(0,12)){ drillBlock(b.id,'vertical','renforce'); for(let i=0;i<40&&G.drilling.length;i++) monthTick(); drillRevealQueue.length=0; drillRevealPlaying=false; document.getElementById('drillRevealModal')?.classList.remove('open'); document.getElementById('alertModal')?.classList.remove('open'); if(b.well){ well=b; break; } }
-    selectedBlock=well.id; renderGeoPanel(well); return well.id; };
+    selectedBlock=well.id; BSEC_OPEN['diagraphies']=true; BSEC_OPEN['logs']=true; renderGeoPanel(well); return well.id; };   /* V5.271 : rubrique repliable, le joueur l'ouvre */
   const pg=await run('fr');
   const r=await pg.evaluate(async(setupSrc)=>{ const id=await (new Function('return '+setupSrc))()(); const b=blocks[id], o={};
     const has=(h,re)=>re.test(h);
