@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.262</title>
+<title>GeoExplorer V5.263</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3511,8 +3511,12 @@ function generateGeology(gridSize, basinType, offshore, seed){
         if(removed > 5){ uncInfo = { depth: Math.round(esU), removed: Math.round(removed), trunc: truncMode, iu, sealGone: horizons.slice(iu, reservoirIdx).some(h=>h.role==='seal' && h.eroded) && !horizons.slice(0, iu).some(h=>h.role==='seal' && !h.eroded && (truncMode || h.upperSys) && h.thicknessLocal > 5) }; horizons[iu].unconf = true; }
       }
 
-      // V5.257 : sur une carte à flexure, la surface actuelle est la même partout : la couche du haut (postérieure à l'érosion) monte jusqu'à elle, sinon le bloc aval montrerait un vide au-dessus de sa colonne à côté de la crête relevée
-      if(flexOn && horizons.length && horizons[0].top > 50){ const h0 = horizons[0]; h0.thicknessLocal += h0.top - 50; h0.top = 50; }
+      // V5.257 : la surface actuelle est la même partout (flexure) ; V5.263 : sur toutes les cartes. La pile était construite vers le haut depuis le toit du réservoir et s'arrêtait à 400 à 3 300 m de profondeur selon le bassin, avec des sauts
+      // jusqu'à 1 400 m entre blocs voisins (relief du sommet sur la coupe). Les couches de couverture du haut (dépôts récents et couches neutres, jusqu'à la première couverture, roche-mère, réservoir ou série supérieure)
+      // s'épaississent en proportion jusqu'à la surface (50 m) ; ce qui est dessous ne bouge pas.
+      if(horizons.length && horizons[0].top > 50.5){ let k = 0; while(k < horizons.length - 1 && (horizons[k].role==='overburden' || horizons[k].role==='neutral') && !horizons[k].upperSys) k++;
+        const cov = horizons.slice(0, Math.max(1, k)), bot = cov[cov.length-1].base, sumC = cov.reduce((t,h)=>t+h.thicknessLocal, 0), room = bot - 50;
+        let t = 50; cov.forEach((h,i)=>{ const th = sumC > 0.5 ? h.thicknessLocal*room/sumC : (i===0 ? room : 0); h.top = t; h.base = i===cov.length-1 ? bot : t + th; h.thicknessLocal = h.base - h.top; t = h.base; }); }
 
       // Température et pression au réservoir
       const tempAtRes  = 14 + topOfReservoir/1000*gradient;
@@ -9503,7 +9507,7 @@ function getBlockLayerData(b){
     return layers.map((l, i) => {
       const rawTop    = Math.max(0, Math.min(7000, isFinite(l.top) ? l.top : runningTop));
       const top       = i===0 ? rawTop : runningTop;
-      const thickness = Math.max(0, Math.min(800,  isFinite(l.thickness) ? l.thickness : 50));
+      const thickness = Math.max(0, Math.min(7000, isFinite(l.thickness) ? l.thickness : 50));   // V5.263 : 7 000 m comme le toit (800 avant) : la couverture du haut monte jusqu'à la surface et dépasse souvent 800 m
       runningTop = top + thickness;
       return { ...l, top, thickness };
     });
@@ -9778,12 +9782,14 @@ let SEC_FAULT_Y0 = 0, SEC_FAULT_PH = 1; // V5.116 : haut et hauteur du cadre de 
 function secFaultPlaneX(sp, y){ const dx = sp[1]-sp[0], t = Math.max(0, Math.min(1, (y-SEC_FAULT_Y0)/SEC_FAULT_PH)); return sp[0] + dx*(0.5 + (sp[2]||1)*0.3*(2*t-1)); }
 let SEC_LEG_OPEN = null;   // V5.146 : état de la légende repliable de la coupe (null : selon la largeur de l'écran)
 let SEC_FAULT_SPANS = [];   // V5.115 : intervalles (x de deux blocs voisins) où le test de faille est positif : le rejet y est tracé en marche
+// V5.263 : toit repère d'une colonne de la coupe pour dire quel côté d'une faille est abaissé : le réservoir principal (la couche du haut monte désormais jusqu'à la surface partout, son toit ne dit plus rien)
+function secRefTop(d){ const L = d.layers, i = L.findIndex(l=>l.role==='reservoir' && !l.upperSys); return L[i>=0 ? i : Math.min(1, L.length-1)].top; }
 function secSmoothPath(pts, faultPx){
   const n = pts.length; let d = '';
   const f = v => v.toFixed(1);
   // V5.117 : dans l'intervalle d'une faille détectée, toutes les limites sont coupées par le plan, même celles dont le saut est petit (sinon : triangles vides entre une limite coupée et une limite lissée)
   const spanOf = (a,b) => SEC_FAULT_SPANS.find(sp => (Math.abs(a.x-sp[0]) < 1.5 && Math.abs(b.x-sp[1]) < 1.5) || (Math.abs(a.x-sp[1]) < 1.5 && Math.abs(b.x-sp[0]) < 1.5));
-  const isFault = (a,b) => Math.abs(b.y-a.y) > faultPx || !!spanOf(a,b);
+  const isFault = (a,b) => (Math.abs(b.y-a.y) > faultPx && !(a.tr || b.tr)) || !!spanOf(a,b);   // V5.263 : les points d'un biseau de changement de faciès (tr) se raccordent en courbe : la flexure en S les dessinait en marches d'escalier
   for(let i=0;i<n-1;i++){
     const p0 = pts[i], p1 = pts[i+1];
     // Saut important entre deux blocs (rejet de faille) : flexure en S, tangentes horizontales aux deux bouts. Avant,
@@ -9813,6 +9819,8 @@ function secSmoothPath(pts, faultPx){
     const pn = (i+2<n && !isFault(p1,pts[i+2])) ? pts[i+2] : p1;
     const lo = Math.min(p0.y,p1.y), hi = Math.max(p0.y,p1.y);
     const k = SEC_ROUND;
+    if(p0.tr || p1.tr){ const c1t = { x: p0.x + (p1.x-pm.x)/6, y: p0.y + (p1.y-pm.y)/6 }, c2t = { x: p1.x - (pn.x-p0.x)/6, y: p1.y - (pn.y-p0.y)/6 };   // V5.263 : biseau de faciès en Catmull-Rom classique, sans bornage (le bornage aplatissait la courbe à chaque point : marches d'escalier)
+      d += ` C${f(c1t.x)},${f(c1t.y)} ${f(c2t.x)},${f(c2t.y)} ${f(p1.x)},${f(p1.y)}`; continue; }
     // contre une flexure (faille), la couche arrive à l'horizontale : raccord tangent, sans angle
     const c1 = { x: p0.x + (p1.x-pm.x)*k, y: (i>0 && faultBefore && isFault(pts[i-1],p0)) ? p0.y : clamp(p0.y + (p1.y-pm.y)*k, lo, hi) };
     const c2 = { x: p1.x - (pn.x-p0.x)*k, y: (i+2<n && faultAfter && isFault(p1,pts[i+2])) ? p1.y : clamp(p1.y - (pn.y-p0.y)*k, lo, hi) };
@@ -10667,7 +10675,7 @@ function renderSection(){
     const idxs = []; // blocs consécutifs avec données
     dispData.forEach((bd,i)=>{ if(bd.layers && bd.layers[0]) idxs.push(i); });
     if(idxs.length < 3) return;
-    let shift = idxs.map(i=>dispData[i].layers[0].top);
+    let shift = idxs.map(i=>secRefTop(dispData[i]));   // V5.263 : repère de structure = réservoir principal (le toit de la colonne est plat)
     const orig = shift.slice();
     // Seul un trou de données coupe le lissage. Les failles ne le coupent plus : un rejet de plus de 120 m était
     // laissé tel quel (plateau, marche, plateau) et la coupe prenait l'allure d'un escalier. Il s'étale maintenant
@@ -10676,7 +10684,7 @@ function renderSection(){
     // 230 m en une rampe étalée sur plusieurs blocs, et le trait rouge passait au travers de couches sans décalage. Les simples flancs de pli, que le test
     // ne retient pas, restent lissés (c'était l'effet « escalier » d'origine).
     const faultBetween = (a,b) => { if(idxs[b]-idxs[a] !== 1) return false; const i0 = idxs[a], i1 = idxs[b], d0 = dispData[i0], d1 = dispData[i1]; if(!d0.b || !d1.b) return false;
-      const ft = gsFaultTest(d0.b, d1.b, dispData[i0-1] && dispData[i0-1].b, dispData[i1+1] && dispData[i1+1].b); if(ft && ft.level){ SEC_FAULT_SPANS.push([xOf(d0.t), xOf(d1.t), ((d1.layers[0].top >= d0.layers[0].top) ? 1 : -1) * ((d0.b.faultRev || d1.b.faultRev) ? -1 : 1), d0.b.x, d1.b.x]); return true; } return false; };
+      const ft = gsFaultTest(d0.b, d1.b, dispData[i0-1] && dispData[i0-1].b, dispData[i1+1] && dispData[i1+1].b); if(ft && ft.level){ SEC_FAULT_SPANS.push([xOf(d0.t), xOf(d1.t), ((secRefTop(d1) >= secRefTop(d0)) ? 1 : -1) * ((d0.b.faultRev || d1.b.faultRev) ? -1 : 1), d0.b.x, d1.b.x]); return true; } return false; };
     const brk = (a,b) => (idxs[b]-idxs[a] !== 1) || faultBetween(a,b); // trou de données ou faille
     for(let pass=0; pass<SEC_SHIFT_PASSES; pass++){
       shift = shift.map((v,k)=>{
@@ -10707,7 +10715,7 @@ function renderSection(){
     }
     idxs.forEach((i,k)=>{
       const delta = shift[k] - orig[k];
-      dispData[i].layers.forEach(l=>{ l.top += delta; });
+      dispData[i].layers.forEach((l,j)=>{ if(j===0 && l.top <= 60 && dispData[i].layers.length > 1) l.thickness = Math.max(0, l.thickness + delta); else l.top += delta; });   // V5.263 : la surface reste en place, la couche du haut absorbe le décalage
     });
   })();
   // V5.124 : géométrie d'un dôme de sel. Dans la génération, le soulèvement du sel arque TOUTE la colonne (sel compris, 420 m partout) : le dessin montrait un simple bombement. Un vrai diapir est un fût de sel qui monte depuis la couche mère,
@@ -10720,7 +10728,7 @@ function renderSection(){
     // tendance régionale d'une surface (base du sel, toit des couches sous le sel) : droite des moindres carrés sur les blocs hors influence des dômes
     // V5.136 : la droite régionale ignorait les failles et effaçait leur rejet sous le sel (la coupe montrait le rejet en haut et un fond lisse en bas). Le rejet de chaque faille du profil (saut du toit de la colonne moins la pente moyenne hors faille) est retiré avant l'ajustement puis remis après.
     const cum = {}; { const sorted = info.slice().sort((u,v)=>u.di-v.di), jumps = [], faultJ = []; let c = 0;
-      for(let k=1;k<sorted.length;k++){ const A = sorted[k-1], B = sorted[k]; if(B.di-A.di !== 1 || !A.bd.layers[0] || !B.bd.layers[0]) continue; const xa = xOf(A.bd.t), xb = xOf(B.bd.t), j = B.bd.layers[0].top - A.bd.layers[0].top;
+      for(let k=1;k<sorted.length;k++){ const A = sorted[k-1], B = sorted[k]; if(B.di-A.di !== 1 || !A.bd.layers[0] || !B.bd.layers[0]) continue; const xa = xOf(A.bd.t), xb = xOf(B.bd.t), j = secRefTop(B.bd) - secRefTop(A.bd);
         if((SEC_FAULT_SPANS||[]).some(sp=>Math.abs(sp[0]-xa)<2 && Math.abs(sp[1]-xb)<2)) faultJ.push([B.di, j]); else jumps.push(j); }
       const norm = jumps.length ? jumps.reduce((t,v)=>t+v,0)/jumps.length : 0, st = {}; faultJ.forEach(([d,j])=>{ st[d] = j - norm; });
       sorted.forEach(o=>{ if(st[o.di]) c += st[o.di]; cum[o.di] = c; }); }
@@ -10777,8 +10785,8 @@ function renderSection(){
       if(k===0){
         startB.push(upper ? {x, yTop:A.base, yBase:A.base} : {x, yTop:A.top, yBase:A.top});
       } else if(k<=N_TR){
-        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true} : {x, yTop:D, yBase:Bs, skipBase:true});
-        startB.push(upper ? {x, yTop:D, yBase:Bs, skipBase:true} : {x, yTop:T, yBase:D, skipTop:true});
+        endA.push(upper ? {x, yTop:T, yBase:D, skipTop:true, tr:true} : {x, yTop:D, yBase:Bs, skipBase:true, tr:true});
+        startB.push(upper ? {x, yTop:D, yBase:Bs, skipBase:true, tr:true} : {x, yTop:T, yBase:D, skipTop:true, tr:true});
       } else {
         endA.push(upper ? {x:B.x, yTop:B.top, yBase:B.top} : {x:B.x, yTop:B.base, yBase:B.base});
       }
@@ -10932,15 +10940,15 @@ function renderSection(){
           pts.forEach(q=>{ if(q.skipTop) return; const y = nearest(q.x, q.yTop); if(y !== null) q.yTop = y; });
           const tops = pts.filter(q=>!q.skipTop); if(tops.length >= 2){ const xa = tops[0].x, xb = tops[tops.length-1].x, add = [];
             const ownTop = x => { const k = tops.findIndex(q=>q.x > x); if(k < 1) return null; const a = tops[k-1], b = tops[k]; return a.yTop + (b.yTop-a.yTop)*(x-a.x)/(b.x-a.x); };
-            prevG.forEach(G=>G.forEach(b=>{ if(b.x > xa + 0.6 && b.x < xb - 0.6 && !tops.some(q=>Math.abs(q.x-b.x) < 0.6)){ const y0 = ownTop(b.x); if(y0 !== null && Math.abs(y0 - b.y) < TOL && !add.some(c=>Math.abs(c.x-b.x) < 0.6)) add.push({ x:b.x, yTop:b.y, yBase:b.y, skipBase:true }); } }));
+            prevG.forEach(G=>G.forEach(b=>{ if(b.x > xa + 0.6 && b.x < xb - 0.6 && !tops.some(q=>Math.abs(q.x-b.x) < 0.6)){ const y0 = ownTop(b.x); if(y0 !== null && Math.abs(y0 - b.y) < TOL && Math.abs(b.y - (nearest(b.x, y0) ?? b.y)) < 0.6 /* V5.263 : dans un biseau de faciès, la couche du dessus a deux fragments superposés ; on n'ajoute que la base la plus proche (sinon la base du fragment supérieur, qui remonte vers la surface, tirait le toit en pointe) */ && !add.some(c=>Math.abs(c.x-b.x) < 0.6)) add.push({ x:b.x, yTop:b.y, yBase:b.y, skipBase:true }); } }));
             if(add.length){ pts.push(...add); pts.sort((u,v)=>u.x-v.x); } }
           pts.forEach(q=>{ if(!q.skipBase && q.yBase < q.yTop) q.yBase = q.yTop; });
         }
         WELD[li] = WELD[li] || []; { const G = pts.filter(q=>!q.skipBase).map(q=>({ x:q.x, y:q.yBase })); if(G.length >= 2) WELD[li].push(G); }
 
         // Tracé : toit et mur en courbes lisses (plis arrondis), failles en droites
-        const topC  = pts.filter(p=>!p.skipTop).map(p=>({x:p.x, y:p.yTop}));
-        const baseC = pts.filter(p=>!p.skipBase).map(p=>({x:p.x, y:p.yBase})).reverse();
+        const topC  = pts.filter(p=>!p.skipTop).map(p=>({x:p.x, y:p.yTop, tr:p.tr}));
+        const baseC = pts.filter(p=>!p.skipBase).map(p=>({x:p.x, y:p.yBase, tr:p.tr})).reverse();
         if(!LAB_ON && li === SEC_STEM_IS && topC.length >= 2) SEC_SALT_TOP.push(topC);
         const f1 = v => v.toFixed(1);
         const dTop  = secSmoothPath(topC, faultPx);
