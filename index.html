@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.269</title>
+<title>GeoExplorer V5.270</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -465,7 +465,7 @@ main{flex:1; display:grid; grid-template-columns:1fr var(--right-w, 380px); over
 .krg-chk input{margin:0;}
 .axl{font-family:var(--mono); font-size:12.5px; color:var(--muted); display:flex; align-items:center; justify-content:center;}
 .block .unc{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(40,40,40,.62) 0 2px,transparent 2px 6px);}
-body.simple-ui #krgBtn{display:none !important;}
+body.simple-ui:not(.disc-krig) #krgBtn{display:none !important;}
 .block .sp{position:absolute;left:2px;top:2px;display:flex;flex-wrap:wrap;gap:1px;max-width:calc(100% - 4px);pointer-events:none;z-index:2;}
 .block .sp i{display:block;width:6px;height:6px;background:#1d2b3a;box-shadow:0 0 0 1px #fff;}
 .block .sp i.t-seismic2d{height:3px;margin:1.5px 0;} .block .sp i.t-welllog{width:3px;margin:0 1.5px;}
@@ -1019,7 +1019,7 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 #pauseMenu{position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center;padding:0;}
 #pauseMenu.open{display:flex;}
 #pauseMenu .menu-card{border-radius:16px 16px 0 0;max-height:86vh;overflow-y:auto;padding-bottom:max(24px, env(safe-area-inset-bottom));animation:pauseSheetUp .22s ease-out;}
-#pauseMenu .menu-card::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 14px;}
+#pauseMenu .menu-card::before{content:'';display:block;width:44px;height:5px;border-radius:2px;background:var(--line);margin:0 auto 14px;}
 @keyframes pauseSheetUp{from{transform:translateY(24px);opacity:.4;}to{transform:translateY(0);opacity:1;}}
 #drillRevealModal{position:fixed;inset:0;z-index:1300;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px;}
 #drillRevealModal.open{display:flex;}
@@ -5810,6 +5810,21 @@ const rigWaitFor = (blockId) => rigWaitMax() ? Math.min(rigWaitMax(), Math.floor
 // Interférence : chaque puits voisin déjà foré réduit la production d'un satellite (réservoir partagé). Le risque géologique du satellite n'est pas réduit.
 // =====================================================================
 const RIG = { capex:{ on:1.5e6, off:25e6 }, delay:{ on:3, off:6 }, opexOff:40000, satOpexOff:20000, disc:{ on:0.25, off:0.15 }, latCost:0.8, prodBase:1.7, prodExp:0.8, interf:0.06, interfMin:0.6, satTime:0.8, abandon:{ on:0.12, off:0.18 } };
+// V5.269 : outils d'analyse de la Découverte, débloqués un par un selon ce que le joueur a fait (aucun n'est présent au premier écran). Les autres modes les ont tous d'emblée.
+const DISC_TOOLS = {
+  zone:  { when: () => blocks.filter(b=>b.studyLevel>=1).length >= 3, fr:'Sismique 3D de zone : tracez un rectangle sur la carte (outil « Zone 3D »).', en:'Zone 3D seismic: draw a rectangle on the map (the “3D zone” tool).' },
+  krig:  { when: () => blocks.filter(b=>b.studyLevel>=1).length >= 3, fr:'Interpolation des mesures (krigeage) : le bouton au-dessus de la carte colore les blocs non mesurés.', en:'Interpolation of your measurements (kriging): the button above the map colours the unmeasured blocks.' },
+  strati:{ when: () => G.wells.length>0 || blocks.some(b=>b.dryHole), fr:'Sondage stratigraphique : un forage d\'étude peu cher, proposé dans la fiche d\'un bloc étudié.', en:'Stratigraphic test well: a cheap study well, offered in the card of a studied block.' },
+  console:{ when: () => G.wells.length>0 || blocks.some(b=>b.dryHole), fr:'Console de forage : rejouez un puits avec sa vraie colonne.', en:'Drilling console: replay a well with its real column.' },
+  wsg:   { when: () => G.wells.length>0 || blocks.some(b=>b.dryHole), fr:'Géologue de sonde : suivi du forage au jour le jour.', en:'Wellsite geologist: day-by-day drilling follow-up.' },
+  lame:  { when: () => G.wells.length>0 || blocks.some(b=>b.dryHole), fr:'Carotte et lame mince : sur un puits foré, analyse de la roche au microscope.', en:'Core and thin section: on a drilled well, microscope analysis of the rock.' }
+};
+const discOpen = k => !G.simple || !!(G.discOpen && G.discOpen[k]);
+function discCheck(){
+  if(!G.simple || !blocks.length) return; const O = G.discOpen || (G.discOpen = {}); let any = false;
+  Object.keys(DISC_TOOLS).forEach(k=>{ if(O[k]) return; let ok = false; try{ ok = !!DISC_TOOLS[k].when(); }catch(e){} if(!ok) return; O[k] = 1; any = true; const m = TR(DISC_TOOLS[k].fr, DISC_TOOLS[k].en); addLog(TR('Nouvel outil : ','New tool: ') + m, 'ev'); toast(TR('Nouvel outil : ','New tool: ') + m); });
+  if(any){ document.body.classList.toggle('disc-krig', !!O.krig); if(typeof z3dRefreshTool==='function') z3dRefreshTool(); if(selectedBlock!==null){ renderGeoPanel(blocks[selectedBlock]); renderStudiesPanel(blocks[selectedBlock]); } }
+}
 const rigsList = () => G.pads || (G.pads = []);
 const rigModeOk = () => !G.simple && !(typeof isRes==='function' && isRes());
 const rigOf = b => b ? rigsList().find(r=>r.blockId===b.id) : null;
@@ -8672,7 +8687,7 @@ function renderGeoPanel(b){
   }
 
   // V5.240 : un puits productif sans carotte n'offrait aucune lame mince, sans dire pourquoi : la lame mince vient de l'analyse de carotte
-  if(!e?.core && b.well && b.well.status==='producing' && !G.simple && STUDIES.core){ const cc = STUDIES.core.cost*(b.isOffshore?STUDIES.core.offMult:1), free = G.mode==='sandbox';
+  if(!e?.core && b.well && b.well.status==='producing' && discOpen('lame') && STUDIES.core){ const cc = STUDIES.core.cost*(b.isOffshore?STUDIES.core.offMult:1), free = G.mode==='sandbox';
     html+=`<div class="ps-section">${TR('Lame mince','Thin section')}</div><div class="lab-note" style="margin-bottom:6px;">${TR('La lame mince se fait sur une carotte de ce puits : lancez d\'abord l\'analyse de carotte.','A thin section is made from a core of this well: run the core analysis first.')}</div><button type="button" class="study-btn study-btn-compact" ${(G.budget>=cc||free)?'':'disabled'} onclick="performStudy(${b.id},'core')">${TR('Analyse de carotte : ','Core analysis: ')}${free?TR('Gratuit','Free'):formatM(cc)}</button>`; }
 
   // Géochimie Rock-Eval
@@ -9221,14 +9236,14 @@ function renderStudiesPanel(b){
 
   html += dataStudyCardHtml(b);   // V5.75 : données des voisins
   // V5.105 : rejouer ce puits dans la console de forage (vraie colonne du bloc, sans effet sur la partie)
-  if(!G.simple && (b.well || b.dryHole || b.strati) && window.__rig) html += `<div class="study-card"><div class="sc-name">${TR('🏗 Console de forage','🏗 Drilling console')}</div><div class="sc-desc">${TR(`Rejouez ce puits dans la console avec la vraie colonne du bloc. Sans effet sur votre partie : le résultat du puits est déjà décidé.`,`Replay this well in the console with the block's real column. No effect on your game: the well's outcome is already decided.`)}</div><button class="study-btn study-btn-compact" onclick="if(!window.__rig.openBlock(${b.id})) toast(TR('Pas de scénario jouable pour ce bloc.','No playable scenario for this block.'))">${TR('Rejouer en console','Replay in the console')}</button></div>`;
+  if(discOpen('console') && (b.well || b.dryHole || b.strati) && window.__rig) html += `<div class="study-card"><div class="sc-name">${TR('🏗 Console de forage','🏗 Drilling console')}</div><div class="sc-desc">${TR(`Rejouez ce puits dans la console avec la vraie colonne du bloc. Sans effet sur votre partie : le résultat du puits est déjà décidé.`,`Replay this well in the console with the block's real column. No effect on your game: the well's outcome is already decided.`)}</div><button class="study-btn study-btn-compact" onclick="if(!window.__rig.openBlock(${b.id})) toast(TR('Pas de scénario jouable pour ce bloc.','No playable scenario for this block.'))">${TR('Rejouer en console','Replay in the console')}</button></div>`;
 
   html += farmCardHtml(b);   // V5.154
   html += rigCardHtml(b);    // V5.189
 
   // V5.153 : suivre le forage en cours comme géologue de sonde (le score règle chances et risque d'éruption de ce puits)
   { const dr = G.drilling.find(x=>x.blockId===b.id && !x.deepen && !x.devwell && !x.sidetrack && x.method!=='strati' && x.method!=='frac');
-    if(dr && !G.simple && window.__wsg) html += `<div class="study-card"><div class="sc-name">${TR('🪨 Géologue de sonde','🪨 Wellsite geologist')}${dr.wsg ? TR('<span class="done-badge">✓ Suivi fait</span>','<span class="done-badge">✓ Followed</span>') : ''}</div><div class="sc-desc">${dr.wsg ? TR(`Suivi enregistré : chances ×${dr.wsg.p.toFixed(2).replace('.',',')}, risque d\'éruption ×${dr.wsg.bo.toFixed(1).replace('.',',')}.`,`Follow-up recorded: chances ×${dr.wsg.p.toFixed(2)}, blowout risk ×${dr.wsg.bo.toFixed(1)}.`) : TR('Suivez ce forage comme le géologue de chantier. Le jeu se met en pause pendant le suivi. Un suivi correct (70/100) laisse les chances inchangées, un bon suivi les relève jusqu\'à ×1,15, un mauvais les abaisse jusqu\'à ×0,85. Le puits du mini-jeu est un exercice, pas ce puits : réglage de jeu. Ne pas jouer laisse les chances inchangées.','Follow this well like the wellsite geologist. The game pauses during the follow-up. A correct follow-up (70/100) leaves chances unchanged, a good one raises them up to ×1.15, a poor one lowers them down to ×0.85. The mini-game well is an exercise, not this well: a game setting. Not playing leaves chances unchanged.')}</div>${dr.wsg ? '' : `<button class="study-btn study-btn-compact" onclick="__wsg.follow(${b.id})">${TR('🪨 Suivre ce forage','🪨 Follow this well')}</button>`}</div>`; }
+    if(dr && discOpen('wsg') && window.__wsg) html += `<div class="study-card"><div class="sc-name">${TR('🪨 Géologue de sonde','🪨 Wellsite geologist')}${dr.wsg ? TR('<span class="done-badge">✓ Suivi fait</span>','<span class="done-badge">✓ Followed</span>') : ''}</div><div class="sc-desc">${dr.wsg ? TR(`Suivi enregistré : chances ×${dr.wsg.p.toFixed(2).replace('.',',')}, risque d\'éruption ×${dr.wsg.bo.toFixed(1).replace('.',',')}.`,`Follow-up recorded: chances ×${dr.wsg.p.toFixed(2)}, blowout risk ×${dr.wsg.bo.toFixed(1)}.`) : TR('Suivez ce forage comme le géologue de chantier. Le jeu se met en pause pendant le suivi. Un suivi correct (70/100) laisse les chances inchangées, un bon suivi les relève jusqu\'à ×1,15, un mauvais les abaisse jusqu\'à ×0,85. Le puits du mini-jeu est un exercice, pas ce puits : réglage de jeu. Ne pas jouer laisse les chances inchangées.','Follow this well like the wellsite geologist. The game pauses during the follow-up. A correct follow-up (70/100) leaves chances unchanged, a good one raises them up to ×1.15, a poor one lowers them down to ×0.85. The mini-game well is an exercise, not this well: a game setting. Not playing leaves chances unchanged.')}</div>${dr.wsg ? '' : `<button class="study-btn study-btn-compact" onclick="__wsg.follow(${b.id})">${TR('🪨 Suivre ce forage','🪨 Follow this well')}</button>`}</div>`; }
 
   // GRAVIMÉTRIE RÉGIONALE
   const gravDone=blocks.some(bl=>bl.studies.some(s=>s.type==='gravity'));
@@ -9291,7 +9306,7 @@ function renderStudiesPanel(b){
   if(b.well || b.dryHole) html += logFluidCardHtml(b);
 
   // SONDAGE STRATIGRAPHIQUE (carte à part, toujours proposée)
-  if(!G.simple && b.studyLevel>=1&&!b.well&&!b.dryHole&&!G.drilling.some(d=>d.blockId===b.id)) html+=stratiCardHtml(b);
+  if(discOpen('strati') && b.studyLevel>=1&&!b.well&&!b.dryHole&&!G.drilling.some(d=>d.blockId===b.id)) html+=stratiCardHtml(b);
 
   // FORAGE
   if(b.studyLevel>=1&&!b.well&&!b.dryHole&&!G.drilling.some(d=>d.blockId===b.id)){
@@ -9371,7 +9386,7 @@ function renderStudiesPanel(b){
     html+=`<div style="color:var(--muted);font-size:12.5px;margin-top:12px;">${b.well.status==='closed'?TR('🔧 Puits fermé volontairement.','🔧 Well closed voluntarily.'):TR('Puits épuisé.','Well depleted.')}</div>`;
   }
 
-  if(!G.simple && typeof z3dZones==='function'){ const zs = z3dZones();
+  if(discOpen('zone') && typeof z3dZones==='function'){ const zs = z3dZones();
     html += `<div class="ps-section" style="margin-top:12px;">${TR('Sismique 3D sur une zone','3D seismic over a zone')}</div><div class="study-card"><div class="sc-desc">${TR(`Glissez sur la carte pour tracer un rectangle (6 × 6 blocs au plus) : carte structurale avec fermetures et modèle 3D interactif de la zone, sans 2D préalable. Prix fixe plus prix par bloc dégressif.`,`Drag across the map to draw a rectangle (6 × 6 blocks at most): structural map with closures and an interactive 3D model of the zone, with no prior 2D. Fixed price plus a degressive price per block.`)}</div><button class="study-btn study-btn-compact" onclick="setTool('zone')">${TR('📡 Tracer une zone 3D','📡 Draw a 3D zone')}</button>${zs.map((z,i)=>` <button class="study-btn study-btn-compact" onclick="z3dOpenZone(${i})">${TR('Ouvrir la zone','Open the zone')} (${z.x0},${z.y0}) ${z.w}×${z.h}</button>`).join('')}</div>`; }
   html = html.replace(/<div style="font-size:12\.5px;color:var\(--red\);">(Nécessite[^<]*|Requires[^<]*)<\/div>/g, '<div class="sc-lock">🔒 $1</div>');   // V5.146 : études verrouillées en ligne compacte
   el.innerHTML=tipifyDescs(html);
@@ -10212,7 +10227,7 @@ function secActionsRender(){
     h += `<button onclick="switchTabOrScreenStudies()">${TR(`Plus d'options`,`More options`)}</button>`;
   }
   // carotte : possible dès qu'il y a un échantillon physique (puits, puits sec ou sondage)
-  if(!G.simple && (b.well || b.dryHole) && !inProg && !b.studies.some(s=>s.type==='core')){
+  if(discOpen('lame') && (b.well || b.dryHole) && !inProg && !b.studies.some(s=>s.type==='core')){
     const cc = STUDIES.core.cost*(b.isOffshore?STUDIES.core.offMult:1);
     h += `<button onclick="performStudy(${b.id},'core'); secActionsRender();" ${money(cc)?'':'disabled'}>${TR(`🧫 Carotte · `,`🧫 Core · `)}${fmt(cc)}</button>`;
   }
@@ -11518,7 +11533,7 @@ function updateHud(){
   document.getElementById('hudBudget').style.color=G.budget<2e6?'var(--red)':G.budget<5e6?'var(--amber)':'var(--text)';
   const brandSub=document.getElementById('brandSub');
   if(brandSub) brandSub.textContent=(BASIN_NAMES[G.basinType]||'')+' · '+(MODE_NAMES[G.mode]||'')+(G.financeMode?' · Finance':'');
-  document.body.classList.toggle('simple-ui', !!G.simple); document.body.classList.toggle('simple-prod', !!G.simple && G.wells.some(w=>w.status==='producing'));
+  document.body.classList.toggle('simple-ui', !!G.simple); document.body.classList.toggle('disc-krig', !!(G.simple && G.discOpen && G.discOpen.krig)); discCheck(); document.body.classList.toggle('simple-prod', !!G.simple && G.wells.some(w=>w.status==='producing'));
   const cf=document.getElementById('hudCF');
   cf.textContent=(G.lastCF>=0?'+':'')+formatM(G.lastCF||0);
   cf.style.color=(G.lastCF||0)>=0?'var(--green)':'var(--red)';
@@ -12691,6 +12706,15 @@ document.getElementById('pauseResumeBtn').addEventListener('click', ()=>{
   document.getElementById('pauseMenu').classList.remove('open');
   setSpeed(G.speedBeforePause||1);
 });
+// V5.269 : la barre en haut de la feuille invite à la descendre : elle ferme maintenant la pause (glisser vers le bas ; toucher le fond sombre aussi)
+{ const pm = document.getElementById('pauseMenu'), card = pm.querySelector('.menu-card'); let st = null;
+  const resume = () => document.getElementById('pauseResumeBtn').click();
+  card.addEventListener('pointerdown', e => { const r = card.getBoundingClientRect(); if(e.clientY - r.top > 56 || card.scrollTop > 0 || (e.pointerType==='mouse' && e.button!==0)) return; st = { y:e.clientY, dy:0 }; try{ card.setPointerCapture(e.pointerId); }catch(_){} card.style.transition = 'none'; });
+  card.addEventListener('pointermove', e => { if(!st) return; st.dy = Math.max(0, e.clientY - st.y); card.style.transform = `translateY(${st.dy}px)`; });
+  const endDrag = () => { if(!st) return; const dy = st.dy; st = null; card.style.transition = 'transform .18s ease-out'; card.style.transform = ''; if(dy > 90) resume(); };
+  card.addEventListener('pointerup', endDrag); card.addEventListener('pointercancel', endDrag);
+  card.style.touchAction = 'pan-y';
+  pm.addEventListener('click', e => { if(e.target===pm) resume(); }); }
 document.getElementById('pauseSaveBtn').addEventListener('click', ()=>{
   saveGame();
   // retour visuel dans le menu lui-même : la confirmation n'allait que dans le journal
@@ -13488,7 +13512,7 @@ function loadGame(key){
 function applyPayload(payload){
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('endScreen').style.display = 'none';
-  G.firstPickId = null; Object.assign(G, payload.G);
+  G.firstPickId = null; G.discOpen = null; Object.assign(G, payload.G);
   G.advOn = payload.G.advOn; G.roseV = payload.G.roseV;   // Object.assign garde la valeur de la partie en cours quand la sauvegarde n'a pas la clé : on lit la sauvegarde seule
   advMigrate(G);
   if(G.labOpt) LABOPT = labNormOpt(G.labOpt); else LABOPT = labNormOpt({ ...LAB_PRESETS.decouverte.o }); // sauvegarde d'avant V4.33 : règles d'origine
@@ -13565,7 +13589,7 @@ function _doStartGame(){
   const m = MODES[menuConfig.mode];
   if(m.basinChoices && !m.basinChoices.includes(menuConfig.basinType)){ const sd = menuConfig.seed ? seedToInt(String(menuConfig.seed)) : Math.floor(Math.random()*1e6); menuConfig.basinType = m.basinChoices[sd % m.basinChoices.length]; }   // hydrogène ou hélium selon la graine
   Object.assign(G,{
-    firstPickId:    null,   // V5.266 : bloc du premier puits guidé (Découverte), choisi à la première demande
+    firstPickId:    null, discOpen: null,   // V5.266 : bloc du premier puits guidé (Découverte), choisi à la première demande
     mode:           menuConfig.mode,
     gridSize:       menuConfig.gridSize,
     offshore:       menuConfig.offshore,
@@ -17549,7 +17573,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   }
   // ── Liens avec le jeu ──
   window.z3dClick = z3dClick; window.z3dDrag = { start:z3dDragStart, move:z3dDragMove, end:z3dDragEnd, cancel:z3dDragCancel }; window.z3dZones = zonesAcquired; window.z3dOpenZone = i => { const z = zonesAcquired()[i]; if(z) openModel(z); };
-  window.z3dRefreshTool = () => { const bt = $('toolZone'); if(bt) bt.style.display = (G.simple ? 'none' : ''); };
+  window.z3dRefreshTool = () => { const bt = $('toolZone'); if(bt) bt.style.display = (discOpen('zone') ? '' : 'none'); };
   $('z3dClose').addEventListener('click', () => { markZone(null); Zs.corner = null; $('z3dModal').classList.remove('open'); });
   $('z3dTabMap').addEventListener('click', () => setTab('map')); $('z3dTab3d').addEventListener('click', () => setTab('3d')); $('z3dTabVol').addEventListener('click', () => setTab('vol')); $('z3dTabIso').addEventListener('click', () => setTab('iso')); $('z3dIsoSel').addEventListener('change', () => { Zs.isoK = +$('z3dIsoSel').value; if(Zs.model){ drawIso(Zs.model); isoLegend(Zs.model); } });
   $('z3dCut').addEventListener('input', () => { Zs.cut = +$('z3dCut').value/100; $('z3dCutV').textContent = $('z3dCut').value + ' %'; if(Zs.model && Zs.tab==='vol') drawVol(Zs.model); });

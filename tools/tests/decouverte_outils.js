@@ -1,0 +1,23 @@
+// Outils d'analyse de la Découverte débloqués progressivement (V5.269) : rien au premier écran ; zone 3D et krigeage après 3 blocs étudiés ; sondage stratigraphique, console, géologue de sonde, carotte et lame après le premier puits ; message à chaque déblocage ; les autres modes ont tout d'emblée.
+const { chromium } = require('playwright'); const path = require('path');
+(async()=>{ let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
+  const br=await chromium.launch(); const pg=await br.newPage({viewport:{width:1300,height:900}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+  await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
+  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
+  const r = await pg.evaluate(async()=>{ const o={}; menuConfig.mode='decouverte'; menuConfig.basinType='paris'; menuConfig.gridSize=8; menuConfig.offshore=false; menuConfig.financeMode=false; menuConfig.seed=5; LABOPT = labNormOpt({ ...LAB_DEFAULT_OPT, ...LAB_PRESETS.decouverte.o, cheat:false, finance:false });
+    document.getElementById('menu').classList.add('hidden'); startGame(); setSpeed(0); updateHud();
+    const vis = () => ({ zone: getComputedStyle(document.getElementById('toolZone')).display!=='none', krg: getComputedStyle(document.getElementById('krgBtn')).display!=='none' });
+    o.start = { ...vis(), open: Object.keys(G.discOpen||{}).length };
+    blocks.slice(0,3).forEach(b=>{ b.studyLevel = 1; }); updateHud(); o.after3 = { ...vis(), keys: Object.keys(G.discOpen||{}), strati: discOpen('strati') };
+    blocks[10].dryHole = true; blocks[10].dryHoleInfo = { method:'vertical' }; updateHud(); o.afterWell = Object.keys(G.discOpen||{}).sort().join(',');
+    o.logs = (document.getElementById('logEntries').textContent.match(/Nouvel outil/g)||[]).length;
+    updateHud(); o.logs2 = (document.getElementById('logEntries').textContent.match(/Nouvel outil/g)||[]).length;
+    menuConfig.mode='junior'; menuConfig.gridSize=8; document.getElementById('menu').classList.add('hidden'); startGame(); setSpeed(0); updateHud(); o.junior = { ...vis(), z: discOpen('zone'), l: discOpen('lame') };
+    return o; });
+  ok(!r.start.zone && !r.start.krg && r.start.open===0,'au premier écran, ni zone 3D ni krigeage');
+  ok(r.after3.zone && r.after3.krg && r.after3.keys.sort().join(',')==='krig,zone' && !r.after3.strati,'trois blocs étudiés : zone 3D et krigeage seulement');
+  ok(r.afterWell==='console,krig,lame,strati,wsg,zone','premier puits : sondage, console, géologue de sonde, carotte et lame : '+r.afterWell);
+  ok(r.logs===6 && r.logs2===6,'un message par outil, une seule fois ('+r.logs+', '+r.logs2+')');
+  ok(r.junior.z && r.junior.l,'les autres modes ont tout d\'emblée');
+  ok(errs.length===0,'aucune erreur JS '+errs.join('|'));
+  await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();
