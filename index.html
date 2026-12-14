@@ -8903,6 +8903,8 @@ function wlGrid(b, zoom){
   if(!H.length) return null;
   const last = H[H.length-1];
   let z0 = H[0].top;
+  { let k = 0; while(k < H.length - 1 && (H[k].role==='overburden' || H[k].role==='neutral') && !H[k].upperSys) k++;   // V5.263 : la couverture du haut monte jusqu'à la surface ; le log démarre comme avant, à son épaisseur nominale au-dessus de sa base (420 points : pas de mesure inchangé)
+    if(k > 0) z0 = Math.max(z0, H[k].top - H.slice(0, k).reduce((t,h)=>t + (h.thickness || 0), 0)); }
   let z1 = last.top + Math.min(150, last.thicknessLocal ?? last.thickness);
   if(b.td!==undefined && b.td!==null && b.td < z1) z1 = b.td;   // V5.81 : le log s'arrête à la profondeur finale du puits
   H = H.filter(h=>h.top < z1); if(!H.length) return null;
@@ -16209,20 +16211,20 @@ function _doStartGame(){
         const cands = H.map((h,i)=>({h,i})).filter(o=>o.i!==ri && (o.h.thicknessLocal??o.h.thickness)>=25);
         if(!cands.length) continue;
         // question de volume d'argile : une couche propre ou carbonatée assez argileuse (la nature de la roche est alors connue de l'énoncé)
-        const vcands = opt.vsh ? cands.filter(o=>['sandstone','limestone','dolomite'].includes(wlLithClass(o.h)) && (o.h.vshale??0) >= 18 && Math.min(o.h.top+(o.h.thicknessLocal??o.h.thickness), g.z1)-o.h.top >= 25) : [];
+        const vcands = opt.vsh ? cands.filter(o=>['sandstone','limestone','dolomite'].includes(wlLithClass(o.h)) && (o.h.vshale??0) >= 18 && Math.min(o.h.top+(o.h.thicknessLocal??o.h.thickness), g.z1)-Math.max(o.h.top, g.z0) >= 25) : [];
         // tirage par CLASSE de roche (et non par couche) : sinon les argiles, très nombreuses, reviennent une fois sur trois
         const byCls = {}; cands.forEach(o=>{ (byCls[wlLithClass(o.h)] = byCls[wlLithClass(o.h)] || []).push(o); });
         // dans une même manche, on évite de redemander la même roche en A (sinon argile, socle et sédiments meubles reviennent sans cesse)
         const fresh = Object.keys(byCls).filter(k=>!avoid.includes(k)), clsKeys = fresh.length ? fresh : Object.keys(byCls), pickCls = byCls[clsKeys[Math.floor(Math.random()*clsKeys.length)]];
         // piège : une roche compacte très résistante (sel, anhydrite, socle, calcaire serré) que l'on pourrait prendre pour des hydrocarbures
-        const tcands = opt.trap ? cands.filter(o=>{ const vt = Math.min(o.h.top+(o.h.thicknessLocal??o.h.thickness), g.z1)-o.h.top; if(vt < 25) return false; const r = readAt(g, o.h.top+vt*0.5);
+        const tcands = opt.trap ? cands.filter(o=>{ const t0 = Math.max(o.h.top, g.z0), vt = Math.min(o.h.top+(o.h.thicknessLocal??o.h.thickness), g.z1)-t0; if(vt < 25) return false; const r = readAt(g, t0+vt*0.5);
           return Math.round(r.rt) >= 30 && Math.round(r.nphi*10)/10 <= 6 && wlLithClass(o.h) !== 'shale'; }) : [];
         if(opt.trap && !tcands.length) continue;
         const A = tcands.length ? tcands[Math.floor(Math.random()*tcands.length)] : vcands.length ? vcands[Math.floor(Math.random()*vcands.length)] : pickCls[Math.floor(Math.random()*pickCls.length)];
         const q1type = tcands.length ? 'piege' : vcands.length ? 'vsh' : 'lith';
         // la portion de la couche réellement tracée s'arrête à la fin du log (z1) : le repère A doit tomber dans cette portion, sinon il sort du dessin
-        const visTh = Math.min(A.h.top + (A.h.thicknessLocal??A.h.thickness), g.z1) - A.h.top; if(visTh < 25) continue;
-        const zA = A.h.top + visTh*0.5;
+        const visT0 = Math.max(A.h.top, g.z0), visTh = Math.min(A.h.top + (A.h.thicknessLocal??A.h.thickness), g.z1) - visT0; if(visTh < 25) continue;   // V5.263 : le log peut aussi commencer sous le toit de la couche du haut
+        const zA = visT0 + visTh*0.5;
         // log et repères
         let html = wellLogHtml(b);
         const VBW=382, left=38, top=40, plotH=560, right=376, span=g.z1-g.z0;
