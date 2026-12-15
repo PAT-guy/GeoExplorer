@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.280</title>
+<title>GeoExplorer V5.281</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2649,7 +2649,14 @@ const BASIN_COLUMNS = {
   // V5.66 : bassin fluviatile (Trias continental, type Chaunoy en Paris, Statfjord, Rotliegend fluvio-éolien) : le réservoir est un grès de chenaux sinueux au milieu d'argiles de plaine d'inondation.
   fluvial: {
     sequence: ['overburden','neutral_top','seal','reservoir','neutral_mid','source','evaporite','basement'],
-    deepResProb: 0.15,
+    // V5.281 : deepResProb désactivé (était 0.15) — sans pool 'reservoir#deep' dédié (contrairement à Paris, Mer du
+    // Nord, Aquitaine et Gulf Coast), le 2e réservoir retombait sur le pool 'reservoir' normal, tiré sans vérifier
+    // son âge contre la roche-mère choisie : ~3,75 % des cartes plaçaient fl_carb (Carbonifère) au-dessus d'un
+    // réservoir plus jeune (fl_rotliegend/fl_statfjord), une inversion d'âge réelle. Aucune des 3 formations du pool
+    // 'reservoir' (Chaunoy/Trias, Statfjord, Rotliegend) n'est assez ancienne pour servir de 2e réservoir crédible
+    // sous une roche-mère carbonifère ; en inventer une nouvelle juste pour ce rôle aurait été artificiel. Décision
+    // de Guy : retirer le mécanisme plutôt que bricoler un pool ad hoc.
+    deepResProb: 0,
     thick: { overburden:[150,450], neutral_top:[150,450], seal:[100,300], reservoir:[30,90],
              neutral_mid:[80,220], source:[60,160], evaporite:[80,260] },
     pools: {
