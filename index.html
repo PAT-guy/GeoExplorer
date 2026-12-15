@@ -3242,7 +3242,7 @@ function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx){
     const pool = secPool.filter(it=>!used.has(it.id) && okAge(it));
     if(!pool.length) continue;
     const item = pool[Math.floor(rx()*pool.length)]; used.add(item.id);
-    placed.push({ p, item, thickness: 15+Math.floor(rx()*26) });
+    placed.push({ p, item, thickness: 15+Math.floor(rx()*26), secIdx: placed.length });   // V5.276 (lentilles) : identité stable (0, 1, 2…) utilisée par le champ de présence de ce réservoir précis sur la carte, indépendante de k (qui saute les hôtes sans formation d'âge compatible)
   }
   if(!placed.length) return 0;
   cols.forEach(col=>{
@@ -3257,7 +3257,7 @@ function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx){
       const pieces = [];
       resList.forEach((pl,j)=>{
         pieces.push({ ...host, role:'neutral', thickness:base, oi:host.oi, secPart:pieces.length });
-        pieces.push({ ...pl.item, role:'reservoir', thickness:pl.thickness, oi:host.oi, secRes:true, secPart:pieces.length, sk:'sec'+j,
+        pieces.push({ ...pl.item, role:'reservoir', thickness:pl.thickness, oi:host.oi, secRes:true, secPart:pieces.length, sk:'sec'+j, secIdx:pl.secIdx,
           porosity:10+Math.floor(rx()*21), permeability:Math.pow(10, rx()*3-1), vshale:5+Math.floor(rx()*21), toc:null });
       });
       pieces.push({ ...host, role:'neutral', thickness:rest-base*m, oi:host.oi, secPart:pieces.length });
@@ -3499,6 +3499,10 @@ function generateGeology(gridSize, basinType, offshore, seed){
   // motif poivre-et-sel sans signification géologique).
   const provinceField = smoothField(gridSize, Math.round(2*sizeScale), rng);
   const rngS = makeRng(seedToInt(seed+'|systemes')), sysFields = { src: smoothField(gridSize, Math.round(5*sizeScale), rngS), res: smoothField(gridSize, Math.round(4*sizeScale), rngS), seal: smoothField(gridSize, Math.round(6*sizeScale), rngS) };   // V5.80
+  // V5.276 (lentilles) : un réservoir secondaire n'existe que sur une partie de la carte, pas partout où sa
+  // couche hôte existe (sinon il serait aussi prévisible et continu que le réservoir principal). Un champ
+  // lissé par réservoir secondaire (identité secIdx), flux propre à chacun : les autres tirages ne bougent pas.
+  const lensFields = Array.from({length:secRes}, (_,k)=> smoothField(gridSize, Math.max(2, Math.round(3*sizeScale)), makeRng(seedToInt(seed+'|lentille|'+k))));
   const nProvinces = STRAT_PROVINCES.length;
 
   // Garantie : au moins un quart de la carte conserve une roche-mère profonde fonctionnelle (système classique : roche-mère sous le
@@ -3590,6 +3594,14 @@ function generateGeology(gridSize, basinType, offshore, seed){
       // Épaisseur locale de chaque couche : la colonne de la province, modulée (option « épaisseurs variables »)
       // par la structure et une dérive latérale propre à la couche. Le réservoir garde sa loi de biseau.
       const labThArr = localStrat.map((layer,i)=> i===reservoirIdx ? resThicknessLocal : layer.thickness*labThickFactor(layer.oi ?? i, x, y, gridSize, structureMap));
+      // V5.276 (lentilles) : un réservoir secondaire n'occupe qu'une partie de la carte (champ lensFields[secIdx]) ;
+      // ailleurs son épaisseur revient aux deux morceaux neutres qui l'encadrent (la découpe reste à somme constante, I2).
+      localStrat.forEach((layer,j)=>{ if(!layer.secRes) return; const lensK = lensFields[layer.secIdx]; if(!lensK) return;
+        const lens = clamp((lensK(x,y) - 0.35)/0.15, 0, 1), r = labThArr[j], perdu = r*(1-lens);
+        labThArr[j] = r - perdu;
+        if(j>0) labThArr[j-1] += perdu/2;
+        if(j<labThArr.length-1) labThArr[j+1] += perdu/2;
+      });
       let depth = Math.max(50, topOfReservoir - labThArr.slice(0,Math.max(0,reservoirIdx)).reduce((s,t)=>s+t,0));
       localStrat.forEach((layer,i)=>{
         horizons.push({ ...layer,

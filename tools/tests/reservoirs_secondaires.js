@@ -2,7 +2,9 @@
 // découpant une couche neutre existante (jamais en l'insérant) : la profondeur de la roche-mère et du
 // socle reste identique avec ou sans l'option. Jamais en hydrogène ni hélium, jamais au préréglage
 // Découverte, jamais de formation générique dans un bassin nommé (Permien seul validé pour l'instant,
-// avec les bassins génériques). Portée actuelle : voir tools/PROTOCOLE_reservoirs_secondaires_V0.1.md.
+// avec les bassins génériques). Chaque réservoir secondaire forme une lentille (absent par endroits de
+// la carte, épaisseur rendue aux deux morceaux neutres voisins). Portée actuelle : voir
+// tools/PROTOCOLE_reservoirs_secondaires_V0.1.md.
 const { chromium } = require('playwright'); const path = require('path');
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
   const pg=await br.newPage({viewport:{width:1300,height:900}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
@@ -40,6 +42,21 @@ const { chromium } = require('playwright'); const path = require('path');
     LABOPT.secres = true; menuConfig.mode='decouverte'; labOptMode='start'; labOptDraft = { ...LAB_DEFAULT_OPT, ...LAB_PRESETS.decouverte.o }; labOptValidate();
     o.secresDecouverte = LABOPT.secres;
     generateGeology(12, 'permian', false, '801'); o.decouverteHasSec = blocks[0].horizons.some(h=>h.secRes);
+    // 11. lentilles : l'épaisseur d'un réservoir secondaire varie d'un bloc à l'autre (absent par endroits),
+    // et le groupe (neutre, réservoir, neutre) d'une même hôte garde toujours la même somme (I2).
+    o.lensVaries = false; o.lensSumBad = 0;
+    menuConfig.mode='expert'; LABOPT.secres = true;   // le préréglage Découverte choisi juste au-dessus a désactivé secres
+    for(const [bt,sd] of [['random','703'],['rift','704'],['passive','705'],['foreland','706'],['permian','701'],['permian','702']]){
+      generateGeology(12, bt, false, sd);
+      const bySecIdx = new Map();
+      blocks.forEach(b=>{ const H = b.horizons;
+        H.forEach((h,j)=>{ if(!h.secRes) return;
+          if(!bySecIdx.has(h.secIdx)) bySecIdx.set(h.secIdx, []); bySecIdx.get(h.secIdx).push(h.thicknessLocal);
+          if(h.oi!==H[j-1]?.oi || h.oi!==H[j+1]?.oi) o.lensSumBad++;   // les trois morceaux doivent partager le même oi (même hôte)
+        });
+      });
+      bySecIdx.forEach(arr=>{ const min = Math.min(...arr), max = Math.max(...arr); if(max - min > 1) o.lensVaries = true; });
+    }
     // 10. sauvegarde : aller-retour identique
     LABOPT.secres = true; generateGeology(12, 'permian', false, '901');
     const before = blocks.map(b=>b.horizons.map(h=>({id:h.id, role:h.role, thickness:h.thicknessLocal ?? h.thickness, secRes:!!h.secRes, oi:h.oi})));
@@ -58,5 +75,7 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(r.decouverteHasSec===false, 'préréglage Découverte : aucun réservoir secondaire généré');
   ok(r.nSys>0 && r.sysOk, 'chaque réservoir secondaire a une entrée dans systems, probabilité plausible ('+r.nSys+')');
   ok(r.saveOk, 'sauvegarde : aller-retour identique (horizons et réservoirs secondaires)');
+  ok(r.lensVaries, 'lentille : l\'épaisseur d\'un réservoir secondaire varie d\'un bloc à l\'autre');
+  ok(r.lensSumBad===0, 'lentille : les trois morceaux d\'une même hôte partagent le même indice d\'origine ('+r.lensSumBad+')');
   ok(errs.length===0, 'aucune erreur JS '+errs.join('|'));
   await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();
