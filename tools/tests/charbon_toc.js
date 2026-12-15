@@ -13,7 +13,9 @@ const { chromium } = require('playwright'); const path = require('path');
         if(o.html.length<5){ b.fracInfo={ ...st, lat:2000, ip:0, why:st.why }; o.html.push(fracRevealHtml(b,false)); } } } }
     // quiz Rock-Eval : jamais de TOC de charbon
     let maxToc=0; for(let i=0;i<40;i++){ for(const q of window.__qz.qzGenRockeval()){ (q.facts||[]).forEach(f=>{ if(f[0]==='TOC'){ maxToc=Math.max(maxToc, parseFloat(String(f[1]).replace(',','.'))); } }); } }
-    const mm=a=>[Math.min(...a), Math.max(...a)]; return { coal:o.coal, coalToc:mm(o.coalToc), otherToc:mm(o.other), reToc:mm(o.re.map(x=>x.toc)), reHi:mm(o.re.map(x=>x.hi)), fracWhy:[...new Set(o.frac.map(f=>f.why))], fracTocOk:o.frac.every(f=>Math.abs(f.toc-f.tocLayer)<0.06 && f.thick>0), fracQ0:o.frac.every(f=>f.q===0 && f.ok===false), est:o.est, html:o.html, maxToc }; });
+    // une roche-mère profonde (charbon compris) peut avoir disparu par érosion (lacune) ; shaleTrue renvoie alors why:'absent', pas 'coal', à exclure du contrôle des valeurs réelles, qui ne vise que les charbons réellement présents.
+    const coalFrac = o.frac.filter(f=>f.why==='coal');
+    const mm=a=>[Math.min(...a), Math.max(...a)]; return { coal:o.coal, coalToc:mm(o.coalToc), otherToc:mm(o.other), reToc:mm(o.re.map(x=>x.toc)), reHi:mm(o.re.map(x=>x.hi)), fracWhy:[...new Set(o.frac.map(f=>f.why))], fracTocOk:coalFrac.length>0 && coalFrac.every(f=>Math.abs(f.toc-f.tocLayer)<0.06 && f.thick>0), fracQ0:coalFrac.every(f=>f.q===0 && f.ok===false), est:o.est, html:o.html, maxToc }; });
   ok(r.coal>50,'des charbons existent dans les cartes testées ('+r.coal+')');
   ok(r.coalToc[0]>=45 && r.coalToc[1]<=85,'TOC de la couche de charbon : 45 à 85 % '+JSON.stringify(r.coalToc));
   ok(r.otherToc[1]<=9.5,'TOC des autres roches-mères inchangé (au plus 9,5 %) '+JSON.stringify(r.otherToc));
