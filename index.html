@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.279</title>
+<title>GeoExplorer V5.280</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2377,6 +2377,11 @@ const BASIN_COLUMNS = {
         {id:'par_socle',  name:TRN('Socle hercynien','Variscan basement'), lith:TRN('Gneiss et schistes métamorphiques','Gneiss and metamorphic schists'), col:'#332218', light:'#503828'},
         {id:'par_granit', name:TRN('Socle granitique hercynien','Variscan granitic basement'), lith:TRN('Granite, imperméable','Granite, impermeable'), col:'#2D1B00', light:'#4a3010'},
       ],
+      // V5.280 : réservoirs secondaires (protocole §2.6), interlités dans les marnes du Lias et les calcaires du Bajocien.
+      'reservoir#sec': [
+        {id:'par_luxembourg', name:TRN('Grès de Luxembourg','Luxembourg sandstone'), lith:TRN('Grès fin bioturbé interlité dans les marnes du Lias','Fine bioturbated sandstone interbedded within the Lias marls'), col:'#C4863A', light:'#e0a04a'},
+        {id:'par_entroques', name:TRN('Calcaire à entroques','Crinoidal limestone'), lith:TRN('Grainstone à entroques, porosité interparticulaire modeste','Crinoidal grainstone, modest interparticle porosity'), col:'#D4A853', light:'#e8c070'},
+      ],
     },
   },
 
@@ -2584,6 +2589,11 @@ const BASIN_COLUMNS = {
       basement: [
         {id:'ns_socle', name:TRN('Socle calédonien','Caledonian basement'), lith:TRN('Gneiss et granites consolidés','Consolidated gneisses and granites'), col:'#2D1B00', light:'#4a3010'},
       ],
+      // V5.280 : réservoir secondaire (protocole §2.6), même formation que ns_westph_ss (identifiant distinct : celui-ci
+      // existait déjà comme réservoir profond via deepResProb, un autre mécanisme), interlité dans la série houillère.
+      'reservoir#sec': [
+        {id:'ns_westph_sec', name:TRN('Grès du Westphalien','Westphalian sandstone'), lith:TRN('Grès de chenal interlité dans la série houillère du Carbonifère supérieur','Channel sandstone interbedded within the Upper Carboniferous coal-bearing series'), col:'#B89058', light:'#d0a878'},
+      ],
     },
   },
 
@@ -2629,6 +2639,10 @@ const BASIN_COLUMNS = {
       basement: [
         {id:'aq_socle', name:TRN('Socle hercynien','Variscan basement'), lith:TRN('Granite et gneiss','Granite and gneiss'), col:'#2D1B00', light:'#4a3010'},
       ],
+      // V5.280 : réservoir secondaire (protocole §2.6), interlité dans les marnes du Dogger.
+      'reservoir#sec': [
+        {id:'aq_mano', name:TRN('Dolomie de Mano','Mano dolomite'), lith:TRN('Dolomie fine interlitée dans les marnes du Dogger','Fine dolomite interbedded within the Dogger marls'), col:'#B8904A', light:'#d0aa60'},
+      ],
     },
   },
 
@@ -2671,6 +2685,11 @@ const BASIN_COLUMNS = {
       ],
       basement: [
         {id:'fl_socle', name:TRN('Socle hercynien','Variscan basement'), lith:TRN('Granite et gneiss','Granite and gneiss'), col:'#2D1B00', light:'#4a3010'},
+      ],
+      // V5.280 : réservoir secondaire (protocole §2.6), faciès sans âge propre (crevasse de levée, peut se répéter à tout âge
+      // continental) : aucune entrée dans STRAT_AGE_BY_ID, comme pour la couche hôte elle-même (fl_plaine).
+      'reservoir#sec': [
+        {id:'fl_crevasse', name:TRN('Grès de levée et de crevasse','Levee and crevasse-splay sandstone'), lith:TRN('Grès fin à très fin, lamines obliques, interlité dans les argiles de plaine d\'inondation','Fine to very fine sandstone, cross-laminated, interbedded within the floodplain clays'), col:'#D0A868', light:'#e8c488'},
       ],
     },
   },
@@ -2716,6 +2735,11 @@ const BASIN_COLUMNS = {
       ],
       basement: [
         {id:'rf_socle', name:TRN('Socle précambrien','Precambrian basement'), lith:TRN('Granite et gneiss','Granite and gneiss'), col:'#2D1B00', light:'#4a3010'},
+      ],
+      // V5.280 : réservoir secondaire (protocole §2.6), faciès sans âge propre comme son hôte rf_lagon (un haut-fond
+      // oolithique peut apparaître à tout âge dans une plate-forme carbonatée) : aucune entrée dans STRAT_AGE_BY_ID.
+      'reservoir#sec': [
+        {id:'rf_oolithe', name:TRN('Grainstone de haut-fond oolithique','Oolitic shoal grainstone'), lith:TRN('Grainstone oolitique de haut-fond, porosité interparticulaire, interlité dans les carbonates de lagon','Oolitic shoal grainstone, interparticle porosity, interbedded within the lagoon carbonates'), col:'#D8B468', light:'#ecc880'},
       ],
     },
   },
@@ -2763,6 +2787,11 @@ const BASIN_COLUMNS = {
       ],
       basement: [
         {id:'gc_socle', name:TRN('Socle de rift','Rift basement'), lith:TRN('Granite et roches volcaniques','Granite and volcanic rocks'), col:'#2D1B00', light:'#4a3010'},
+      ],
+      // V5.280 : réservoirs secondaires (protocole §2.6), interlités dans les marnes du Crétacé.
+      'reservoir#sec': [
+        {id:'gc_woodbine', name:TRN('Grès du Woodbine','Woodbine sandstone'), lith:TRN('Grès deltaïque du Crétacé interlité dans les marnes','Cretaceous deltaic sandstone interbedded within the marls'), col:'#C4863A', light:'#e0a04a'},
+        {id:'gc_tuscaloosa', name:TRN('Grès du Tuscaloosa','Tuscaloosa sandstone'), lith:TRN('Grès fluvio-deltaïque du Crétacé interlité dans les marnes','Cretaceous fluvio-deltaic sandstone interbedded within the marls'), col:'#D0A868', light:'#e8c488'},
       ],
     },
   },
@@ -3286,7 +3315,13 @@ function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx, unconf){
     placed.forEach(pl=>{ if(!byHost.has(pl.p)) byHost.set(pl.p, []); byHost.get(pl.p).push(pl); });
     [...byHost.keys()].sort((a,b)=>b-a).forEach(p=>{   // du plus profond au moins profond : les indices p plus bas restent valides pendant la boucle
       const host = col[p]; if(!host) return;
-      const resList = byHost.get(p), m = resList.length, T = host.thickness, sumR = resList.reduce((s,r)=>s+r.thickness,0), above = resList[0].above;
+      // V5.280 : l'éligibilité d'âge a été décidée une fois sur ref=cols[0], mais une province peut avoir tiré, pour
+      // ce même rôle neutre, une autre formation du pool (ex. gc_austin vs gc_cret_marl) dont l'âge diffère. Revérifier
+      // ici contre l'hôte RÉEL de cette colonne (I5) : un réservoir incompatible avec lui n'y est tout simplement pas posé.
+      const hostAge = layerAge(host);
+      const resList = byHost.get(p).filter(pl=>{ if(!hostAge) return true; const fa = layerAge(pl.item); if(!fa) return true; return Math.max(fa.from,fa.to) >= Math.min(hostAge.from,hostAge.to) && Math.min(fa.from,fa.to) <= Math.max(hostAge.from,hostAge.to); });
+      if(!resList.length) return;
+      const m = resList.length, T = host.thickness, sumR = resList.reduce((s,r)=>s+r.thickness,0), above = resList[0].above;
       if(!above && T < sumR + 15*(m+1)) return;   // en dessous seulement : pas assez d'épaisseur pour séparer proprement, hôte laissée intacte ici (au-dessus, déjà vérifié pour toutes les provinces plus haut)
       const rest = T - sumR, base = Math.floor(rest/(m+1));
       const pieces = [];
@@ -12371,13 +12406,25 @@ const STAGES = [   // [motif, nom fr, nom en, début Ma (base), fin Ma (toit)] :
 ];
 const STRAT_AGE_BY_ID = {   // formations nommées : étage et fourchette en Ma
   par_oolithe:[168,166,'Bathonien','Bathonian'], par_calloxf:[166,157,'Callovien-Oxfordien','Callovian-Oxfordian'], par_oxf:[164,157,'Oxfordien','Oxfordian'], par_dolomie:[175,161,'Jurassique moyen (Dogger)','Middle Jurassic (Dogger)'], par_calc_frac:[175,161,'Jurassique moyen (Dogger)','Middle Jurassic (Dogger)'], par_bajocien:[171,168,'Bajocien','Bajocian'], par_toarcien:[183,174,'Toarcien','Toarcian'], par_tert:[66,2.6,'Tertiaire','Tertiary'], par_socle:[360,300,'Socle hercynien','Hercynian basement'], par_granit:[360,300,'Socle hercynien','Hercynian basement'],
+  // V5.280 : hôte sans âge avant, signalé à Guy (protocole §2.6) ; validé en ajoutant un âge réel (Lias, Jurassique inférieur).
+  par_lias_marne:[201,174,'Lias (Jurassique inférieur)','Lias (Early Jurassic)'], par_luxembourg:[201,191,'Hettangien-Sinémurien','Hettangian-Sinemurian'], par_entroques:[170,168,'Bajocien','Bajocian'],
   prm_ogallala:[12,2,'Miocène-Pliocène','Miocene-Pliocene'], prm_dockum:[237,201,'Trias supérieur','Late Triassic'], prm_salado:[260,252,'Permien supérieur (Ochoan)','Late Permian (Ochoan)'], prm_castile:[260,252,'Permien supérieur (Ochoan)','Late Permian (Ochoan)'], prm_rustler:[260,252,'Permien supérieur (Ochoan)','Late Permian (Ochoan)'], prm_rustler_a:[260,252,'Permien supérieur (Ochoan)','Late Permian (Ochoan)'], prm_cherry:[273,260,'Permien moyen (Guadalupien)','Middle Permian (Guadalupian)'], prm_brushy:[273,260,'Permien moyen (Guadalupien)','Middle Permian (Guadalupian)'], prm_bellcanyon:[273,260,'Permien moyen (Guadalupien)','Middle Permian (Guadalupian)'], prm_bonespring:[283,273,'Permien inférieur (Léonardien)','Early Permian (Leonardian)'], prm_bs_sand:[283,273,'Permien inférieur (Léonardien)','Early Permian (Leonardian)'], prm_avalon:[283,273,'Permien inférieur (Léonardien)','Early Permian (Leonardian)'], prm_wolfcamp:[299,283,'Permien inférieur (Wolfcampien)','Early Permian (Wolfcampian)'], prm_barnett:[359,323,'Mississippien','Mississippian'],
   ns_kimm:[157,152,'Kimméridgien','Kimmeridgian'], ns_draupne:[157,145,'Jurassique supérieur','Late Jurassic'], ns_brent:[174,166,'Jurassique moyen','Middle Jurassic'], ns_fulmar:[163,152,'Jurassique supérieur','Late Jurassic'], ns_dunlin:[199,174,'Jurassique inférieur','Early Jurassic'], ns_drake:[191,183,'Jurassique inférieur (Pliensbachien-Toarcien)','Early Jurassic (Pliensbachian-Toarcian)'], ns_statfjord:[210,199,'Trias supérieur-Jurassique inférieur','Late Triassic-Early Jurassic'], ns_skagerrak:[247,201,'Trias','Triassic'], ns_cenozoic:[66,0,'Cénozoïque','Cenozoic'], ns_glacio:[2.6,0,'Quaternaire','Quaternary'], ns_socle:[490,390,'Socle calédonien','Caledonian basement'],
+  // V5.280 : hôtes de la variante « sud_gaz » sans âge avant, ajoutés pour que l'invariant d'âge (I5) s'applique au nouveau réservoir secondaire.
+  // ns_westph_sec resserré au Westphalien terminal (test age_inversion : son hôte le plus fréquent, ns_stephanien, suit immédiatement).
+  ns_carb_sup:[315,299,'Carbonifère supérieur','Late Carboniferous'], ns_stephanien:[307,299,'Carbonifère supérieur (Stéphanien)','Late Carboniferous (Stephanian)'], ns_westph_sec:[310,307,'Carbonifère supérieur (Westphalien terminal)','Late Carboniferous (late Westphalian)'], ns_cook:[187,180,'Pliensbachien-Toarcien','Pliensbachian-Toarcian'], ns_johansen:[195,190,'Sinémurien','Sinemurian'],
   aq_landes:[5.3,0,'Plio-Quaternaire','Plio-Quaternary'], aq_calc_tert:[56,23,'Éocène-Oligocène','Eocene-Oligocene'], aq_keuper:[237,201,'Trias supérieur (Keuper)','Late Triassic (Keuper)'], aq_keuper_mix:[237,201,'Trias supérieur (Keuper)','Late Triassic (Keuper)'], aq_socle:[360,300,'Socle hercynien','Hercynian basement'],
+  // V5.280 : hôte sans âge avant, ajouté (Dogger, Jurassique moyen) pour la dolomie de Mano (§2.6, ligne « à vérifier » validée par Guy).
+  // aq_mud_jur (l'autre alternative du même rôle neutre) n'avait pas d'entrée propre : son âge venait du filet de secours
+  // texte-vers-étage de layerAge (« Jurassique » générique, 201-145), trop large pour l'invariant d'âge (I5) une fois
+  // aq_mano intercalé. Même fenêtre que aq_marne_neo (Dogger) : les deux alternatives représentent le même intervalle.
+  aq_marne_neo:[174,161,'Dogger (Jurassique moyen)','Dogger (Middle Jurassic)'], aq_mud_jur:[174,161,'Dogger (Jurassique moyen)','Dogger (Middle Jurassic)'], aq_mano:[171,166,'Dogger (Bathonien)','Dogger (Bathonian)'],
   fl_loess:[2.6,0,'Quaternaire','Quaternary'], fl_keup_arg:[237,201,'Trias supérieur (Keuper)','Late Triassic (Keuper)'], fl_statfjord:[210,199,'Trias supérieur-Jurassique inférieur','Late Triassic-Early Jurassic'], fl_toarc:[183,174,'Toarcien','Toarcian'], fl_keuper:[237,201,'Trias supérieur (Keuper)','Late Triassic (Keuper)'], fl_socle:[360,300,'Socle hercynien','Hercynian basement'],
   rf_salina:[433,419,'Silurien','Silurian'],
   rf_glac:[2.6,0,'Quaternaire','Quaternary'], rf_marne_sup:[359,323,'Mississippien','Mississippian'], rf_shale_ireton:[383,372,'Dévonien supérieur (Frasnien)','Late Devonian (Frasnian)'], rf_lagon:[393,372,'Dévonien','Devonian'], rf_dolo_t:[393,372,'Dévonien','Devonian'], rf_sel:[393,383,'Dévonien moyen','Middle Devonian'], rf_evap:[393,383,'Dévonien moyen','Middle Devonian'],
   gc_pleisto:[2.6,0.012,'Pléistocène','Pleistocene'], gc_holo:[0.012,0,'Holocène','Holocene'], gc_plio:[5.3,2.6,'Pliocène','Pliocene'], gc_plio2:[5.3,2.6,'Pliocène','Pliocene'], gc_olig_shale:[23,20,'Miocène inférieur (Aquitanien)','Early Miocene (Aquitanian)'], gc_austin:[89,83,'Crétacé supérieur (Coniacien-Santonien)','Late Cretaceous (Coniacian-Santonian)'], gc_smackover:[163,157,'Oxfordien','Oxfordian'], gc_smack_ls:[163,157,'Oxfordien','Oxfordian'], gc_haynesville:[157,152,'Kimméridgien','Kimmeridgian'], gc_eagleford:[94,90,'Crétacé supérieur (Cénomanien-Turonien)','Late Cretaceous (Cenomanian-Turonian)'], gc_louann:[166,163,'Jurassique moyen (Callovien)','Middle Jurassic (Callovian)'], gc_norphlet:[163,157,'Oxfordien','Oxfordian'], gc_socle:[539,250,'Socle de rift (antérieur à l\'ouverture triasique)','Rift basement (older than the Triassic opening)'],
+  // V5.280 : hôte sans âge avant, signalé à Guy (protocole §2.6) ; validé en ajoutant un âge réel (Cénomanien-Turonien, cohérent avec Woodbine et Tuscaloosa).
+  gc_cret_marl:[100,90,'Crétacé supérieur (Cénomanien-Turonien)','Late Cretaceous (Cenomanian-Turonian)'], gc_woodbine:[96,93,'Cénomanien','Cenomanian'], gc_tuscaloosa:[95,90,'Cénomanien-Turonien','Cenomanian-Turonian'],
   h2_alluv:[0.012,0,'Holocène','Holocene'], h2_silt:[1000,539,'Néoprotérozoïque','Neoproterozoic'], h2_gres:[1000,539,'Néoprotérozoïque','Neoproterozoic'], h2_argil:[2500,539,'Protérozoïque','Proterozoic'], h2_dolo:[2500,539,'Protérozoïque','Proterozoic'], he_karoo:[300,180,'Carbonifère-Jurassique (Karoo)','Carboniferous-Jurassic (Karoo)'], he_silt:[539,252,'Paléozoïque','Paleozoic'], he_granite:[3000,2500,'Archéen','Archean'], he_gneiss:[3500,2500,'Archéen','Archean'], he_craton:[3500,2500,'Archéen','Archean'],
 };
 const PERIODS = [[0,2.6,'Quaternaire','Quaternary'],[2.6,23,'Néogène','Neogene'],[23,66,'Paléogène','Paleogene'],[66,145,'Crétacé','Cretaceous'],[145,201,'Jurassique','Jurassic'],[201,252,'Trias','Triassic'],[252,299,'Permien','Permian'],[299,359,'Carbonifère','Carboniferous'],[359,419,'Dévonien','Devonian'],[419,539,'Paléozoïque ancien','Early Paleozoic'],[539,2500,'Protérozoïque','Proterozoic']];
