@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.278</title>
+<title>GeoExplorer V5.279</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -11873,10 +11873,21 @@ function guideEV(b){
   const q = b.estimate.quality ?? 50;
   const estProd = prodIdx(q, nomRes?.thickness||40, undefined, drillDepthEstimate(b)*0.0098)*METHODS.vertical.prodMult*prodSite(b)*resProdMult();
   const cum = projectWell(estProd, G.price, b.isOffshore, b.estimate.isGas, 0, 120).cum;
+  // V5.279 : valeur d'un side-track sur un système superposé (réservoir secondaire V5.276/277 inclus), s'il est
+  // visible par la sismique (même condition que systemsHtml). Pondérée par la probabilité que le puits principal
+  // produise (sans elle, pas de puits à dévier) ; optionnalité du side-track lui-même (on ne le ferait pas à perte).
+  let secBonus = 0;
+  if(Array.isArray(b.systems) && b.studies.some(s=>s.type==='seismic2d' || s.type==='seismic3d')){
+    b.systems.forEach(sq=>{ if(sq.thick<3) return;
+      const est = sysEstimate(b, sq), prodQ = prodIdx(sq.quality, sq.thick)*(PROD_BASE_SIDETRACK/PROD_BASE)*prodSite(b);
+      const cumQ = projectWell(prodQ, G.price, b.isOffshore, sq.gas, 0, 120).cum, costQ = sq.top*EQUIPMENT.standard.costM*0.45*siteCost(b);
+      secBonus += Math.max(0, est.p*cumQ - costQ);
+    });
+  }
   let best = null;
   eqs.forEach(([k,e])=>{
-    const cost = depth*e.costM*METHODS.vertical.costMult*siteCost(b);
-    const ev = b.estimate.prob*eqReliability(e, depth)*cum - cost;
+    const cost = depth*e.costM*METHODS.vertical.costMult*siteCost(b), pMain = b.estimate.prob*eqReliability(e, depth);
+    const ev = pMain*(cum + secBonus) - cost;
     if(!best || ev>best.ev) best = {ev, cost, equip:k};
   });
   return best;
