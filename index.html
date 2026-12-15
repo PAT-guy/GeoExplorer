@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.274</title>
+<title>GeoExplorer V5.275</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -2984,17 +2984,17 @@ function buildStratigraphy(basinType, rng, nVariants=1){
     seq.splice(at+1, 0, bc?.pools?.['reservoir#deep'] ? 'reservoir#deep' : 'reservoir');
   }
 
-  // V5.274 : 1 à 3 couches neutres supplémentaires (grès compact, calcaire argileux, craie, siltite…)
-  // s'insèrent à des positions tirées au hasard dans la colonne, DANS TOUS LES BASSINS (nommés compris :
-  // avant, seuls les bassins génériques en recevaient, et jamais moins qu'une). Avant, la colonne gardait
-  // toujours le même squelette de 7 à 9 couches (surface, couverture, réservoir, roche-mère, socle) et
-  // seules les lithologies changeaient : toutes les coupes d'un même bassin se ressemblaient trop. On ne
-  // coupe jamais la paire couverture-réservoir : la couverture doit rester directement au contact du
-  // réservoir. Les lithologies d'intercalaire viennent du pool générique (neutral_top/neutral_mid), pas
-  // d'une liste propre à chaque bassin : les y nommer tous dépasserait la portée de ce changement.
-  {
+  // Intercalaires : dans les bassins génériques, 0 à 3 couches neutres supplémentaires (grès compact,
+  // calcaire argileux, craie, siltite…) s'insèrent à des positions tirées au hasard dans la colonne. Avant, la
+  // colonne gardait toujours le même squelette de 7 à 9 couches (surface, couverture, réservoir, roche-mère,
+  // socle) et seules les lithologies changeaient : toutes les coupes se ressemblaient. On ne coupe jamais la paire
+  // couverture-réservoir : la couverture doit rester directement au contact du réservoir.
+  // V5.274 avait étendu ceci à tous les bassins (nommés compris) et garanti au moins une couche en plus, mais
+  // cassait la contiguïté couverture-réservoir sur certaines provinces et décalait la profondeur de la roche-mère ;
+  // retiré en V5.275, repris sous la forme des réservoirs secondaires (voir tools/PROTOCOLE_reservoirs_secondaires_V0.1.md).
+  if(!bc){
     const roll = rng();
-    const nExtra = roll < 0.45 ? 1 : roll < 0.8 ? 2 : 3;
+    const nExtra = roll < 0.2 ? 0 : roll < 0.5 ? 1 : roll < 0.8 ? 2 : 3;
     for(let k=0; k<nExtra; k++){
       const key = (rng() < 0.5 ? 'neutral_top' : 'neutral_mid') + '#x' + k;
       const slots = [];
@@ -3053,7 +3053,7 @@ function buildStratigraphy(basinType, rng, nVariants=1){
     // couche reste réservé dans la séquence, ce qui préserve la corrélation de la coupe.
     // Réservoir, roche-mère, couverture et évaporites ne sont jamais supprimés.
     if(i > 0) col.forEach((l, j)=>{
-      if(baseOf(seq[j]).startsWith('neutral') && !seq[j].includes('#x') && rng() < 0.15){ l.thickness = 0; l.hiatus = true; }
+      if(baseOf(seq[j]).startsWith('neutral') && rng() < 0.15){ l.thickness = 0; l.hiatus = true; }
       // roche-mère profonde absente de certaines provinces (milieu de dépôt sans matière organique) : ces zones ne génèrent rien
       // par elles-mêmes. generateGeology garantit qu'une part suffisante de la carte la conserve.
       else if(l.deepSource && rng() < 0.5){ l.thicknessOrig = l.thickness; l.thickness = 0; l.hiatus = true; }
