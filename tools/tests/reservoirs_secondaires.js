@@ -41,8 +41,9 @@ const { chromium } = require('playwright'); const path = require('path');
     // 2. jamais en hydrogène ni hélium
     for(const bt of ['hydrogen','helium']) for(let s=1;s<=6;s++){ generateGeology(12, bt, false, s*131+7); if(blocks[0].horizons.some(h=>h.secRes)) o.hydHel++; }
     // 4 et 5. invariants : profondeur de la roche-mère et du socle, et les 4 facteurs du système principal, identiques avec ou sans l'option
-    // (498, 1953 : graines qui placent un réservoir secondaire AU-DESSUS du réservoir principal, cf. test 12)
-    for(const [bt,sd] of [['permian','701'],['permian','702'],['random','703'],['rift','704'],['random',498],['rift',1953]]){
+    // (498, 1953 : graines qui placent un réservoir secondaire AU-DESSUS du réservoir principal, cf. test 12 ; foreland/2103 : la
+    // province 0 elle-même est celle qui se fait découper, cas qui a révélé le bug jd/jdOf de la garantie de roche-mère profonde)
+    for(const [bt,sd] of [['permian','701'],['permian','702'],['random','703'],['rift','704'],['random',498],['rift',1953],['foreland',2103]]){
       LABOPT.secres = false; generateGeology(12, bt, false, sd); const off = blocks.map(b=>({ p:b.trueProbability, q:b.trueQuality, tr:b.trapFactor, t:b.topOfReservoir, sr:b.srcFactor, rf:b.resFactor, sl:b.sealFactor,
         src: b.horizons.findLast(h=>h.role==='source' && !h.lowerSys)?.top, soc: b.horizons.findLast(h=>h.role==='basement')?.top }));
       LABOPT.secres = true;  generateGeology(12, bt, false, sd); const on  = blocks.map(b=>({ p:b.trueProbability, q:b.trueQuality, tr:b.trapFactor, t:b.topOfReservoir, sr:b.srcFactor, rf:b.resFactor, sl:b.sealFactor,

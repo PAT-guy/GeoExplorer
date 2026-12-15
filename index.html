@@ -3560,12 +3560,16 @@ function generateGeology(gridSize, basinType, offshore, seed){
 
   // Garantie : au moins un quart de la carte conserve une roche-mère profonde fonctionnelle (système classique : roche-mère sous le
   // réservoir, couverture au-dessus). Les provinces sans roche-mère profonde restent possibles (variété, zones stériles), mais pas partout.
-  { const jd = STRAT.findIndex(l=>l.deepSource);
+  { const jdRaw = STRAT.findIndex(l=>l.deepSource), jd = jdRaw>=0 ? (STRAT[jdRaw].oi ?? jdRaw) : -1;
     // V5.276 : un réservoir secondaire découpe une couche hôte dans certaines provinces seulement, ce qui
-    // décale leurs indices de couche au-delà du point de découpe. jd (indice dans STRAT, province 0) ne
-    // vaut donc plus pour les provinces modifiées : on retrouve la roche-mère profonde par son indice
-    // d'origine (oi) dans chaque province, jamais par l'indice brut jd.
-    const jdOf = col => col===STRAT ? jd : (jd>=0 ? col.findIndex(l=>l.oi===jd || (l.oi===undefined && l===col[jd])) : -1);
+    // décale leurs indices de couche au-delà du point de découpe. jdRaw (indice brut dans STRAT, province 0,
+    // après découpe éventuelle de CETTE province) ne vaut donc plus pour les autres provinces : on retrouve
+    // la roche-mère profonde par son indice d'origine (oi, jd) dans chaque province. Bug V5.276 corrigé en
+    // V5.277 (trouvé en mesurant plus de bassins/graines que les invariants testés jusque-là) : jd était
+    // jusqu'ici jdRaw lui-même, correct seulement tant que la province 0 n'était jamais celle qui se faisait
+    // découper (jdRaw == oi dans ce cas) ; dès qu'elle l'est, jdRaw est un indice post-découpe, pas un oi, et
+    // chercher `l.oi===jdRaw` dans une autre province non découpée tombait sur la mauvaise couche.
+    const jdOf = col => col===STRAT ? jdRaw : (jd>=0 ? col.findIndex(l=>l.oi===jd || (l.oi===undefined && l===col[jd])) : -1);
     if(jd>=0 && STRAT_PROVINCES.some(col=>{ const j=jdOf(col); return j>=0 && col[j]?.hiatus; })){
       const cnt = new Array(nProvinces).fill(0);
       for(let y=0;y<gridSize;y++) for(let x=0;x<gridSize;x++){
