@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.276</title>
+<title>GeoExplorer V5.277</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3110,6 +3110,7 @@ function seedToInt(seed){
 
 let STRAT = []; // colonne de référence = province 0 (legs code qui suppose une seule colonne)
 let STRAT_PROVINCES = []; // toutes les provinces lithostratigraphiques de la partie
+let LAST_UNCONF = null; // discordance de la dernière carte générée (ou null), exposée pour les tests (V5.277)
 let blocks = [];
 let GS = 12; // grid size courant
 
@@ -3218,53 +3219,87 @@ function addUpperSystem(cols, basinType, seed, iu){
 // bassins nommés n'ont pas encore de formation validée pour ce rôle et reçoivent 0 réservoir secondaire.
 // Flux aléatoire propre (rx) : les autres tirages de la graine ne bougent pas, donc le système principal
 // (empreintes de tools/tests/systemes_superposes.js) reste strictement inchangé.
-function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx){
-  if(!LABOPT.secres || RESOURCE_BASINS[basinType] || reservoirIdx<0) return 0;
+// unconf : la discordance de la carte (ou null), pour exclure la découpe au-dessus de ce cas (V5.277, voir §3.2
+// du protocole). Renvoie { added, reservoirIdx } : reservoirIdx ne change que si un réservoir est ajouté
+// AU-DESSUS du principal, et alors identiquement dans toutes les provinces (voir plus bas, pourquoi).
+function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx, unconf){
+  if(!LABOPT.secres || RESOURCE_BASINS[basinType] || reservoirIdx<0) return {added:0, reservoirIdx};
   const rx = makeRng(seedToInt(seed+'|reservoirs-secondaires'));
-  const u = rx(), n = u<0.25 ? 0 : u<0.60 ? 1 : u<0.85 ? 2 : 3;
-  if(n===0) return 0;
   const bc = BASIN_COLUMNS[basinType] || null;
   const secPool = bc ? (bc.pools?.['reservoir#sec'] || null) : (buildStratigraphy.pools?.['reservoir#sec'] || null);
-  if(!secPool || !secPool.length) return 0;
-  const ref = cols[0], bi = ref.findLastIndex(l=>l.role==='basement');
-  const cand = [];
-  for(let p=reservoirIdx+1; p<(bi<0?ref.length:bi); p++){
-    const l = ref[p]; if(!l || l.role!=='neutral' || l.lowerSys || l.upperSys) continue;
-    if(cols.some(c=>c[p]?.hiatus)) continue;
-    cand.push(p);
+  if(!secPool || !secPool.length) return {added:0, reservoirIdx};
+  const ref = cols[0], bi = ref.findLastIndex(l=>l.role==='basement'), used = new Set(), placed = [];
+  const okAgeOf = p => { const hostAge = layerAge(ref[p]); return it=>{ if(!hostAge) return true; const fa = layerAge(it); if(!fa) return true; return Math.max(fa.from,fa.to) >= Math.min(hostAge.from,hostAge.to) && Math.min(fa.from,fa.to) <= Math.max(hostAge.from,hostAge.to); }; };
+
+  // ── Sous le réservoir principal (V5.276) : la découpe peut s'appliquer province par province (une hôte trop
+  // mince dans l'une n'empêche pas les autres), parce que reservoirIdx reste valide partout : rien n'est inséré
+  // avant lui, donc son indice ne bouge jamais, même dans une province modifiée.
+  const u = rx(), n = u<0.25 ? 0 : u<0.60 ? 1 : u<0.85 ? 2 : 3;
+  if(n>0){
+    const cand = [];
+    for(let p=reservoirIdx+1; p<(bi<0?ref.length:bi); p++){
+      const l = ref[p]; if(!l || l.role!=='neutral' || l.lowerSys || l.upperSys) continue;
+      if(cols.some(c=>c[p]?.hiatus)) continue;
+      cand.push(p);
+    }
+    for(let k=0; k<n && cand.length; k++){
+      const p = cand[Math.floor(rx()*cand.length)];
+      const pool = secPool.filter(it=>!used.has(it.id) && okAgeOf(p)(it));
+      if(!pool.length) continue;
+      const item = pool[Math.floor(rx()*pool.length)]; used.add(item.id);
+      placed.push({ p, item, thickness: 15+Math.floor(rx()*26), secIdx: placed.length, above:false });   // V5.276 (lentilles) : identité stable (0, 1, 2…) utilisée par le champ de présence de ce réservoir précis sur la carte, indépendante de k (qui saute les hôtes sans formation d'âge compatible)
+    }
   }
-  if(!cand.length) return 0;
-  const used = new Set(), placed = [];
-  for(let k=0; k<n && cand.length; k++){
-    const p = cand[Math.floor(rx()*cand.length)];
-    const hostAge = layerAge(ref[p]);
-    const okAge = it=>{ if(!hostAge) return true; const fa = layerAge(it); if(!fa) return true; return Math.max(fa.from,fa.to) >= Math.min(hostAge.from,hostAge.to) && Math.min(fa.from,fa.to) <= Math.max(hostAge.from,hostAge.to); };
-    const pool = secPool.filter(it=>!used.has(it.id) && okAge(it));
-    if(!pool.length) continue;
-    const item = pool[Math.floor(rx()*pool.length)]; used.add(item.id);
-    placed.push({ p, item, thickness: 15+Math.floor(rx()*26), secIdx: placed.length });   // V5.276 (lentilles) : identité stable (0, 1, 2…) utilisée par le champ de présence de ce réservoir précis sur la carte, indépendante de k (qui saute les hôtes sans formation d'âge compatible)
+
+  // ── Au-dessus du réservoir principal (V5.277) : jamais sur une carte à discordance (unconf.iu décalerait
+  // lui aussi, et c'est un second niveau de risque non traité ici). Un seul réservoir au plus, et seulement si
+  // CHAQUE province a assez d'épaisseur à cette hôte : reservoirIdx est relu à une vingtaine d'endroits de
+  // generateGeology en supposant la même valeur dans toutes les provinces (toit, biseau, failles aveugles…) ;
+  // une découpe qui ne réussirait que dans certaines le rendrait faux pour les autres. Appliquée partout à
+  // la fois, l'indice se décale une seule fois, globalement, comme le fait déjà unconf.iu += upperSys.
+  let aboveShift = 0;
+  if(!unconf && reservoirIdx>1 && rx()<0.35){
+    const candAbove = [];
+    for(let p=0; p<reservoirIdx-1; p++){
+      const l = ref[p]; if(!l || l.role!=='neutral' || l.lowerSys || l.upperSys) continue;
+      if(cols.some(c=>c[p]?.hiatus)) continue;
+      candAbove.push(p);
+    }
+    if(candAbove.length){
+      const p = candAbove[Math.floor(rx()*candAbove.length)];
+      const pool = secPool.filter(it=>!used.has(it.id) && okAgeOf(p)(it));
+      if(pool.length){
+        const item = pool[Math.floor(rx()*pool.length)], thickness = 15+Math.floor(rx()*26);
+        if(cols.every(c=>(c[p]?.thickness ?? 0) >= thickness + 15*2)){   // assez d'épaisseur PARTOUT, sinon on n'y touche pas du tout
+          used.add(item.id);
+          placed.push({ p, item, thickness, secIdx: placed.length, above:true });
+          aboveShift = 2;   // un hôte devient (neutre, réservoir, neutre) : +2 couches, pareil dans toutes les provinces
+        }
+      }
+    }
   }
-  if(!placed.length) return 0;
+
+  if(!placed.length) return {added:0, reservoirIdx};
   cols.forEach(col=>{
     col.forEach((l,i)=>{ if(l.oi===undefined) l.oi = i; });   // indice d'origine : la découpe ne doit pas changer la variation locale de ce qui l'entoure (labThickFactor)
     const byHost = new Map();
     placed.forEach(pl=>{ if(!byHost.has(pl.p)) byHost.set(pl.p, []); byHost.get(pl.p).push(pl); });
     [...byHost.keys()].sort((a,b)=>b-a).forEach(p=>{   // du plus profond au moins profond : les indices p plus bas restent valides pendant la boucle
       const host = col[p]; if(!host) return;
-      const resList = byHost.get(p), m = resList.length, T = host.thickness, sumR = resList.reduce((s,r)=>s+r.thickness,0);
-      if(T < sumR + 15*(m+1)) return;   // pas assez d'épaisseur pour séparer proprement : hôte laissée intacte ici
+      const resList = byHost.get(p), m = resList.length, T = host.thickness, sumR = resList.reduce((s,r)=>s+r.thickness,0), above = resList[0].above;
+      if(!above && T < sumR + 15*(m+1)) return;   // en dessous seulement : pas assez d'épaisseur pour séparer proprement, hôte laissée intacte ici (au-dessus, déjà vérifié pour toutes les provinces plus haut)
       const rest = T - sumR, base = Math.floor(rest/(m+1));
       const pieces = [];
       resList.forEach((pl,j)=>{
         pieces.push({ ...host, role:'neutral', thickness:base, oi:host.oi, secPart:pieces.length });
-        pieces.push({ ...pl.item, role:'reservoir', thickness:pl.thickness, oi:host.oi, secRes:true, secPart:pieces.length, sk:'sec'+j, secIdx:pl.secIdx,
+        pieces.push({ ...pl.item, role:'reservoir', thickness:pl.thickness, oi:host.oi, secRes:true, secPart:pieces.length, sk:'sec'+j, secIdx:pl.secIdx, aboveMain:pl.above,
           porosity:10+Math.floor(rx()*21), permeability:Math.pow(10, rx()*3-1), vshale:5+Math.floor(rx()*21), toc:null });
       });
       pieces.push({ ...host, role:'neutral', thickness:rest-base*m, oi:host.oi, secPart:pieces.length });
       col.splice(p, 1, ...pieces);
     });
   });
-  return placed.length;
+  return {added:placed.length, reservoirIdx:reservoirIdx+aboveShift};
 }
 // probabilité de succès d'un système : le produit de Rose du jeu, comme le système principal
 function systemProb(trap, res, seal, src){ return roseP(trap, res, seal, src); }
@@ -3280,9 +3315,19 @@ function computeSystems(H, ri0, c){
     if(ri===ri0 || h.role!=='reservoir' || th(h)<3) return;
     const gen = (si, dir)=>{ const sh = H[si], pt = 14 + sh.top*c.exhumation/1000*c.gradient, mu = pt<60 ? .05 : pt<=150 ? clamp(1-Math.abs(pt-105)/45,.15,1) : clamp(.8-(pt-150)/180,.3,.8), cls = pt<60 ? 'Immature' : pt<=150 ? 'Fenêtre à huile' : 'Surmature (gaz)';
       return { si, dir, cls, gas: cls==='Surmature (gaz)', g: clamp(.1 + fSrc*.85, .02, .9)*mu*(dir==='montante' ? 1 : 0.55) }; };
-    let best = null;
-    for(let j=ri+1;j<H.length;j++){ if(H[j].role==='seal' && th(H[j])>5) break; if(isSrc(j)){ best = gen(j,'montante'); break; } }       // une couverture entre la roche-mère et le réservoir bloque la charge montante
+    let best = null, sealBreakAt = -1;
+    for(let j=ri+1;j<H.length;j++){ if(H[j].role==='seal' && th(H[j])>5){ sealBreakAt = j; break; } if(isSrc(j)){ best = gen(j,'montante'); break; } }       // une couverture entre la roche-mère et le réservoir bloque la charge montante
     for(let j=ri-1;j>=0;j--) if(isSrc(j)){ const g2 = gen(j,'descendante'); if(!best || g2.g > best.g) best = g2; break; }
+    // V5.277 : fuite de charge par faille. Un réservoir secondaire AU-DESSUS du réservoir principal, dont la
+    // couverture normale bloque toute charge montante (sealBreakAt), peut quand même recevoir, via une faille
+    // de rejet notable, une part de ce qui charge le réservoir principal (sa roche-mère, cherchée pareil que
+    // pour lui). Jamais en dessous (ri>ri0) : la roche-mère y est déjà directement accessible sans faille.
+    if(!best && ri<ri0 && sealBreakAt>=0 && Math.abs(c.faultThrow||0)>20){
+      let mainSrc = null;   // même priorité que pour un réservoir ordinaire : la roche-mère profonde (montante) d'abord, classique, celle que sourceIdx désigne déjà comme « la plus profonde »
+      for(let j=ri0+1;j<H.length;j++){ if(H[j].role==='seal'&&th(H[j])>5) break; if(isSrc(j)){ mainSrc = gen(j,'montante'); break; } }
+      if(!mainSrc) for(let j=ri0-1;j>=0;j--) if(isSrc(j)){ mainSrc = gen(j,'descendante'); break; }
+      if(mainSrc){ const leak = clamp(Math.abs(c.faultThrow||0)/150, 0, 1)*0.5; best = { ...mainSrc, dir:'faille', g: Math.max(mainSrc.g*leak, 0.03) }; }   // trouver une roche-mère par la faille, même atténuée, vaut toujours mieux que n'en trouver aucune (floor 'aucune' = 0.02)
+    }
     if(!best) best = { si:-1, dir:'aucune', cls:'Immature', gas:false, g:0.02 };
     const above = ri>0 ? H[ri-1] : null,
       sealLith = above && above.role==='seal' ? (/anhydrit|gypse|halite|évaporit|\bsel\b/i.test(`${FRN(above.name)} ${FRN(above.lith)||''}`) ? 1.18 : clamp(1 + ((above.vshale ?? 77) - 77)/35*0.35, 0.78, 1.15))
@@ -3320,12 +3365,17 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const UNC_P = { foreland:.6, rift:.5, north_sea:.5, paris:.3, aquitaine:.3, permian:.35, passive:.3, random:.3, fluvial:.25, reef:.2, gulf_coast:.15, hydrogen:.2, helium:.2 };
   const uncRng = makeRng(seedToInt(seed+'|discordance')), uncDraw = [uncRng(), uncRng(), uncRng(), uncRng(), uncRng(), uncRng()];   // V5.247 : 4e tirage (troncature), ajouté à la fin du flux : les trois premiers ne bougent pas
   const resIdx0 = STRAT.findIndex(l=>l.role==='reservoir'), unconf = (resIdx0>=3 && uncDraw[0] < (UNC_P[basinType] ?? .3)) ? { iu: 1 + Math.floor(uncDraw[1]*(resIdx0-1)), kU: 0.55 + 0.4*uncDraw[2], trunc: uncDraw[3] < UNC_TRUNC_P } : null;
+  LAST_UNCONF = unconf;   // V5.277 : exposé seulement pour les tests (reservoirs_secondaires), aucun effet sur la génération
   // V5.262 : série supérieure. Sur une carte à discordance, une série plus jeune se dépose sur la surface d'érosion : à sa base une couverture étanche (argile de transgression) qui ferme le réservoir tronqué ; parfois au-dessus un second système (roche-mère, réservoir, couverture). Flux à part : les autres tirages ne bougent pas.
   const upperSys = unconf ? addUpperSystem(STRAT_PROVINCES, basinType, seed, unconf.iu) : 0; if(upperSys) unconf.iu += upperSys;   // la surface d'érosion reste sous la même couche ancienne : son indice glisse du nombre de couches insérées
 
   // Identifier les couches pétrolières importantes
-  const reservoirIdx = STRAT.findIndex(l=>isMainRes(l));
-  const secRes = addSecondaryReservoirs(STRAT_PROVINCES, basinType, seed, reservoirIdx);   // V5.276 : réservoirs secondaires sous le réservoir principal (flux à part, reservoirIdx inchangé)
+  let reservoirIdx = STRAT.findIndex(l=>isMainRes(l));
+  // V5.276/V5.277 : réservoirs secondaires sous ET au-dessus du réservoir principal (flux à part). reservoirIdx
+  // ne change que si un réservoir est ajouté au-dessus (voir addSecondaryReservoirs : alors décalé identiquement
+  // dans toutes les provinces, jamais province par province comme en dessous).
+  const secResResult = addSecondaryReservoirs(STRAT_PROVINCES, basinType, seed, reservoirIdx, unconf);
+  const secRes = secResResult.added; reservoirIdx = secResResult.reservoirIdx;
   const sourceIdx    = STRAT.findLastIndex(l=>l.role==='source' && !l.lowerSys); // la plus profonde : c'est elle qui charge (une roche-mère superficielle au-dessus du réservoir reste décorative)
   const sealIdx      = STRAT.slice(0, Math.max(reservoirIdx,0)).findLastIndex(l=>l.role==='seal');
   // Roche-mère au-dessus du réservoir (type Kimmeridge sur Brent) : les failles de grand rejet,
@@ -3783,7 +3833,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const shorePerpWave = shoreAmp*Math.sin((-(px*shoreSin)+(py*shoreCos))*shoreFreq);
       const isOffshore = offshore && (shoreProj+shorePerpWave + (offshoreRatio-.5)*gridSize*.9 > 0);
 
-      const systems = inSalt ? [] : computeSystems(horizons, reservoirIdx, { x, y, gradient, exhumation, trapFactor, trapKind, sysFields, seedKey: seed+'|sys|'+id });   // V5.80
+      const systems = inSalt ? [] : computeSystems(horizons, reservoirIdx, { x, y, gradient, exhumation, trapFactor, trapKind, sysFields, seedKey: seed+'|sys|'+id, faultThrow });   // V5.80 ; faultThrow V5.277 (fuite par faille)
       raw.push({
         id, x, y, horizons, systems, topOfReservoir, tempAtRes, tempAtSrc, pressureRes, preTops: preTopsV, esPlane: esPlaneV,
         maturity, maturityClass, isGas, res: RESOURCE_BASINS[basinType] || null,
