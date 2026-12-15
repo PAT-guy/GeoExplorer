@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.277</title>
+<title>GeoExplorer V5.278</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -5871,15 +5871,35 @@ function applyCalibration(est, geoOk, initProd, b){
 // ce n'est pas une procédure de contrôle de puits.
 // =====================================================================
 const PROG_KF = 0.35/(1-0.35), PROG_RAMP = 250, PROG_CASING_COST = 0.10, PROG_MUD_COST = 0.4, PROG_LOAD = 0.08;
+const SEC_HARD_MULT = 1.8;   // V5.278 : surcoût de forage d'un réservoir secondaire carbonaté au-dessus du réservoir principal
 const progSv = z => 2.05 + 0.12*(1 - Math.exp(-z/1500));
+// V5.278 : effets locaux d'un réservoir secondaire AU-DESSUS du réservoir principal sur le profil VRAI (jamais le
+// prévu : la vérité du bloc reste une surprise, comme pour la surpression générale). Pertes de boue (porosité
+// > 22 %) : fracturation locale abaissée de 0,04 à 0,08 sg selon la porosité. Venue (chargé ET dans la même
+// zone de surpression que celle de ce puits) : pores locaux relevés de 0,05 à 0,15 sg selon la charge. Chiffres
+// validés par Guy, voir tools/README.md.
+function progSecLayers(b, zop){
+  const loss = [], kick = [];
+  (b.horizons||[]).forEach((h,ri)=>{
+    if(!h.secRes || !h.aboveMain) return;
+    const top = h.top, bot = top + (h.thicknessLocal ?? h.thickness ?? 0);
+    if(h.porosity>22) loss.push({ top, bot, delta: clamp(0.04 + 0.04*(h.porosity-22)/18, 0.04, 0.08) });
+    const sys = (b.systems||[]).find(q=>q.ri===ri);
+    if(sys && sys.hc && top>zop) kick.push({ top, bot, delta: clamp(0.05 + 0.10*sys.src, 0.05, 0.15) });
+  });
+  return { loss, kick };
+}
 function progWorld(b, TD){   // profil du bloc, vrai et prévu ; déterministe par seed et par bloc
   const r = SR('press', b.id), over = r() < clamp((TD-1200)/3000, 0.05, 0.85);
   const zop = over ? Math.round((0.40 + 0.25*r())*TD/10)*10 : 1e9, Gmax = over ? 1.18 + 0.32*r() : 1.0, delta = over ? -0.03 + 0.11*r() : 0;
   const hasSeis = b.studies.some(s=>s.type==='seismic2d' || s.type==='seismic3d'), u = hasSeis ? 0.05 : 0.15, dz = (hasSeis ? 60 : 150)*(r()*2-1), zopP = over ? Math.round((zop+dz)/10)*10 : 1e9;
   const ramp = (zo, z) => z<=zo ? 0 : Math.min(1, (z-zo)/PROG_RAMP);
-  const gpPred = z => 1.0 + (Gmax-1.0)*ramp(zopP, z), gp = z => 1.0 + (Gmax-1.0)*ramp(zop, z) + delta*ramp(zop, z);
+  const gpPred = z => 1.0 + (Gmax-1.0)*ramp(zopP, z), gp0 = z => 1.0 + (Gmax-1.0)*ramp(zop, z) + delta*ramp(zop, z);
+  const { loss: lossLayers, kick: kickLayers } = progSecLayers(b, zop);
+  const gp = z => gp0(z) + kickLayers.reduce((s,l)=> s + (z>=l.top && z<=l.bot ? l.delta : 0), 0);
   const eat = p => z => p(z) + PROG_KF*(progSv(z) - p(z));
-  return { TD, over, zop, zopP, Gmax, delta, u, hasSeis, gpPred, gp, gfPred:eat(gpPred), gf:eat(gp) };
+  const gf0 = eat(gp0), gf = z => gf0(z) - lossLayers.reduce((s,l)=> s + (z>=l.top && z<=l.bot ? l.delta : 0), 0);
+  return { TD, over, zop, zopP, Gmax, delta, u, hasSeis, gpPred, gp, gfPred:eat(gpPred), gf, lossLayers, kickLayers };
 }
 // Programme : { shoes:[profondeurs des sabots intermédiaires, croissantes], mud:[densité de chaque section, k+1 valeurs] }
 function progSections(prog, TD){ const cuts = [0, ...prog.shoes, TD]; return prog.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
@@ -6186,6 +6206,19 @@ function resolveDrillingCore(d){
     addLog(settleDelta>0
       ? TR(`💸 Dépassement de forage bloc (${b.x},${b.y}) : réservoir à ${Math.round(trueDepth)} m au lieu de ${Math.round(d.depth)} m estimés, +${formatM(settleDelta)}.`,`💸 Drilling overrun block (${b.x},${b.y}): reservoir at ${Math.round(trueDepth)} m instead of the estimated ${Math.round(d.depth)} m, +${formatM(settleDelta)}.`)
       : TR(`💰 Économie de forage bloc (${b.x},${b.y}) : réservoir à ${Math.round(trueDepth)} m au lieu de ${Math.round(d.depth)} m estimés, ${formatM(-settleDelta)} récupérés.`,`💰 Drilling saving block (${b.x},${b.y}): reservoir at ${Math.round(trueDepth)} m instead of the estimated ${Math.round(d.depth)} m, ${formatM(-settleDelta)} recovered.`), settleDelta>0?'bad':'good');
+  }
+  // V5.278 : un réservoir secondaire AU-DESSUS du réservoir principal, de lithologie dure (calcaire/dolomite),
+  // ralentit et renchérit le forage sur son épaisseur, quelle que soit la méthode (pas réservé au forage programmé).
+  // Surcoût invisible sur la durée affichée (arrondie au mois) : ligne de journal dédiée pour le rendre visible.
+  const hardExtra = (b.horizons||[]).reduce((sum,h)=>{
+    if(!h.secRes || !h.aboveMain || h.top>=trueDepth) return sum;
+    if(!/calcaire|dolomi|limestone|carbonat/i.test(`${FRN(h.name)||''} ${FRN(h.lith)||''}`)) return sum;
+    const thick = Math.min(h.thicknessLocal ?? h.thickness ?? 0, trueDepth - h.top);
+    return sum + thick * (SEC_HARD_MULT-1) * eq.costM * (d.mcm ?? me.costMult) * siteCost(b, d.cf ?? 1);
+  }, 0);
+  if(hardExtra > 1000){
+    G.budget -= hardExtra*(1-fs); d.cost += hardExtra;
+    addLog(TR(`⛏️ Couche dure bloc (${b.x},${b.y}) : réservoir secondaire carbonaté traversé, +${formatM(hardExtra)}.`,`⛏️ Hard layer block (${b.x},${b.y}): carbonate secondary reservoir crossed, +${formatM(hardExtra)}.`), 'bad');
   }
   const tooDeep = trueDepth > eq.maxDepth;
   if(tooDeep) addLog(TR(`⚠ Matériel insuffisant : le réservoir est à ${Math.round(trueDepth)} m, au-delà de la limite de ${eq.maxDepth} m du matériel choisi.`,`⚠ Insufficient equipment: the reservoir is at ${Math.round(trueDepth)} m, beyond the ${eq.maxDepth} m limit of the chosen equipment.`), 'bad');
