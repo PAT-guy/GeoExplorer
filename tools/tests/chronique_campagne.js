@@ -20,6 +20,6 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(/première découverte, le champ [^(]+\(\d+, \d+\), est tombée au mois 9/.test(n1) && /1\s?,?840/.test(n1), 'première découverte nommée, avec son mois et son débit');
   ok(/puits sec le plus cher : \(\d+, \d+\), 4[,.]1/.test(n1), 'puits sec le plus cher : 4,1 M$');
   ok(/« charge|« étanchéité de la couverture » \(2 puits sur 3/.test(n1), 'facteur dominant : couverture, 2 puits sur 3');
-  ok(/Inès géologue/.test(n1) && /2 sur 5/.test(n1) && /surtout de « étanchéité/.test(n1), 'clôture d\'Inès cohérente avec le résultat (2 sur 5)');
+  ok(/Inès géologue/.test(n1) && /2 puits productifs sur 5/.test(n1) && /surtout de « étanchéité/.test(n1), 'clôture d\'Inès cohérente avec le résultat (2 sur 5)');
   ok(/Aucun puits foré/.test(R.empty) && /manqué de marge/.test(R.empty), 'sans forage et en faillite : constat sans fioriture et clôture d\'Hélène');
   ok(errs.length===0, 'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

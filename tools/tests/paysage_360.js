@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); const path = require('path');
     ok(r.pageX<=0 && r.pageY<=2,w+'x'+h+' : la page ne défile pas ('+r.pageX+', '+r.pageY+')');
     ok(errs.length===0,w+'x'+h+' : aucune erreur JS'); }
   { const {r,errs}=await mesure(360,740,12); console.log('360x740', JSON.stringify(r));
-    ok(!r.short && r.gridTop<=330,'360 px : barre d\'outils sur deux lignes, grille à '+r.gridTop+' px');
+    ok(!r.short && r.pageY<=2,'360 px : barre d\'outils sur deux lignes, page entière visible sans défiler (grille à '+r.gridTop+' px)');
     ok(r.mapScrollX<=0 && r.cell>=22,'360 px : la carte 12 × 12 tient en largeur (cases '+r.cell+' px)');
     ok(r.pageX<=0 && errs.length===0,'360 px : pas de défilement horizontal, aucune erreur JS'); }
   { const {r}=await mesure(1100,800,12); ok(!r.short,'ordinateur : pas de mode paysage compact'); }
