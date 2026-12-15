@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.281</title>
+<title>GeoExplorer V5.282</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -4260,16 +4260,27 @@ function gauss(rng){
 const SEIS3D_PAR = { 1:{ off:0.61, tau2:1.75 }, 2:{ off:0.35, tau2:3.2 }, 3:{ off:0.35, tau2:3.2 } };   // décalage de la moyenne a priori (cotes) et variance a priori, par version de l'échelle de Rose
 const SEIS3D_MU = -3.3, SEIS3D_TAU2 = 1.75; // repli (anciennes parties) ; la moyenne a priori suit en fait le potentiel régional de la carte
 const PICK_RHO = 0.85;   // corrélation de l'erreur de pointé entre deux blocs voisins d'un même profil 2D (réflecteur continu) : sert à la simulation et au test de faille
+// V5.282 : profondeur atteinte pour la carotte. Un vrai puits (b.well/b.dryHole) s'arrête à sa TD habituelle
+// (wellTdDefault, sous la roche-mère du réservoir principal). Un sondage stratigraphique seul (b.strati, sans
+// puits) traverse toute la colonne jusqu'au socle (exclu) : c'est son objet même, cf. le texte de résolution
+// du sondage (« a traversé la colonne »). Avant V5.282, un sondage sans TD finie retombait par erreur sur
+// wellTdDefault, qui coupe sous le réservoir principal et rendait un éventuel réservoir secondaire plus
+// profond impossible à carotter — alors que le sondage l'avait bien traversé.
+function coreTd(b){
+  if(Number.isFinite(b.td)) return b.td;
+  if(b.strati && !b.well && !b.dryHole){ const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, last = H.findLast(h=>h.role!=='basement'); return last ? last.top + th(last) : Infinity; }
+  return wellTdDefault(b);
+}
 // V5.180 : réservoir que la carotte traverse. Un puits n'atteint que les réservoirs au-dessus de sa profondeur finale. Ordre : horizon visé (cible désignée) s'il est un réservoir atteint, système profond découvert par approfondissement, sinon réservoir principal.
 function coreRi(b){
-  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, prim = H.findIndex(h=>isMainRes(h)), td = Number.isFinite(b.td) ? b.td : wellTdDefault(b);
+  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, prim = H.findIndex(h=>isMainRes(h)), td = coreTd(b);
   const ok = i=>i!=null && i>=0 && H[i] && H[i].role==='reservoir' && th(H[i])>=3 && H[i].top < td;
   if(ok(b.coreRi)) return b.coreRi;   // V5.181 : choix du joueur dans la carte « Analyse de carotte »
   if(ok(G.labPick)) return G.labPick; if(ok(b.deepFound)) return b.deepFound; return prim;
 }
 // V5.181 : réservoirs que le puits a traversés, donc carottables (le même test que coreRi)
 function coreChoices(b){
-  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, td = Number.isFinite(b.td) ? b.td : wellTdDefault(b), out = [];
+  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, td = coreTd(b), out = [];
   H.forEach((h,i)=>{ if(h.role==='reservoir' && th(h)>=3 && h.top < td) out.push(i); }); return out;
 }
 function coreDoneAt(b, ri){ const prim = b.horizons.findIndex(h=>isMainRes(h)); return b.studies.some(x=>x.type==='core' && !x.result.noReservoir && (x.result.ri ?? prim)===ri); }
