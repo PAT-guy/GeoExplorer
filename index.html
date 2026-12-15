@@ -3135,7 +3135,7 @@ function faultU(f, x, y){ return -(x-f.px)*f.ny + (y-f.py)*f.nx; }
 function faultGougeAt(f, x, y){ if(!f.sv) return f.gouge; const u = faultU(f, x, y); return clamp(f.gouge*Math.exp(0.22*(0.6*Math.sin(f.sv[0]*u + f.sv[1]) + 0.4*Math.sin(f.sv[2]*u + f.sv[3]))), 0.4, 2.2); }
 function faultOpenAt(f, x, y){ if(!f.open) return 0; if(f.ow === undefined) return 1; return clamp((f.ow - Math.abs(faultU(f, x, y) - f.oc))/0.6, 0, 1); }
 function faultSealCore(H, T, gouge, open){
-  const ri = H.findIndex(h=>h.role==='reservoir' && !h.upperSys); if(ri<0) return null;
+  const ri = H.findIndex(h=>isMainRes(h)); if(ri<0) return null;
   const rt = H[ri].top, hr = Math.max(1, H[ri].thicknessLocal); let leak = 0;
   H.forEach(l=>{ if(l.role!=='reservoir') return; leak += Math.max(0, Math.min(rt+hr, l.top+l.thicknessLocal+T) - Math.max(rt, l.top+T)); });
   const leakFrac = clamp(leak/hr, 0, 1); let sh = 0, len = 0;
@@ -3268,6 +3268,9 @@ function addSecondaryReservoirs(cols, basinType, seed, reservoirIdx){
 }
 // probabilité de succès d'un système : le produit de Rose du jeu, comme le système principal
 function systemProb(trap, res, seal, src){ return roseP(trap, res, seal, src); }
+// V5.277 : le réservoir principal (celui sur lequel toute la mécanique de jeu d'origine est bâtie : topOfReservoir,
+// biseau, forage vertical par défaut…), distinct de tout réservoir secondaire, au-dessus (V5.277) ou en dessous (V5.276).
+function isMainRes(h){ return !!h && h.role==='reservoir' && !h.upperSys && !h.secRes; }
 // c : { x, y, gradient, exhumation, trapFactor, trapKind, sysFields, seedKey }. Renvoie un enregistrement par réservoir secondaire (ri : indice dans la colonne du bloc).
 function computeSystems(H, ri0, c){
   const out = [], th = h=>h.thicknessLocal ?? h.thickness, isSrc = j=>H[j].role==='source' && th(H[j])>3;
@@ -3321,7 +3324,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const upperSys = unconf ? addUpperSystem(STRAT_PROVINCES, basinType, seed, unconf.iu) : 0; if(upperSys) unconf.iu += upperSys;   // la surface d'érosion reste sous la même couche ancienne : son indice glisse du nombre de couches insérées
 
   // Identifier les couches pétrolières importantes
-  const reservoirIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+  const reservoirIdx = STRAT.findIndex(l=>isMainRes(l));
   const secRes = addSecondaryReservoirs(STRAT_PROVINCES, basinType, seed, reservoirIdx);   // V5.276 : réservoirs secondaires sous le réservoir principal (flux à part, reservoirIdx inchangé)
   const sourceIdx    = STRAT.findLastIndex(l=>l.role==='source' && !l.lowerSys); // la plus profonde : c'est elle qui charge (une roche-mère superficielle au-dessus du réservoir reste décorative)
   const sealIdx      = STRAT.slice(0, Math.max(reservoirIdx,0)).findLastIndex(l=>l.role==='seal');
@@ -3884,7 +3887,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
   });
   const boost = new Map(); // renforcement local de la richesse des cuisines (garantie d'une province productive)
   // gap vertical roche-mère / réservoir, calculé une fois par bloc
-  const vertLoss = new Map(raw.map(b=>{ const rH = b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), sH = b.horizons.find(h=>h.role==='source' && !h.upperSys); let f = 1;
+  const vertLoss = new Map(raw.map(b=>{ const rH = b.horizons.find(h=>isMainRes(h)), sH = b.horizons.find(h=>h.role==='source' && !h.upperSys); let f = 1;
     // migration verticale : au-delà de ~150 m entre le toit de la roche-mère et la base du réservoir, il faut des drains (×0,7 à 300 m, ×0,4 à 550 m)
     if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); } return [b.id, f]; }));
   const assignCharges = () => {
@@ -4057,7 +4060,7 @@ const VIP_BLOCK_KM2 = 1, VIP_FILL_MED = 0.15, VIP_FILL_SD = 0.9, VIP_BO = 1.2, V
 // A priori régionaux = distribution réelle du générateur (mesurée sur 7 300 blocs de 16 mondes) : la surface varie d'un facteur 17 d'un bloc à l'autre, l'épaisseur utile, la porosité et la saturation beaucoup moins.
 const VIP_PRIOR = { A:{ med:0.144*VIP_BLOCK_KM2, sd:0.84 }, H:{ k:0.81, sd:0.15 }, P:{ med:11.2, sd:0.30 }, S:{ med:0.60, sd:0.06 } };
 function vipTruth(b){
-  const res = b.horizons && b.horizons.find(h=>h.role==='reservoir' && !h.upperSys); if(!res || isRes() || b.res || (res.thicknessLocal||0) < 3) return null;
+  const res = b.horizons && b.horizons.find(h=>isMainRes(h)); if(!res || isRes() || b.res || (res.thicknessLocal||0) < 3) return null;
   const fill = clamp(VIP_FILL_MED*Math.exp(VIP_FILL_SD*gauss(SR('vipA', b.id))), 0.02, 0.6), ntg = clamp(1-(res.vshale||0)/100, 0.3, 0.95);
   const gas = !!b.isGas, rfp = gas ? VIP_RF_GAS : VIP_RF_OIL, RF = clamp(rfp.med*Math.exp(rfp.sd*gauss(SR('vipRF', b.id))), 0.08, gas ? 0.9 : 0.55);   // taux de récupération réel du bloc
   return { A: VIP_BLOCK_KM2*fill, H: res.thicknessLocal*ntg, P: res.porosity, S: hcSaturationOf(b), nominal: res.thickness, RF };
@@ -4110,7 +4113,7 @@ function fracNeighHtml(b){
 }
 // EUR d'un puits vertical type sur ce bloc (barils ou Mcf sur 25 ans), d'après la qualité estimée si on la connaît, sinon la qualité régionale moyenne : sert à dire combien de puits le piège peut porter.
 function vipWellEur(b){
-  const res = b.horizons && b.horizons.find(h=>h.role==='reservoir' && !h.upperSys); if(!res) return null; const e = b.estimate || {};
+  const res = b.horizons && b.horizons.find(h=>isMainRes(h)); if(!res) return null; const e = b.estimate || {};
   const q = e.quality!==undefined ? e.quality : 50, h = (res.thickness||40)*VIP_PRIOR.H.k, q0 = prodIdx(q, h, undefined, drillDepthEstimate(b)*0.0098)*METHODS.vertical.prodMult*prodSite(b);
   let eur = 0; for(let m=0;m<300;m++){ const x = q0*declineFactor(m); if(x<5) break; eur += x; } return eur;
 }
@@ -4163,7 +4166,7 @@ const SEIS3D_MU = -3.3, SEIS3D_TAU2 = 1.75; // repli (anciennes parties) ; la mo
 const PICK_RHO = 0.85;   // corrélation de l'erreur de pointé entre deux blocs voisins d'un même profil 2D (réflecteur continu) : sert à la simulation et au test de faille
 // V5.180 : réservoir que la carotte traverse. Un puits n'atteint que les réservoirs au-dessus de sa profondeur finale. Ordre : horizon visé (cible désignée) s'il est un réservoir atteint, système profond découvert par approfondissement, sinon réservoir principal.
 function coreRi(b){
-  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, prim = H.findIndex(h=>h.role==='reservoir' && !h.upperSys), td = Number.isFinite(b.td) ? b.td : wellTdDefault(b);
+  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, prim = H.findIndex(h=>isMainRes(h)), td = Number.isFinite(b.td) ? b.td : wellTdDefault(b);
   const ok = i=>i!=null && i>=0 && H[i] && H[i].role==='reservoir' && th(H[i])>=3 && H[i].top < td;
   if(ok(b.coreRi)) return b.coreRi;   // V5.181 : choix du joueur dans la carte « Analyse de carotte »
   if(ok(G.labPick)) return G.labPick; if(ok(b.deepFound)) return b.deepFound; return prim;
@@ -4173,7 +4176,7 @@ function coreChoices(b){
   const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, td = Number.isFinite(b.td) ? b.td : wellTdDefault(b), out = [];
   H.forEach((h,i)=>{ if(h.role==='reservoir' && th(h)>=3 && h.top < td) out.push(i); }); return out;
 }
-function coreDoneAt(b, ri){ const prim = b.horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys); return b.studies.some(x=>x.type==='core' && !x.result.noReservoir && (x.result.ri ?? prim)===ri); }
+function coreDoneAt(b, ri){ const prim = b.horizons.findIndex(h=>isMainRes(h)); return b.studies.some(x=>x.type==='core' && !x.result.noReservoir && (x.result.ri ?? prim)===ri); }
 function coreSelect(blockId, v){ const b = blocks[blockId]; b.coreRi = +v; if(selectedBlock===blockId) renderStudiesPanel(b); }
 const STUDIES = {
   gravity: {
@@ -4325,7 +4328,7 @@ const STUDIES = {
     do(b, rng){
       const ri = coreRi(b), res = b.horizons[ri];   // V5.180 : réservoir carotté choisi (cible désignée, système profond trouvé, sinon réservoir principal), plus le premier de la liste par défaut
       if(!res || res.thicknessLocal < 3) return { noReservoir:true };
-      const primRi = b.horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys), sysQ = ri!==primRi && Array.isArray(b.systems) ? b.systems.find(q=>q.ri===ri) : null;
+      const primRi = b.horizons.findIndex(h=>isMainRes(h)), sysQ = ri!==primRi && Array.isArray(b.systems) ? b.systems.find(q=>q.ri===ri) : null;
       // Ce que la carotte montre dépend du contenu RÉEL du bloc foré : des
       // hydrocarbures sont présents si le puits produit, ou si la géologie
       // était bonne mais le forage a échoué techniquement. Avant, les seuils
@@ -4567,7 +4570,7 @@ function performStudy(blockId, studyKey){
   const st = STUDIES[studyKey];
   if(!st) return;
   // Les études sont déterministes pour une même seed : le bruit de mesure dépend de la seed, de l'étude et du bloc (ou du profil), pas du hasard. Seul le tirage des puits reste aléatoire.
-  const coreSfx = (studyKey==='core' && blockId!=null && blocks[blockId] && coreRi(blocks[blockId])!==blocks[blockId].horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys)) ? '|ri'+coreRi(blocks[blockId]) : '';   // V5.181 : une 2e carotte (autre réservoir) a son propre bruit de mesure ; la 1re garde son tirage d'avant
+  const coreSfx = (studyKey==='core' && blockId!=null && blocks[blockId] && coreRi(blocks[blockId])!==blocks[blockId].horizons.findIndex(h=>isMainRes(h))) ? '|ri'+coreRi(blocks[blockId]) : '';   // V5.181 : une 2e carotte (autre réservoir) a son propre bruit de mesure ; la 1re garde son tirage d'avant
   const rng = makeRng(G.seedNum!=null ? seedToInt(`${G.seedNum}|${studyKey}|${blockId??''}|${G.sectionA??''}>${G.sectionB??''}${coreSfx}`) : (Math.random()*1e9)|0);
 
   // GRAVIMÉTRIE RÉGIONALE : couvre toute la carte en une opération
@@ -5017,7 +5020,7 @@ function gsFaultTitle(e){
 // Seuils de la littérature (Yielding et al.), non calés sur le jeu. Indicatif : cette analyse n'agit PAS (encore) sur la probabilité des blocs, la génération du jeu ne fait ni sceller ni fuir un piège par une faille.
 function gsFaultSeal(edge){
   const R = blocks[edge.raised]; if(!R) return null;
-  const H = R.horizons.filter(h=>h.thicknessLocal>0).map(h=>({ ...h, vshale:Math.round(h.vshale/10)*10 })), ri = H.findIndex(h=>h.role==='reservoir' && !h.upperSys); if(ri<0) return null;
+  const H = R.horizons.filter(h=>h.thicknessLocal>0).map(h=>({ ...h, vshale:Math.round(h.vshale/10)*10 })), ri = H.findIndex(h=>isMainRes(h)); if(ri<0) return null;
   const rt = H[ri].top, hr = H[ri].thicknessLocal;
   const at = T => { const c = faultSealCore(H, T, 1, false), verdict = (c.leakFrac<=0.15 || c.sgr>=0.25) ? 'scelle' : (c.leakFrac>0.5 && c.sgr<0.15) ? 'fuit' : 'incertain'; return { leakFrac:c.leakFrac, sgr:c.sgr, verdict }; };
   const T = edge.jump, lo = at(Math.max(5, T-edge.sd)), mid = at(T), hi = at(T+edge.sd), vs = [lo,mid,hi].map(x=>x.verdict);
@@ -5069,7 +5072,7 @@ function faultSealHtml(b){
 const coreResults = b => { const m = new Map(); (b.studies||[]).forEach(x=>{ if(x.type==='core' && x.result && !x.result.noReservoir) m.set(x.result.ri ?? -1, x.result); }); const last = b.estimate && b.estimate.core; if(last && !last.noReservoir) m.set(last.ri ?? -1, last); return [...m.values()]; };
 function lmParams(b, core){
   const c = core || (b.estimate && b.estimate.core); if(!c || c.noReservoir) return null;
-  const res = (c.ri!=null && b.horizons[c.ri]) || b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), nm = res ? `${FRN(res.name)||''} ${FRN(res.lith)||''}`.toLowerCase() : '';
+  const res = (c.ri!=null && b.horizons[c.ri]) || b.horizons.find(h=>isMainRes(h)), nm = res ? `${FRN(res.name)||''} ${FRN(res.lith)||''}`.toLowerCase() : '';
   const carb = /calcaire|dolomi|carbonat|oolit|limestone/.test(nm), g = String(c.grain), so = String(c.sorting), ce = String(c.cement);
   const hc = c.hcSaturation ? clamp(+c.hcSaturation/100, 0, 0.95) : 0;
   let api = 35; try{ const fp = (b.well && b.well.fp) || (G.advOn ? fluidParams(b, false) : null); if(fp && fp.kind==='oil' && fp.api) api = fp.api; }catch(e){}   // V5.220 : fluidCfg ne renvoie pas le °API, la couleur UV était toujours celle de 35 °API
@@ -5705,7 +5708,7 @@ function shaleEstimate(b){
 }
 // Profondeur estimée de la roche-mère : estimation du toit du réservoir + écart nominal de la colonne type (pas la vraie profondeur)
 function fracDepthEstimate(b){
-  const ri = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys), si = STRAT.findLastIndex(l=>l.role==='source' && !l.lowerSys);
+  const ri = STRAT.findIndex(l=>isMainRes(l)), si = STRAT.findLastIndex(l=>l.role==='source' && !l.lowerSys);
   let gap = 0; if(ri>=0 && si>ri) for(let i=ri;i<si;i++) gap += STRAT[i].thickness||0;
   return drillDepthEstimate(b) + Math.max(150, gap);
 }
@@ -6114,7 +6117,7 @@ function resolveDrillingCore(d){
   if(firstSure) geoOk = true;
   if(d.reentry) geoOk = d.priorTechFail ? true : (SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95));
   if(d.wsg && !isFrac) addLog(TR(`🪨 Suivi par le géologue de sonde : chances ×${d.wsg.p.toFixed(2).replace('.',',')}, risque d'éruption ×${d.wsg.bo.toFixed(1).replace('.',',')}.`,`🪨 Wellsite geologist follow-up: chances ×${d.wsg.p.toFixed(2)}, blowout risk ×${d.wsg.bo.toFixed(1)}.`), d.wsg.p>=1?'ev':'bad');
-  const labResIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+  const labResIdx = STRAT.findIndex(l=>isMainRes(l));
   const labMissed = !isFrac && G.labPick!=null && G.labPick!==labResIdx;
   if(labMissed && !isFrac) geoOk = false;
   // Le coût payé au lancement repose sur la profondeur ESTIMÉE. Une fois le
@@ -6142,7 +6145,7 @@ function resolveDrillingCore(d){
   const limitingFactor = isFrac ? 'frac' : Object.entries(factors).sort((a,z)=>a[1]-z[1])[0][0];
   let prodOut = null;
   if(geoOk && techOk){
-    const res = b.horizons.find(l=>l.role==='reservoir' && !l.upperSys);
+    const res = b.horizons.find(l=>isMainRes(l));
     const fz = isFrac ? Math.exp(0.3*GEO.gauss(rd) - 0.045) : 1;   // aléa de complétion, d'espérance 1
     const azf = (d.az!==null && d.az!==undefined) ? azFactor(b, d.method, d.az) : { f:1, why:'' };
     if(azf.why) addLog(TR(`🧭 Drain foré à l'azimut ${d.az}° : production ×${azf.f.toFixed(2)} (${azf.why}).`,`🧭 Lateral drilled at azimuth ${d.az}°: production ×${azf.f.toFixed(2)} (${azf.why}).`), azf.f>=1?'ev':'bad');
@@ -6565,7 +6568,7 @@ const gasNetPrice = () => Math.max(0, G.price*0.18*gasIdxNow()*FLUID.gasShare - 
 const fluidPf = fp => fp && fp.kind==='oil' ? clamp(1 + 0.008*(fp.api-30) - 0.05*(fp.sulfur-0.7), 0.6, 1.12) : 1;   // référence du jeu : 30 °API, 0,7 % de soufre
 function fluidParams(b, isFrac){
   const r = SR('fluid', b.id), j = () => r()*2-1, temp = b.tempAtRes ?? 60, mat = clamp(b.maturity ?? 0.5, 0.05, 1);
-  const rh = b.horizons?.find(h=>h.role==='reservoir' && !h.upperSys), carb = /calcaire|dolomi|limestone|carbonat/i.test(`${FRN(rh?.name||'')} ${FRN(rh?.lith||'')}`);
+  const rh = b.horizons?.find(h=>isMainRes(h)), carb = /calcaire|dolomi|limestone|carbonat/i.test(`${FRN(rh?.name||'')} ${FRN(rh?.lith||'')}`);
   if(b.isGas) return { kind:'gas', cgr: clamp(40*(1-mat)+3+3*j(), 1, 50), sour: r() < (carb ? 0.35 : 0.12) };
   if(isFrac) return { kind:'oil', api: Math.round(clamp(38 + 6*(mat-0.5) + 3*j(), 33, 50)*10)/10, sulfur: Math.round(clamp(0.2 + 0.15*j(), 0.05, 0.6)*100)/100, gor: Math.round(clamp(1500 + 2500*mat + 200*j(), 800, 4500)) };   // GOR du Permien : 2 100 à 5 000 scf/bbl selon les puits (TGS, Wood Mackenzie)
   const bio = clamp((80-temp)/60, 0, 1);
@@ -6796,7 +6799,7 @@ const EOR = {
 const EOR_NAMES = () => ({ steam:TR('Vapeur cyclique (thermique)','Cyclic steam (thermal)'), lowsal:TR('Eau à faible salinité','Low-salinity water'), polymer:TR('Polymère','Polymer') });
 const eorUnitCost = (w, id) => id==='steam' ? 6 + 0.04*G.price : EOR[id].unit;   // $ par baril supplémentaire : énergie et eau de la vapeur (environ 8 à 9 $), eau traitée, ou polymère
 function eorFacts(w){
-  const b = blocks[w.blockId], rh = b.horizons && b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), nm = rh ? FRN((rh.name||'')+' '+(rh.lith||'')) : '', core = b.estimate && b.estimate.core;
+  const b = blocks[w.blockId], rh = b.horizons && b.horizons.find(h=>isMainRes(h)), nm = rh ? FRN((rh.name||'')+' '+(rh.lith||'')) : '', core = b.estimate && b.estimate.core;
   const perm = core && core.permeability!=null ? +core.permeability : (rh ? rh.permeability : null);
   const sand = /grès|sand|arkose|rudite|conglom/i.test(nm), carb = /calcaire|dolomi|limestone|carbonat|boundstone|récif|reef|grainstone/i.test(nm);
   const clay = (core && /Argil|Clay|kaolin/i.test(String(core.cement||''))) || (rh && (rh.vshale||0) >= 8);
@@ -6935,7 +6938,7 @@ function maintAnimHtml(){
     <text x="150" y="78" text-anchor="middle" fill="var(--muted)">${TR('eau (bleu) chasse l\'huile (vert) vers le puits','water (blue) sweeps the oil (green) toward the well')}</text></svg>`;
 }
 function wellPressureRows(w){
-  if(!w.rd) return ''; const b = blocks[w.blockId], p = pressureFrac(w), g = driveGuess(w), nm = DRIVE_NAME(), rh = b.horizons.find(h=>h.role==='reservoir' && !h.upperSys);
+  if(!w.rd) return ''; const b = blocks[w.blockId], p = pressureFrac(w), g = driveGuess(w), nm = DRIVE_NAME(), rh = b.horizons.find(h=>isMainRes(h));
   let h = infoRow(TR('Pression du réservoir','Reservoir pressure'), `${Math.round(w.rd.pi*p)} bar · ${Math.round(p*100)} % ${TR('de la pression initiale','of the initial pressure')} (${Math.round(w.rd.pi)} bar)`);
   if(w.fp && w.fp.kind==='oil') h += infoRow(TR('GOR actuel','Current GOR'), `${Math.round(gorNow(w)).toLocaleString()} scf/bbl ${gorNow(w)>w.fp.gor*1.05 ? '▲' : ''}`);
   if(rh && !w.isGas){ const th = rh.thicknessLocal ?? rh.thickness, owc = rh.top + hcFracOf(b)*th; h += infoRow(TR('Contact eau-huile','Water-oil contact'), `${Math.round(owc)} m · ${TR('colonne d\'huile','oil column')} ${Math.round(hcFracOf(b)*th)} m / ${Math.round(th)} m`); }
@@ -7537,7 +7540,7 @@ function renderFinancePanel(){
 // qu'on pourrait lancer sans jamais poser de trou.
 // V5.81 : PROFONDEUR FINALE (TD). Un puits s'arrête sous son objectif : la base du réservoir principal, prolongée jusqu'à la base de la roche-mère principale qui est dessous (sandwich) plus 30 m. Le log et la liste des couches s'arrêtent à la TD ; les systèmes plus profonds ne se lisent qu'en approfondissant le puits (décision payante, avec une probabilité estimée et son intervalle). Un puits sans TD (ancienne sauvegarde, sondage stratigraphique) garde le log de toute la colonne.
 function wellTdDefault(b){
-  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, ri = H.findIndex(h=>h.role==='reservoir' && !h.upperSys); if(ri<0) return Infinity;
+  const H = b.horizons, th = h=>h.thicknessLocal ?? h.thickness, ri = H.findIndex(h=>isMainRes(h)); if(ri<0) return Infinity;
   let base = H[ri].top + th(H[ri]);
   for(let j=ri+1;j<H.length;j++){ if(H[j].role==='source' && !H[j].lowerSys && th(H[j])>3){ base = Math.max(base, H[j].top + th(H[j])); break; } }
   return Math.round(base + 30);
@@ -8092,7 +8095,7 @@ function simpleLessonHtml(b, success){
     : `${e.own ? TR('Vous aviez annoncé','You had estimated') : TR('Avant le forage, vos études donnaient','Before drilling, your studies gave')}${TR(` environ `,` about `)}<b>${Math.round(p*100)} %</b>${TR(` de chances à ce bloc. `,` chance to this block. `)}${success ? TR('Ça a réussi.','It worked.') : TR('Ça n\'a pas réussi : un pari à ','It did not work: a bet at ')+Math.round(p*100)+TR(' % échoue environ ',' % fails about ')+Math.round((1-p)*100)+TR(' fois sur 100.',' times out of 100.')}${TR(` Une estimation n'est pas une certitude, c'est sa moyenne sur beaucoup de forages qui compte.`,` An estimate is not a certainty; what counts is its average over many wells.`)}`;
   // ce que le log du puits montre : réservoir (épaisseur, porosité) et couverture au-dessus
   let logTxt = '';
-  { const hs = b.horizons || [], ri = hs.findIndex(h=>h.role==='reservoir' && !h.upperSys);
+  { const hs = b.horizons || [], ri = hs.findIndex(h=>isMainRes(h));
     if(ri>=0){ const r = hs[ri], th = Math.round(r.thicknessLocal ?? r.thickness), seal = hs.slice(0,ri).reverse().find(h=>h.role==='seal' || h.role==='source');
       logTxt = `${TR(` Le log de ce puits montre : `,` This well's log shows: `)}<b>${r.name}</b> de ${th}${TR(` m, porosité `,` m, porosity `)}${Math.round(r.porosity)} %${seal ? TR(', sous <b>',', under <b>')+seal.name.toLowerCase()+'</b>' : ''}${b.isGas ? TR(', avec du gaz (croisement densité-neutron)',', with gas (density-neutron crossover)') : ''}${TR(`. C'est ce que la sismique ne pouvait pas voir.`,`. That is what seismic could not see.`)}`; } }
   return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);"><b>${TR(`🌱 Leçon.`,`🌱 Lesson.`)}</b> ${t}${logTxt || TR(' Ouvrez l\'onglet Géologie : le log de ce puits montre ce que la sismique ne pouvait pas voir.',' Open the Geology tab: this well\'s log shows what seismic could not see.')}</div>`;
@@ -8869,7 +8872,7 @@ function renderGeoPanel(b){
   const hzList = e?.horizons || coreHz;
   if(hzList){
     const hcHere = !!b.well || !!b.dryHoleInfo?.techFail;
-    const firstResIdx = hzList.findIndex(h=>h.role==='reservoir' && !h.upperSys); let uncShown = false;
+    const firstResIdx = hzList.findIndex(h=>isMainRes(h)); let uncShown = false;
     html+=`<div class="ps-section">${coreHz ? TR(`Log géologique de la carotte`,`Geological log from the core`) : TR(`Log stratigraphique`,`Stratigraphic log`)}</div>`;
     html+=`<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">${coreHz ? TR(`Toit → Base, lithologie de la carotte (sans courbes de diagraphie)`,`Top → Base, core lithology (no wireline curves)`) : TR(`Toit → Base, données log de puits`,`Top → Base, well log data`)}</div>`;
     hzList.forEach((h,hi)=>{
@@ -9113,7 +9116,7 @@ function wlGrid(b, zoom){
   let z1 = last.top + Math.min(150, last.thicknessLocal ?? last.thickness);
   if(b.td!==undefined && b.td!==null && b.td < z1) z1 = b.td;   // V5.81 : le log s'arrête à la profondeur finale du puits
   H = H.filter(h=>h.top < z1); if(!H.length) return null;
-  const fr = H.findIndex(h=>h.role==='reservoir' && !h.upperSys);
+  const fr = H.findIndex(h=>isMainRes(h));
   if(zoom && fr>=0){
     const hr = H[fr], thr = hr.thicknessLocal ?? hr.thickness;
     z0 = Math.max(z0, hr.top - 50);
@@ -9122,7 +9125,7 @@ function wlGrid(b, zoom){
   const n = 420, dz = (z1-z0)/n;
   const rng = makeRng(((b.id+1)*7919) ^ 0x5bd1e995);
   const hcPresent = !!b.well || !!b.dryHoleInfo?.techFail;
-  const firstRes = H.findIndex(h=>h.role==='reservoir' && !h.upperSys);
+  const firstRes = H.findIndex(h=>isMainRes(h));
   const gradient = (b.tempAtRes-14)/Math.max(0.3, b.topOfReservoir/1000);
   const Rw25 = 0.12;                           // Ω·m à 25 °C (eau de formation salée)
   const q = b.trueQuality ?? 50;
@@ -9649,7 +9652,7 @@ function updateDrillSummary(blockId){
   // Épaisseur utile et nature du fluide ne sont connues qu'avec un log de
   // puits : avant, on utilisait la vraie épaisseur et le vrai fluide. On prend
   // l'épaisseur nominale de la colonne de référence.
-  const nomRes=STRAT.find(l=>l.role==='reservoir' && !l.upperSys);
+  const nomRes=STRAT.find(l=>isMainRes(l));
   const estProd=prodIdx(q, nomRes?.thickness||40, undefined, depth*0.0098)*(satS ? satS.pm*rigInterf(b) : me.prodMult)*prodSite(b)*resProdMult();
   const wcv = waterCfg(b, false), flv = fluidCfg(b, false), proj=projectWell(estProd, G.price, b.isOffshore, b.estimate.isGas, G.mode==='sandbox'?0:cost, 120, undefined, wcv, flv, (satS && b.isOffshore) ? RIG.satOpexOff : undefined);
   const netMonth=estProd*(b.estimate.isGas?(isRes()?resUnitPx(G.price):G.price*.18):G.price)-(b.isOffshore?OFFSHORE_OPEX:8000)-estProd*(isRes()&&b.estimate.isGas?RESOURCES[resKind()].varOp:(b.isOffshore?14:4)+6);
@@ -9737,7 +9740,7 @@ function getBlockLayerData(b){
 
   if(seisStudy && seisStudy.result){
     const r = seisStudy.result;
-    const resIdx     = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+    const resIdx     = STRAT.findIndex(l=>isMainRes(l));
     const resTopTrue = resIdx>=0 && b.horizons[resIdx]
       ? b.horizons[resIdx].top
       : b.topOfReservoir ?? 1500;
@@ -9813,7 +9816,7 @@ function srcMaturityNote(profileBlocks){
 }
 // V5.52 : sommet intérieur d'un profil (profondeur minimale entre deux flancs) et sa fermeture sur ce profil = le plus bas des deux sommets de flanc moins le sommet. Partagé par l'interprétation et le tracé de la coupe.
 // V5.99 : horizon que le joueur regarde comme réservoir sur la coupe. Avec « Désigner la cible soi-même », le jeu ne dit pas lequel c'est : sans désignation il n'y en a pas (-1), avec une désignation c'est la sienne, bonne ou fausse.
-const secTargetIdx = () => LABOPT.pick ? (G.labPick!=null ? G.labPick : -1) : STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+const secTargetIdx = () => LABOPT.pick ? (G.labPick!=null ? G.labPick : -1) : STRAT.findIndex(l=>isMainRes(l));
 let LAST_CREST = null;
 function secCrestInfo(tops){   // mêmes règles que interpretSection : relief de 80 m, sommet intérieur dont la fermeture (40 m au moins) l'emporte sur le creux intérieur éventuel
   if(!tops || tops.length<3) return null;
@@ -9992,7 +9995,7 @@ let SEC_FAULT_SPANS = [];   // V5.115 : intervalles (x de deux blocs voisins) o�
 // V5.263 : toit repère d'une colonne de la coupe pour dire quel côté d'une faille est abaissé : le réservoir principal (la couche du haut monte désormais jusqu'à la surface partout, son toit ne dit plus rien)
 // V5.263 : toit de la première couche sous la surface (la couche du haut d'une colonne de puits part de la surface, plate)
 function secTopSub(d){ const L = d.layers, l = L.find(q=>q.top > 60) || L[0]; return l.top; }
-function secRefTop(d){ const L = d.layers, i = L.findIndex(l=>l.role==='reservoir' && !l.upperSys); return L[i>=0 ? i : Math.min(1, L.length-1)].top; }
+function secRefTop(d){ const L = d.layers, i = L.findIndex(l=>isMainRes(l)); return L[i>=0 ? i : Math.min(1, L.length-1)].top; }
 function secSmoothPath(pts, faultPx){
   const n = pts.length; let d = '';
   const f = v => v.toFixed(1);
@@ -10263,7 +10266,7 @@ function fmBuild(bid){
     return { t:o.t, tops, base:last.base, base0:last.base*(1), b:o.b }; });
   const mean = k => P.reduce((s,p)=>s+p.tops[k], 0)/P.length;
   const flat = ref.map((_,k)=>mean(k)), baseFlat = P.reduce((s,p)=>s+p.base, 0)/P.length;
-  const zmax = Math.max(...P.map(p=>p.base))*1.04, ri = ref.findIndex(h=>h.role==='reservoir' && !h.upperSys), si = ref.findIndex(h=>h.role==='source' && !h.upperSys);
+  const zmax = Math.max(...P.map(p=>p.base))*1.04, ri = ref.findIndex(h=>isMainRes(h)), si = ref.findIndex(h=>h.role==='source' && !h.upperSys);
   let sealI = -1; for(let k=ri-1;k>=0;k--){ if(ref[k].role==='seal'){ sealI = k; break; } }
   const grad = (b.tempAtRes-14)/Math.max(0.3, b.topOfReservoir/1000);
   // failles franchies entre deux blocs voisins du profil (tracé vrai de la dernière carte, rejet de 40 m ou plus) : marche dans les couches et trait de faille. sg : pente du plan vers la droite (+1) ou la gauche (-1) en descendant ; normale vers le compartiment abaissé, inverse vers le relevé.
@@ -10559,7 +10562,7 @@ function labSeismicImage(dispData, dMin, dMax){
   const idx = dispData.map((bd,i)=>i).filter(i=>ok[i]);
   if(idx.length<2) return null;
   const ts = idx.map(i=>dispData[i].t);
-  const Q = labProcQ(), f = LABOPT.real ? 20 + 10*Q : LAB.freq, resLi = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+  const Q = labProcQ(), f = LABOPT.real ? 20 + 10*Q : LAB.freq, resLi = STRAT.findIndex(l=>isMainRes(l));
   const sBlk = idx.map(i=>{ const bb = dispData[i].b; const pf = bb && bb.estimate && bb.estimate.probFine!==undefined ? bb.estimate.probFine : null; return (LABOPT.dhi && pf!==null) ? clamp((pf-0.08)/0.35, 0, 1) : 0; });
   // couches par bloc : sommet, base, impédance
   const tops = Array.from({length:nL},(_,li)=>idx.map(i=>dispData[i].layers[li]?.top ?? NaN));
@@ -11297,7 +11300,7 @@ function renderSection(){
       if(i===0 || !bd.layers || SEC_FINE_SET.has(i-1)) return;
       const prev = blockData[i-1];
       if(!prev.layers) return;
-      const resIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+      const resIdx = STRAT.findIndex(l=>isMainRes(l));
       if(resIdx < 0) return;
       const ft = gsFaultTest(prev.b, bd.b, blockData[i-2] && blockData[i-2].b, blockData[i+1] && blockData[i+1].b);   // V5.32 : saut comparé au bruit de la mesure, plus de seuil fixe
       if(ft && ft.level){
@@ -11371,7 +11374,7 @@ function renderSection(){
     // ── Biseaux stratigraphiques : chute nette d'épaisseur du réservoir ──
     // le long du profil, signature d'un amincissement/disparition latérale
     // plutôt que d'un accident structural (faille) ou d'un pli.
-    const resIdxBiseau = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+    const resIdxBiseau = STRAT.findIndex(l=>isMainRes(l));
     if(resIdxBiseau>=0){
       let biseauToggle = false;
       blockData.forEach((bd, i)=>{
@@ -11404,7 +11407,7 @@ function renderSection(){
     dispData.forEach((bd, di)=>{
       if(!bd.layers) return;
       if(LAB_ON && labLv[di] !== 0) return; // le repère du réservoir n'apparaît qu'aux puits
-      const resIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+      const resIdx = STRAT.findIndex(l=>isMainRes(l));
       const resLy  = bd.layers[resIdx];
       if(!resLy) return;
       const x = xOf(bd.t), y = yOf(resLy.top);
@@ -11779,7 +11782,7 @@ function guideEV(b){
   const depth = drillDepthEstimate(b);
   const eqs = Object.entries(EQUIPMENT).filter(([,e])=>depth<=e.maxDepth);
   if(!eqs.length || b.estimate?.prob===undefined) return null;
-  const nomRes = STRAT.find(l=>l.role==='reservoir' && !l.upperSys);
+  const nomRes = STRAT.find(l=>isMainRes(l));
   const q = b.estimate.quality ?? 50;
   const estProd = prodIdx(q, nomRes?.thickness||40, undefined, drillDepthEstimate(b)*0.0098)*METHODS.vertical.prodMult*prodSite(b)*resProdMult();
   const cum = projectWell(estProd, G.price, b.isOffshore, b.estimate.isGas, 0, 120).cum;
@@ -12158,7 +12161,7 @@ function jargon(html){
 // aux bons indices (probabilité vraie >= 50 %, sinon >= 35 %) dont la production de départ est la plus proche de 1 500 barils/mois,
 // y conduit la coupe, la sismique 3D et le forage, et ce forage-là réussit à coup sûr. Tant qu'aucun puits n'a été foré.
 const FIRST_PICK_PROD = 1500;
-function firstPickProd(b){ const res = b.horizons.find(l=>l.role==='reservoir' && !l.upperSys); return prodIdx(b.trueQuality, res?.thicknessLocal||20, res?.permeability, b.pressureRes) * METHODS.vertical.prodMult * prodSite(b); }
+function firstPickProd(b){ const res = b.horizons.find(l=>isMainRes(l)); return prodIdx(b.trueQuality, res?.thicknessLocal||20, res?.permeability, b.pressureRes) * METHODS.vertical.prodMult * prodSite(b); }
 function guideFirstPick(){
   if(!G.simple || blocks.some(b=>b.well || b.dryHole)) return null;
   if(G.firstPickId != null) return blocks[G.firstPickId] || null;
@@ -14977,8 +14980,8 @@ function _doStartGame(){
             }
           } else {
             generateGeology(12, QZ_BT[Math.floor(Math.random()*QZ_BT.length)], true, (Math.random()*1e9)|0);
-            const b = qzShuffled(blocks.filter(x=>!x.inSalt && x.horizons.filter(h=>h.role==='reservoir' && h.thicknessLocal>0).length===1 && x.horizons.find(h=>h.role==='reservoir' && !h.upperSys).thicknessLocal>=25))[0]; if(!b) continue;
-            const H = b.horizons.filter(h=>h.thicknessLocal>0).map(h=>({ ...h, vshale:ten(h.vshale) })), ri = H.findIndex(h=>h.role==='reservoir' && !h.upperSys), rt = H[ri].top, hr = H[ri].thicknessLocal; if(ri<1) continue;
+            const b = qzShuffled(blocks.filter(x=>!x.inSalt && x.horizons.filter(h=>h.role==='reservoir' && h.thicknessLocal>0).length===1 && x.horizons.find(h=>isMainRes(h)).thicknessLocal>=25))[0]; if(!b) continue;
+            const H = b.horizons.filter(h=>h.thicknessLocal>0).map(h=>({ ...h, vshale:ten(h.vshale) })), ri = H.findIndex(h=>isMainRes(h)), rt = H[ri].top, hr = H[ri].thicknessLocal; if(ri<1) continue;
             const mk = (T,Hx)=>{ const sc = faultSealCore(Hx||H, T, 1, false); return { sc, a:{ col:Hx||H, T, rt, hr } }; };
             const fig = (T,Hx)=>gsFaultSealSvg({ raised:b.id }, { col:Hx||H, T, rt, hr }, { label:false });
             const common = [[TR('Épaisseur du réservoir','Reservoir thickness'), `${Math.round(hr)} m`]];
@@ -15258,7 +15261,7 @@ function _doStartGame(){
       if(G.mode!=='sandbox'){ G.budget += ANA_BONUS; } addLog(TR(`📐 Analyse réussie sur le bloc (${blocks[blockId].x}, ${blocks[blockId].y}) : prime de ${formatM(ANA_BONUS)}.`,`📐 Analysis passed on block (${blocks[blockId].x}, ${blocks[blockId].y}): ${formatM(ANA_BONUS)} bonus.`), 'ev'); if(typeof updateHud==='function') updateHud(); };
   }
   function anaBuild(b, type){
-    const res = b.horizons.find(h=>h.role==='reservoir' && !h.upperSys), w = b.well, e = b.estimate || {};
+    const res = b.horizons.find(h=>isMainRes(h)), w = b.well, e = b.estimate || {};
     const rw = anaReward(b.id, type), tag = x => ({ ...x, gen:true, onAnswer:rw, _blockId:b.id, _type:type });
     if(type==='volumes'){
       const c = e.core; if(!c || c.noReservoir || !c.hcSaturation) return { err:TR('Il faut une analyse de carotte qui a rencontré des hydrocarbures sur ce bloc.','A core analysis that met hydrocarbons is needed on this block.') };
@@ -15743,7 +15746,7 @@ function _doStartGame(){
             if(done) break;
             const depth = Math.round(b.topOfReservoir/50)*50; if(depth<600 || depth>5600) continue;
             const p = Math.round(Math.min(0.9, Math.max(0.1, b.trueProbability))*20)/20;
-            const res = b.horizons.find(h=>h.role==='reservoir' && !h.upperSys); if(!res) continue;
+            const res = b.horizons.find(h=>isMainRes(h)); if(!res) continue;
             const prod0 = Math.round(prodIdx(b.trueQuality, res.thicknessLocal ?? res.thickness, res.permeability, b.pressureRes)*METHODS.vertical.prodMult*prodSite(b));
             // prix du brut tiré dans la plage du jeu : il fait varier le gain, donc la bonne réponse
             const price = Math.round((wantNone ? 30 + Math.random()*30 : target==='renforce' ? 100 + Math.random()*50 : 45 + Math.random()*75));
@@ -16996,7 +16999,7 @@ function _doStartGame(){
         generateGeology(12, BASINS[Math.floor(Math.random()*BASINS.length)], true, (Math.random()*1e9)|0);
         const by = new Map(blocks.map(b=>[b.x+','+b.y, b])), cand = [];
         blocks.forEach(b1=>{ if(b1.inSalt || b1.topOfReservoir>4600) return; [[1,0],[0,1]].forEach(([dx,dy])=>{ const b2 = by.get((b1.x+dx)+','+(b1.y+dy)); if(!b2 || b2.inSalt) return;
-          const h1 = b1.horizons.find(h=>h.role==='reservoir' && !h.upperSys), h2 = b2.horizons.find(h=>h.role==='reservoir' && !h.upperSys); if(!h1 || !h2) return;
+          const h1 = b1.horizons.find(h=>isMainRes(h)), h2 = b2.horizons.find(h=>isMainRes(h)); if(!h1 || !h2) return;
           const t1 = h1.thicknessLocal ?? h1.thickness, t2 = h2.thicknessLocal ?? h2.thickness; if(t1<30 || t2<30 || !['sandstone','limestone','dolomite'].includes(wlLithClass(h1)) || !['sandstone','limestone','dolomite'].includes(wlLithClass(h2))) return;
           const dTop = h2.top-h1.top, ratio = t2/t1, k = Math.abs(dTop)>=90 ? 'structure' : (ratio<0.72 || ratio>1.4) && Math.abs(dTop)<60 ? 'biseau' : (Math.abs(dTop)<30 && ratio>0.88 && ratio<1.14) ? 'aucun' : null;
           if(k===kind) cand.push([b1,b2,h1,h2,t1,t2]); }); });
@@ -17452,7 +17455,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
 
   // ── V5.174 : CARTE D'ÉPAISSEUR (isopaque). Épaisseur d'une couche = toit de la couche suivante moins son toit, d'après le modèle en volume (puits : mesuré ; sismique 2D ou krigeage : estimé ; sinon colonne de référence).
   // Les cases peu sûres (confiance sous 0,45) sont hachurées : l'épaisseur n'est mesurée que là où un puits ou une sismique la contraint, la sismique 3D ne cale que le toit du réservoir.
-  function isoLayerIdx(V){ if(Zs.isoK!==undefined && Zs.isoK!==null && Zs.isoK < V.nL-1) return Zs.isoK; const ri = V.names.findIndex(n=>n.role==='reservoir' && !n.upperSys); return Math.max(0, Math.min(V.nL-2, ri>=0 ? ri : 0)); }
+  function isoLayerIdx(V){ if(Zs.isoK!==undefined && Zs.isoK!==null && Zs.isoK < V.nL-1) return Zs.isoK; const ri = V.names.findIndex(n=>isMainRes(n)); return Math.max(0, Math.min(V.nL-2, ri>=0 ? ri : 0)); }
   function isoGrid(M, V, k){
     const r = M.rect, th = [], cf = []; for(let j=0;j<r.h;j++){ th.push(new Float64Array(r.w)); cf.push(new Float64Array(r.w)); for(let i=0;i<r.w;i++){ th[j][i] = Math.max(0, V.T[k+1][j][i] - V.T[k][j][i]); cf[j][i] = 0; } }
     // fiable seulement là où la colonne vient d'un puits ou d'une sismique 2D (la sismique 3D cale le toit du réservoir, pas son épaisseur)
@@ -17586,7 +17589,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       if(!L && LM[i]){ L = LM[i]; src = 'extrapolation'; } if(!L){ L = ref.map(l=>({ ...l })); src = 'colonne de référence'; }
       L = L.map(l=>({ ...l }));
       // calage sur la sismique 3D : le toit du premier réservoir prend la profondeur estimée du bloc (sauf si un puits l'a mesurée)
-      const e = b.estimate, ri = L.findIndex(l=>l.role==='reservoir' && !l.upperSys);
+      const e = b.estimate, ri = L.findIndex(l=>isMainRes(l));
       let sh0 = 0, c0 = null;
       if(src!=='puits' && e && e.depth!==undefined && ri>=0 && b.studies.some(q=>q.type==='seismic3d')){ const sh = e.depth - L[ri].top; sh0 = sh; c0 = L.map(l=>l.confidence); L.forEach(l=>{ l.top += sh; l.confidence = Math.max(l.confidence||0.2, 0.65); }); if(src==='colonne de référence') src = 'sismique 3D'; }
       return { o, L, src, sh:sh0, c0 }; });
@@ -17602,7 +17605,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     const T0 = T.map(a=>a.map(r=>Float64Array.from(r))), C0 = C.map(a=>a.map(r=>Float64Array.from(r))); let sharpN = 0;
     per.forEach(p=>{ if(!p.c0) return; const i = p.o.x - r.x0, j = p.o.y - r.y0; sharpN++; p.L.forEach((l,k)=>{ T0[k][j][i] = l.top - p.sh; C0[k][j][i] = (p.c0[k] ?? l.confidence ?? 0.3) * (p.c0[k]===undefined ? 1 : 1); }); });
     const lastTh = Math.max(...per.map(p=>p.L[nL-1].thickness)), names = per[0].L.map(l=>({ name:l.name, col:l.col, role:l.role, upperSys:l.upperSys })), srcs = {}; per.forEach(p=>{ srcs[p.src] = (srcs[p.src]||0)+1; });
-    const rts = per.map(p=>{ const q = p.L.find(l=>l.role==='reservoir' && !l.upperSys); return q ? q.top : null; }).filter(v=>v!==null), rtMin = rts.length ? Math.min(...rts) : 0, rtMax = rts.length ? Math.max(...rts) : 1500;
+    const rts = per.map(p=>{ const q = p.L.find(l=>isMainRes(l)); return q ? q.top : null; }).filter(v=>v!==null), rtMin = rts.length ? Math.min(...rts) : 0, rtMax = rts.length ? Math.max(...rts) : 1500;
     const deepest = Math.max(...per.map(p=>p.L[nL-1].top + p.L[nL-1].thickness));
     const dTop = Math.max(0, Math.round((rtMin-500)/50)*50), dBot = Math.min(deepest, Math.max(dTop+600, rtMax + 1200));
     M.vol = { nL, T, C, T0, C0, sharpN, COL, names, srcs, dTop, dBot, last:lastTh, src:per.map(p=>({ id:p.o.b.id, src:p.src })) };
@@ -17689,7 +17692,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(lx, ly-12, w, 18); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(lx, ly-12, w, 18); g.fillStyle = '#111'; g.fillText(txt, lx+5, ly+1); } }
     if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1 && b.x+0.5>G3.X0 && b.y+0.5>G3.Y0){ g.strokeStyle = '#111'; g.lineWidth = 2.6; g.beginPath(); [[b.x-0.5,b.y-0.5],[b.x+0.5,b.y-0.5],[b.x+0.5,b.y+0.5],[b.x-0.5,b.y+0.5]].forEach(([x,y],i)=>{ const p = pr(Math.max(x,G3.X0),Math.max(y,G3.Y0),G3.ztop); i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); }); g.closePath(); g.stroke(); } }
     // V5.91 : histoire de la charge. Seulement les blocs forés (l'origine de la charge n'est connue que là) : la roche-mère chauffe, les hydrocarbures migrent de la cuisine vers le puits, le piège se remplit.
-    if(Zs.film){ const fl = Zs.film, raw = fl.raw, ri = V.names.findIndex(q=>q.role==='reservoir' && !q.upperSys), r0 = M.rect;
+    if(Zs.film){ const fl = Zs.film, raw = fl.raw, ri = V.names.findIndex(q=>isMainRes(q)), r0 = M.rect;
       const resTop = (x,y) => ri>=0 ? volAt(M,V,ri,x,y).top : V.dTop, resBase = (x,y) => ri>=0 ? volBase(M,V,ri,x,y) : V.dTop+50, onRes = (x,y) => pr(x, y, G3.zD(resTop(x,y)));
       const clampX = x => Math.max(r0.x0-0.5, Math.min(r0.x1+0.5, x)), clampY = y => Math.max(r0.y0-0.5, Math.min(r0.y1+0.5, y));
       const phase = raw < 0.3 ? 1 : raw < 0.7 ? 2 : 3, pm = phase===2 ? (raw-0.3)/0.4 : phase===3 ? (raw-0.7)/0.3 : raw/0.3;
@@ -17895,7 +17898,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         const y = Math.floor(Math.random()*12), x0 = Math.floor(Math.random()*5), bl = [];
         for(let k=0;k<NCOL;k++) bl.push(blocks[y*12 + x0 + k]);
         if(bl.some(b=>b.inSalt)) continue;
-        const rIdx = bl[0].horizons.findIndex(h=>h.role==='reservoir' && !h.upperSys); if(rIdx<1) continue;
+        const rIdx = bl[0].horizons.findIndex(h=>isMainRes(h)); if(rIdx<1) continue;
         if(bl.some(b=>!b.horizons[rIdx] || (b.horizons[rIdx].thicknessLocal ?? b.horizons[rIdx].thickness) < 20)) continue;
         const tops = bl.map(b=>b.horizons[rIdx].top), d = []; for(let k=0;k<NCOL-1;k++) d.push(tops[k+1]-tops[k]);
         const ad = d.map(Math.abs), gap = ad.indexOf(Math.max(...ad)), dmax = ad[gap], others = ad.filter((v,k)=>k!==gap);
@@ -18705,7 +18708,7 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
           const gr0 = cls==='uncons' ? 70 : cls==='shale' ? 115 : cls==='source' ? Math.min(300, 120+toc*12) : (L && L.fixed) ? L.gr : L ? L.gr*(1-vsh)+115*vsh : 90;
           return { name:h.name, role:h.role, upperSys:h.upperSys, cls, top:h.top, th, gr0, rho:a.rho, dt:304800/a.v, phi:h.porosity ?? 5, perm: h.role==='reservoir' || (['sandstone','limestone','dolomite'].includes(cls) && (h.porosity ?? 5) >= 8) }; })
           .filter(l=>l.th>=3).sort((p,q)=>p.top-q.top);
-        const res = layers.find(l=>l.role==='reservoir' && !l.upperSys); if(!res) continue;
+        const res = layers.find(l=>isMainRes(l)); if(!res) continue;
         const TD = Math.round((res.top + 40)/10)*10;
         const soft = { name:TRN('Terrains de surface','Surface formations'), role:'overburden', cls:'uncons', top:0, th:layers[0].top, gr0:70, rho:2.0, dt:140, phi:20, perm:false };
         const all = [soft, ...layers];
@@ -19434,7 +19437,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
   function wsgEffect(perf, press){ const p = Math.max(0, Math.min(1, perf)); return { p: p >= 0.7 ? 1 + 0.15*(p-0.7)/0.3 : 1 - 0.15*(0.7-p)/0.7, bo: press==='good' ? 0.5 : press==='late' ? 1.3 : press==='missed' ? 3 : 1 }; }
   // ---------- moteur ----------
   function build(sc, rng, mode, level){
-    const res = sc.layers.find(l=>l.role==='reservoir' && !l.upperSys), hc = rng() < 0.65, oil = rng() < 0.55, lagOf = z => Math.round((0.03*z + 10)/DZ)*DZ;
+    const res = sc.layers.find(l=>isMainRes(l)), hc = rng() < 0.65, oil = rng() < 0.55, lagOf = z => Math.round((0.03*z + 10)/DZ)*DZ;
     const rop = z => { const u = sc.ucs(Math.max(z,5)); return Math.max(2, 14*Math.pow(50/u, 0.7)*(0.92 + 0.16*labHash(z*0.37 + 5.1))); };
     const cav = {}; for(let z=0; z<=sc.maxZ; z+=DZ) cav[z] = rng() < 0.12 ? Math.floor(rng()*Math.max(1, sc.layers.filter(l=>l.top < z-60).length)) : -1;
     const bg = z => 8 + 0.004*z, inRes = z => z >= res.top && z <= res.top + res.th*0.85;
