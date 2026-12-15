@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.272</title>
+<title>GeoExplorer V5.273</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -12302,12 +12302,27 @@ function fieldNameOf(b){
   for(let i=0;i<FIELD_NAMES.length;i++){ const n = FIELD_NAMES[(h+i)%FIELD_NAMES.length]; if(!used.has(n)) return (b.fieldName = n); }
   return (b.fieldName = `${FIELD_NAMES[h%FIELD_NAMES.length]} ${b.id}`);
 }
+// V5.273 : avis de l'équipe sur un puits très ou peu productif, comparé net aux autres puits actifs du joueur (même nature, huile ou gaz) — jamais à un barème fixe, pour rester juste dans tous les modes et bassins.
+function productivityLine(b){
+  const w = b.well; if(!w || w.status!=='producing') return null;
+  let net; try{ net = wellEconomics(w).net; }catch(e){ return null; }
+  const peers = G.wells.filter(x=>x!==w && x.status==='producing' && !!x.isGas===!!w.isGas).map(x=>{ try{ return wellEconomics(x).net; }catch(e){ return null; } }).filter(n=>n!=null && isFinite(n));
+  if(peers.length<2) return null;
+  const sorted = [...peers].sort((u,v)=>u-v), med = sorted[Math.floor(sorted.length/2)];
+  if(med<=0) return null;   // comparer à une médiane déficitaire n'a pas de sens
+  const ratio = net/med, pos = `(${b.x}, ${b.y})`;
+  if(ratio>=1.8) return ['rig', `${pos} rapporte net ${formatM(net)} par mois, largement au-dessus de nos autres puits actifs (médiane ${formatM(med)}). C'est le genre de puits qui paie une campagne.`, `${pos} nets ${formatM(net)} a month, well above our other active wells (median ${formatM(med)}). That is the kind of well that pays for a campaign.`];
+  if(ratio<=0.4) return net<=0
+    ? ['fin', `${pos} coûte plus qu'il ne rapporte en ce moment : net ${formatM(net)} par mois, quand nos autres puits dégagent une médiane de ${formatM(med)}. À surveiller de près.`, `${pos} currently costs more than it brings in: net ${formatM(net)} a month, against a median of ${formatM(med)} for our other wells. Worth watching closely.`]
+    : ['fin', `${pos} rapporte net ${formatM(net)} par mois, bien en dessous de nos autres puits (médiane ${formatM(med)}). Il paie ses frais, mais à peine.`, `${pos} nets ${formatM(net)} a month, well below our other wells (median ${formatM(med)}). It covers its costs, but barely.`];
+  return null;
+}
 function discoveryLines(b){   // [personne, français, anglais]
-  const q = Math.round(b.well ? (b.well.production||0) : 0), unit = b.isGas ? 'Mcf' : TR('barils','barrels'), nm = fieldNameOf(b), pos = `(${b.x}, ${b.y})`;
+  const q = Math.round(b.well ? (b.well.production||0) : 0), unit = b.isGas ? 'Mcf' : TR('barils','barrels'), nm = fieldNameOf(b), pos = `(${b.x}, ${b.y})`, pl = productivityLine(b), extra = pl ? [pl] : [];
   if(b.firstDiscovery) return [
     ['rig', `${q.toLocaleString()} ${unit} par mois au démarrage. Notre premier puits productif : le champ ${nm}, ${pos}. Je le dirai à l'équipe ce soir.`, `${q.toLocaleString()} ${unit} a month at start. Our first producing well: the ${nm} field, ${pos}. I will tell the crew tonight.`],
-    ['geo', `Ça prouve que le système fonctionne ici. Les voisins viennent de monter : regardons-les avant de dépenser ailleurs.`, `That proves the system works here. The neighbours just went up: let us look at them before spending elsewhere.`] ];
-  return [ ['rig', `Champ ${nm} : il débite ${q.toLocaleString()} ${unit} par mois à la mise en service, ${pos}.`, `${nm} field: it flows ${q.toLocaleString()} ${unit} a month at start-up, ${pos}.`] ];
+    ['geo', `Ça prouve que le système fonctionne ici. Les voisins viennent de monter : regardons-les avant de dépenser ailleurs.`, `That proves the system works here. The neighbours just went up: let us look at them before spending elsewhere.`] ].concat(extra);
+  return [ ['rig', `Champ ${nm} : il débite ${q.toLocaleString()} ${unit} par mois à la mise en service, ${pos}.`, `${nm} field: it flows ${q.toLocaleString()} ${unit} a month at start-up, ${pos}.`] ].concat(extra);
 }
 function teamBudget(){
   if(!teamOn() || G.mode==='sandbox') return; G.voice = G.voice || {};
