@@ -1643,3 +1643,16 @@ Cause confirmée dans le code : `labResolveStrati` ne fixe jamais `b.td` (volont
 Nouvelle fonction partagée `coreTd(b)` (`index.html`) : TD réelle d'un vrai puits (`b.well`/`b.dryHole`) inchangée ; pour un sondage seul, profondeur de base de la dernière couche avant le socle (le socle lui-même exclu, demande explicite de Guy). `coreRi` et `coreChoices` l'utilisent désormais au lieu de leur calcul dupliqué.
 
 Nouvelle suite `sondage_toute_colonne` (6 vérifications) : trouve une carte où un second réservoir est réellement sous la TD par défaut d'un puits ; vérifie qu'un puits normal ne l'atteint toujours pas (comportement inchangé) ; qu'un sondage seul l'atteint ; que le socle n'est jamais proposé ; que la dernière couche avant le socle est atteinte si c'est un réservoir. Suites `carotte_choix` et `lame_tous_reservoirs` (puits réel, TD explicite) rejouées sans régression. Suite complète relancée, aucune régression.
+
+## V5.283 : une couverture entre la roche-mère et un réservoir profond bloque aussi la charge descendante
+
+Signalé par Guy en jouant (en lien avec V5.282, qui a rendu visibles des réservoirs profonds auparavant hors de portée) : le log d'un réservoir profond montrait une roche-mère au-dessus, le réservoir, puis une couverture en dessous — un système qui semblait complet — alors que le réservoir principal, sur le même bloc, avait perdu sa couverture par érosion et produisait quand même.
+
+Deux fils distincts tirés avant de coder :
+
+1. **La couverture sous un réservoir profond ne protège rien par construction physique** (les hydrocarbures remontent par flottabilité, une couche étanche en dessous ne retient rien) : un premier correctif la faisait compter comme couverture de piégeage malgré tout, Guy l'a justement fait annuler (« sous ou sur, c'est pas pareil ») — revert complet, aucune trace dans `computeSystems`.
+2. **La vraie règle, donnée par Guy** : une couverture *entre* la roche-mère et le réservoir bloque la charge, qu'elle vienne d'en dessous (déjà vérifié, `sealBreakAt` dans `computeSystems`) ou d'au-dessus — ce second cas n'était pas vérifié. La recherche de roche-mère « descendante » (`computeSystems`, `index.html`) remontait la colonne à la recherche d'une roche-mère sans jamais s'arrêter sur une couverture rencontrée en chemin, y compris la couverture du réservoir profond lui-même : elle pouvait donc charger un réservoir profond pourtant scellé, via une roche-mère lointaine au-dessus de sa propre couverture.
+
+Corrigé : la boucle de recherche descendante s'arrête désormais sur toute couverture rencontrée avant une roche-mère, symétrique à la boucle montante. Mesuré avant/après (150 cartes × 10 bassins, réservoirs secondaires/profonds uniquement) : baisse de ~4 à 8 % du taux de présence d'hydrocarbures selon le bassin, effet modéré et cohérent, pas de bouleversement d'équilibrage.
+
+Une régression réelle est apparue dans `systemes_superposes` : le cas utilisé (graine 31, Mer du Nord) exploitait justement ce bug pour obtenir une charge via une roche-mère lointaine à travers sa propre couverture ; corrigé, ce cas tombe à une charge quasi nulle (probabilité 0,01, aucune roche-mère trouvée dans un sens ou l'autre). Graines du test redéfinies (`39, 41, 42, 43, 78, 80, 85, 89`) pour un cas correctement et robustement chargé sous la physique corrigée. Suite complète relancée : 265/265.

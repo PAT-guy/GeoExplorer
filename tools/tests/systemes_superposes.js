@@ -31,7 +31,9 @@ const PRIM = {"paris":2189307454,"aquitaine":2674346814,"north_sea":1527887341,"
     // 4. déterminisme
     await start('north_sea','330',14,false); const j1=JSON.stringify(blocks.map(b=>b.systems)); await start('north_sea','330',14,false); o.det = j1===JSON.stringify(blocks.map(b=>b.systems));
     // 5. un bloc avec un système inférieur chargé : log, fiche, side-track
-    let B=null; for(const sd of ['31','32','33','34','35','36','37','38']){ await start('north_sea',sd,14,false); B=blocks.find(b=>!b.inSalt && b.systems && b.systems.some(q=>q.hc && q.lower)); if(B) break; } o.found=!!B; if(!B) return o;
+    // V5.283 : graines redéfinies après le correctif de la charge descendante bloquée par une couverture (31 donnait
+    // désormais un cas à peine chargé, correctement faible : prob 0,01, aucune roche-mère trouvée ni dessus ni dessous).
+    let B=null; for(const sd of ['39','41','42','43','78','80','85','89']){ await start('north_sea',sd,14,false); B=blocks.find(b=>!b.inSalt && b.systems && b.systems.some(q=>q.hc && q.lower)); if(B) break; } o.found=!!B; if(!B) return o;
     const q=B.systems.find(z=>z.hc && z.lower), h=B.horizons[q.ri];
     const mkWell=(b,gas)=>({blockId:b.id,cost:5e6,offshore:false,production:8000,comps:[{q0:8000,t0:-30}],monthsActive:30,cum:200000,status:'producing',isGas:!!gas,eorActive:false,eorMonthsLeft:0,wp:waterParams(b,false),fp:{kind:gas?'gas':'oil',api:31,sulfur:0.5,gor:800},rd:{mech:'solgas',pi:200}});
     // fiche avant forage, sans sismique : rien ; avec sismique : réservoirs possibles, contenu inconnu
