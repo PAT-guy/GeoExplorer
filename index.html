@@ -80,7 +80,7 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>GeoExplorer V5.282</title>
+<title>GeoExplorer V5.283</title>
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -3359,7 +3359,7 @@ function computeSystems(H, ri0, c){
       return { si, dir, cls, gas: cls==='Surmature (gaz)', g: clamp(.1 + fSrc*.85, .02, .9)*mu*(dir==='montante' ? 1 : 0.55) }; };
     let best = null, sealBreakAt = -1;
     for(let j=ri+1;j<H.length;j++){ if(H[j].role==='seal' && th(H[j])>5){ sealBreakAt = j; break; } if(isSrc(j)){ best = gen(j,'montante'); break; } }       // une couverture entre la roche-mère et le réservoir bloque la charge montante
-    for(let j=ri-1;j>=0;j--) if(isSrc(j)){ const g2 = gen(j,'descendante'); if(!best || g2.g > best.g) best = g2; break; }
+    for(let j=ri-1;j>=0;j--){ if(H[j].role==='seal' && th(H[j])>5) break; if(isSrc(j)){ const g2 = gen(j,'descendante'); if(!best || g2.g > best.g) best = g2; break; } }   // V5.283 : une couverture entre la roche-mère et le réservoir bloque aussi la charge descendante, symétrique à la montante (ligne au-dessus)
     // V5.277 : fuite de charge par faille. Un réservoir secondaire AU-DESSUS du réservoir principal, dont la
     // couverture normale bloque toute charge montante (sealBreakAt), peut quand même recevoir, via une faille
     // de rejet notable, une part de ce qui charge le réservoir principal (sa roche-mère, cherchée pareil que
