@@ -2,3 +2,4 @@ Départ main 8141bb769d81421d255ba2e72cde113ca46684fe (V5.283). Le commit couran
 L7 en cours. Aucun lot clos. Les cinq pièces contractuelles manquent. Référence npm test en cours, aucune conclusion globale. Prochaine action — tester les verdicts synthétiques.
 L7 — contrôles synthétiques terminés. Suite intégrale en attente. Étape suivante L6.
 L6 — prévalidation et décompactage avant mutation. Rollback après erreur de rendu et quotas à compléter.
+L1 — contexte des puits secondaires corrigé. Complétions multiples à traiter avec L3.
