@@ -6,3 +6,11 @@ L1 — contexte des puits secondaires corrigé. Complétions multiples à traite
 L4 indépendant de L2. Contrôles de géométrie de base réussis, poursuite L5.
 L5 — arrêts corrigés. L2 isolé sur dev/L2-charge (11 signatures incompatibles). L3 à comparer à la conversion de prix imposée par le test historique.
 L8 — limites FR/EN du NTG, récupération, PVT, DHI et maturation ajoutées au glossaire. glossaire_reel réussi. Fenêtres de forage à revoir.
+
+## Rapprochement avec l’audit
+
+Les cinq pièces Audit_GeoExplorer_8141bb7 ont été reçues. ANOMALIES.md reprend précisément les 29 identifiants. Le protocole directeur fourni par le propriétaire autorise l’implémentation sur branche, tandis que le plan de correction décrit le périmètre de l’audit initial.
+
+La suite d’intégration a démarré sur f8c0e9d avec node tools/run_tests.js --skip sim_ --json ../integration-results.json. La référence locale a été interrompue, avec l’échec mobile documenté dans TEST_RESULTS.md. Les deux séries restent à comparer intégralement.
+
+Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_validation_scientifique_GeoExplorer.md. Vérifier en priorité l’absence de source secondaire GEO-007, la capacité propre de chaque horizon PET-001 et la provenance des estimations PET-002. L12 dépend de la validation de cette comptabilité.
