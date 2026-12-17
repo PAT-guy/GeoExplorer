@@ -17800,11 +17800,11 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     const nL = Math.max(...per.map(p=>p.L.length));
     per.forEach(p=>{ while(p.L.length < nL){ const k = p.L.length, last = p.L[k-1], rl = ref[k] || ref[ref.length-1] || { thickness:80, col:'#777', role:'neutral', name:'' }; p.L.push({ top:last.top+last.thickness, thickness:rl.thickness, col:rl.col, role:rl.role, name:rl.name, confidence:Math.min(0.3, last.confidence||0.3) }); }
       for(let k=1;k<nL;k++){ const prev = p.L[k-1]; p.L[k].top = prev.top + Math.max(0, prev.thickness); } });
-    const T = [], C = [], COL = []; for(let k=0;k<nL;k++){ T.push([]); C.push([]); COL.push([]); for(let y=0;y<r.h;y++){ T[k].push(new Float64Array(r.w)); C[k].push(new Float64Array(r.w)); COL[k].push(new Array(r.w).fill('#777')); } }
+    const T = [], C = [], COL = []; for(let k=0;k<nL;k++){ T.push([]); C.push([]); COL.push([]); for(let y=0;y<r.h;y++){ T[k].push(new Float64Array(r.w).fill(NaN)); C[k].push(new Float64Array(r.w)); COL[k].push(new Array(r.w).fill('#777')); } }
     // trous (case sans bloc) : la moyenne de la zone
-    per.forEach(p=>{ const i = p.o.x - r.x0, j = p.o.y - r.y0; p.L.forEach((l,k)=>{ T[k][j][i] = l.top; C[k][j][i] = l.confidence ?? 0.3; COL[k][j][i] = l.col; }); });
-    for(let k=0;k<nL;k++){ const vals = []; for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++) if(T[k][j][i]) vals.push(T[k][j][i]); const mean = vals.length ? vals.reduce((a,c)=>a+c,0)/vals.length : 0;
-      for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++) if(!T[k][j][i]){ T[k][j][i] = mean; C[k][j][i] = 0.1; } }
+    per.forEach(p=>{ const i = p.o.x - r.x0, j = p.o.y - r.y0; p.L.forEach((l,k)=>{ T[k][j][i] = l.top ?? NaN; C[k][j][i] = l.confidence ?? 0.3; COL[k][j][i] = l.col; }); });
+    for(let k=0;k<nL;k++){ const vals = []; for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++) if(Number.isFinite(T[k][j][i])) vals.push(T[k][j][i]); const mean = vals.length ? vals.reduce((a,c)=>a+c,0)/vals.length : 0;
+      for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++) if(!Number.isFinite(T[k][j][i])){ T[k][j][i] = mean; C[k][j][i] = 0.1; } }
     // V5.92 : état « avant la sismique 3D » (toits non calés, confiance d'origine) pour animer la précision gagnée
     const T0 = T.map(a=>a.map(r=>Float64Array.from(r))), C0 = C.map(a=>a.map(r=>Float64Array.from(r))); let sharpN = 0;
     per.forEach(p=>{ if(!p.c0) return; const i = p.o.x - r.x0, j = p.o.y - r.y0; sharpN++; p.L.forEach((l,k)=>{ T0[k][j][i] = l.top - p.sh; C0[k][j][i] = (p.c0[k] ?? l.confidence ?? 0.3) * (p.c0[k]===undefined ? 1 : 1); }); });
@@ -17856,11 +17856,11 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         if(Math.max(bs(xm,ym) - t(xm,ym), 0) < 0.5) continue;
         const at = volAt(M,V,k,xm,ym), q = [pr(xa,ya,G3.zD(tA)), pr(xb,ya,G3.zD(tB)), pr(xb,yb,G3.zD(tC)), pr(xa,yb,G3.zD(tD))], sp = (tB-tA + tC-tD)/2, sq = (tD-tA + tC-tB)/2, sc = Math.max(40, (V.dBot-V.dTop)/Math.max(1,(G3.X1-G3.X0)))*0.5;
         let fc = shade(volCol(at.col, role), (tA-tB + tD-tC)/(2*sc), (tA-tD + tB-tC)/(2*sc)); if(Zs.krig) fc = mixHex(fc, '#8a8f98', 0.75*(1 - Math.max(0, Math.min(1, at.conf))));
-        faces.push({ q, col:fc, al:Math.max(0.85, alphaOf(role, at.conf)), surf:true, d:0 }); } }); }
+        faces.push({ x:xm, y:ym, q, col:fc, al:Math.max(0.85, alphaOf(role, at.conf)), surf:true, d:0 }); } }); }
     else for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ const x = G3.X0 + (i+0.5)*STEP, y = G3.Y0 + (j+0.5)*STEP; let kk = 0; for(let k=0;k<V.nL;k++){ if(volAt(M,V,k,x,y).top <= V.dTop) kk = k; else break; }
       const at = volAt(M,V,kk,x,y), role = V.names[kk] ? V.names[kk].role : null, q = [pr(G3.X0+i*STEP,G3.Y0+j*STEP,G3.ztop), pr(G3.X0+(i+1)*STEP,G3.Y0+j*STEP,G3.ztop), pr(G3.X0+(i+1)*STEP,G3.Y0+(j+1)*STEP,G3.ztop), pr(G3.X0+i*STEP,G3.Y0+(j+1)*STEP,G3.ztop)];
       let fc = volCol(at.col, role); if(KU){ const bb = byXY(Math.round(x), Math.round(y)), u = bb ? Math.min(1, KU.u0[bb.id]) : 1; fc = mixHex(fc, '#8a8f98', 0.8*u); }
-      faces.push({ q, col:fc, al:alphaOf(role, at.conf), top:true, d:1e9 }); }
+      faces.push({ x, y, q, col:fc, al:alphaOf(role, at.conf), top:true, d:1e9 }); }
     // parois : normale sortante (nxn, nyn) ; visible si elle regarde le spectateur
     const walls = [ { n:[0,-1], a:'x', fix:G3.Y0, from:G3.X0, to:G3.X1 }, { n:[0,1], a:'x', fix:G3.Y1, from:G3.X0, to:G3.X1 }, { n:[-1,0], a:'y', fix:G3.X0, from:G3.Y0, to:G3.Y1 }, { n:[1,0], a:'y', fix:G3.X1, from:G3.Y0, to:G3.Y1 } ];
     walls.forEach(w=>{ const yn = w.n[0]*Math.sin(a) + w.n[1]*Math.cos(a); if(yn >= -0.001) return;
@@ -17868,7 +17868,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       for(let s0=0;s0<n;s0++){ const t0 = w.from + s0*len/n, t1 = w.from + (s0+1)*len/n, p0 = pt(t0), p1 = pt(t1), pm = pt((t0+t1)/2);
         for(let k=0;k<V.nL;k++){ const A0 = volAt(M,V,k,p0[0],p0[1]).top, A1 = volAt(M,V,k,p1[0],p1[1]).top, B0 = volBase(M,V,k,p0[0],p0[1]), B1 = volBase(M,V,k,p1[0],p1[1]);
           if(ISO && !ISO.has(k)) continue; if(Math.max(B0,B1) <= V.dTop || Math.min(A0,A1) >= V.dBot) continue; const at = volAt(M,V,k,pm[0],pm[1]), role = V.names[k] ? V.names[k].role : null;
-          faces.push({ q:[pr(p0[0],p0[1],G3.zD(A0)), pr(p1[0],p1[1],G3.zD(A1)), pr(p1[0],p1[1],G3.zD(B1)), pr(p0[0],p0[1],G3.zD(B0))], col:(() => { let c0 = (Zs.film && role==='source') ? mixHex(volCol(at.col, role), '#e0562a', 0.7*Math.min(1, Zs.film.raw/0.3)) : volCol(at.col, role); if(Zs.krig) c0 = mixHex(c0, '#8a8f98', 0.75*(1 - Math.max(0, Math.min(1, at.conf)))); return c0; })(), al:alphaOf(role, at.conf), wall:true, d:0, k }); } } });
+          faces.push({ x:pm[0]-w.n[0]*1e-6, y:pm[1]-w.n[1]*1e-6, q:[pr(p0[0],p0[1],G3.zD(A0)), pr(p1[0],p1[1],G3.zD(A1)), pr(p1[0],p1[1],G3.zD(B1)), pr(p0[0],p0[1],G3.zD(B0))], col:(() => { let c0 = (Zs.film && role==='source') ? mixHex(volCol(at.col, role), '#e0562a', 0.7*Math.min(1, Zs.film.raw/0.3)) : volCol(at.col, role); if(Zs.krig) c0 = mixHex(c0, '#8a8f98', 0.75*(1 - Math.max(0, Math.min(1, at.conf)))); return c0; })(), al:alphaOf(role, at.conf), wall:true, d:0, k }); } } });
     // la face supérieure d'abord (elle est derrière les parois vues de côté), puis les parois ; les parois sont dessinées de l'arrière vers l'avant
     const tops = faces.filter(f=>f.top), wl = faces.filter(f=>f.wall || f.surf); wl.forEach(f=>{ f.d = (f.q[0].d+f.q[1].d+f.q[2].d+f.q[3].d)/4; }); wl.sort((u,v)=>v.d-u.d);
     const fillQ = f => { g.globalAlpha = f.al; g.fillStyle = f.col; g.strokeStyle = f.col; g.lineWidth = 0.6; g.beginPath(); g.moveTo(f.q[0].sx,f.q[0].sy); for(let k=1;k<4;k++) g.lineTo(f.q[k].sx,f.q[k].sy); g.closePath(); g.fill(); g.stroke(); };
@@ -17922,12 +17922,24 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       g.font = 'bold 13px sans-serif'; const cy0 = Zs.sharpA ? 42 : 10, maxW = W - 120, lines = []; let cur = '';   // V5.268 : le bandeau passe à la ligne au lieu de déborder du canevas
       t.split(' ').forEach(wd => { const tt = cur ? cur + ' ' + wd : wd; if(cur && g.measureText(tt).width > maxW){ lines.push(cur); cur = wd; } else cur = tt; }); if(cur) lines.push(cur);
       const cw = Math.min(maxW, Math.max(...lines.map(l => g.measureText(l).width))) + 16, bh = 8 + 18 * lines.length; g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(10, cy0, cw, bh); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(10, cy0, cw, bh); g.fillStyle = '#111'; lines.forEach((l, i) => g.fillText(l, 18, cy0 + 18 + 18 * i)); }
-    M._W = W; M._H = H; M._vol = { ztop:G3.ztop, faces:faces.length };
+    M._W = W; M._H = H; M._vol = { ztop:G3.ztop, faces:faces.length, painted:tops.concat(wl) };
   }
   function pickVol(M, ev){
-    const V = volModel(M); if(!V || !M._vol) return null; const cv = $('z3dCv'), r = cv.getBoundingClientRect(), x = ev.clientX-r.left, y = ev.clientY-r.top; let best = null;
-    for(let yy=M.rect.y0; yy<=M.rect.y1; yy++) for(let xx=M.rect.x0; xx<=M.rect.x1; xx++){ const b = byXY(xx,yy); if(!b) continue; const p = project(M, xx, yy, M._vol.ztop, M._W, M._H), dd = Math.hypot(p.sx-x, p.sy-y); if(!best || dd < best.d) best = { d:dd, id:b.id, S:p.S }; }
-    return best && best.d < best.S*0.75 ? best.id : null;
+    const faces = M._vol?.painted;
+    if(!faces) return null;
+    const rect = $('z3dCv').getBoundingClientRect();
+    const x=(ev.clientX-rect.left)*M._W/rect.width, y=(ev.clientY-rect.top)*M._H/rect.height;
+    // Le dernier polygone peint sous le pointeur est celui du premier plan.
+    for(let i=faces.length-1;i>=0;i--){
+      const {q,x:bx,y:by}=faces[i];
+      let inside=false;
+      for(let j=0,k=q.length-1;j<q.length;k=j++){
+        const a=q[j], b=q[k];
+        if((a.sy>y)!==(b.sy>y) && x<a.sx+(b.sx-a.sx)*(y-a.sy)/(b.sy-a.sy)) inside=!inside;
+      }
+      if(inside) return byXY(Math.round(bx),Math.round(by))?.id ?? null;
+    }
+    return null;
   }
   function volLegend(M){
     const V = volModel(M); if(!V){ $('z3dLeg').textContent = ''; return; }

@@ -3,3 +3,4 @@ L7 en cours. Aucun lot clos. Les cinq pièces contractuelles manquent. Référen
 L7 — contrôles synthétiques terminés. Suite intégrale en attente. Étape suivante L6.
 L6 — prévalidation et décompactage avant mutation. Rollback après erreur de rendu et quotas à compléter.
 L1 — contexte des puits secondaires corrigé. Complétions multiples à traiter avec L3.
+L4 indépendant de L2. Contrôles de géométrie de base réussis, poursuite L5.
