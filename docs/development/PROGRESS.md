@@ -3,3 +3,4 @@ L7 en cours. Aucun lot clos. Les cinq pièces contractuelles manquent. Référen
 L7 — contrôles synthétiques terminés. Suite intégrale en attente. Étape suivante L6.
 L6 — prévalidation et décompactage avant mutation. Rollback après erreur de rendu et quotas à compléter.
 L1 — contexte des puits secondaires corrigé. Complétions multiples à traiter avec L3.
+L2 hors intégration — bilan_charge réussi. Première génération, cuisine_mature 2/1440 cartes déficitaires, puis correction du potentiel froid. systemes_superposes 11 signatures différentes, conserver les références historiques. Comparer les distributions avant intégration.
