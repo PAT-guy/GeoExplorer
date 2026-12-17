@@ -13847,8 +13847,29 @@ function exportGameFile(){
 function importGameCheck(p){
   if(!p || typeof p!=='object') return TR('Fichier illisible.','Unreadable file.');
   if(!Array.isArray(p.blocks) || !p.blocks.length || !p.G || typeof p.G!=='object') return TR('Ce fichier n\'est pas une partie GeoExplorer (blocs ou état manquants).','This file is not a GeoExplorer game (blocks or state missing).');
-  if(!p.G.mode || !MODES[p.G.mode]) return TR('Mode de jeu inconnu dans ce fichier.','Unknown game mode in this file.');
+  if(typeof p.G.mode!=='string' || !Object.hasOwn(MODES,p.G.mode)) return TR('Mode de jeu inconnu dans ce fichier.','Unknown game mode in this file.');
   if(p.blocks.some(b=>!b || typeof b!=='object')) return TR('Blocs invalides.','Invalid blocks.');
+  const invalid = TR('Sauvegarde incohérente ou version incompatible.','Inconsistent save or unsupported version.');
+  const validId = id => Number.isInteger(id) && id>=0 && id<p.blocks.length;
+  if(![1,2,3].includes(p.version ?? 1) || !Number.isInteger(p.GS) || p.GS<1 ||
+     p.GS*p.GS!==p.blocks.length || !Array.isArray(p.STRAT) ||
+     !Number.isFinite(p.G.budget) || !Number.isInteger(p.G.month) || p.G.month<0 ||
+     !Array.isArray(p.G.wells) || p.G.wells.some(w=>!w || !validId(w.blockId)) ||
+     (p.selectedBlock!=null && !validId(p.selectedBlock))) return invalid;
+  if(p.blocks.some((b,i)=>b.id!==i || !Array.isArray(b.studies) ||
+    !(Array.isArray(b.horizons) || Array.isArray(b._hz)) ||
+    (b._hz!=null && (!Array.isArray(b._hz) || b._hz.some(h=>!h || !Object.hasOwn(p.hzRefs||{},h.k ?? h.id)))))) return invalid;
+  const todo = [p], seen = new Set();
+  while(todo.length){
+    const obj = todo.pop();
+    if(seen.has(obj)) continue;
+    seen.add(obj);
+    for(const key of Object.keys(obj)){
+      const v = obj[key];
+      if(key==='__proto__' || (typeof v==='number' && !Number.isFinite(v))) return invalid;
+      if(v && typeof v==='object') todo.push(v);
+    }
+  }
   return null;
 }
 function importGamePick(){
@@ -13883,16 +13904,22 @@ function loadGame(key){
   } catch(e){
     addLog(TR('Sauvegarde illisible (','Unreadable save (') + e.message + ').', 'bad'); return;
   }
-  applyPayload(payload);
+  try { applyPayload(payload); }
+  catch(e){ addLog(TR('Sauvegarde illisible.','Unreadable save.'),'bad'); }
 }
 function applyPayload(payload){
+  const error = importGameCheck(payload);
+  if(error) throw new Error(error);
+  const nextBlocks = unpackBlocks(payload);
+  const nextGame = structuredClone(payload.G);
+  advMigrate(nextGame);
+  const nextOptions = labNormOpt(nextGame.labOpt || { ...LAB_PRESETS.decouverte.o });
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('endScreen').style.display = 'none';
-  G.firstPickId = null; G.discOpen = null; Object.assign(G, payload.G);
-  G.advOn = payload.G.advOn; G.roseV = payload.G.roseV;   // Object.assign garde la valeur de la partie en cours quand la sauvegarde n'a pas la clé : on lit la sauvegarde seule
-  advMigrate(G);
-  if(G.labOpt) LABOPT = labNormOpt(G.labOpt); else LABOPT = labNormOpt({ ...LAB_PRESETS.decouverte.o }); // sauvegarde d'avant V4.33 : règles d'origine
-  blocks = unpackBlocks(payload); // .el sera réattaché par buildGrid()
+  G.firstPickId = null; G.discOpen = null; Object.assign(G, nextGame);
+  G.roseV = nextGame.roseV;
+  LABOPT = nextOptions;
+  blocks = nextBlocks;
   ROSE_SEAL_POW = (RESOURCES[G.resource] || {}).sealPow || 1;
   ROSE_V = G.roseV || 1; PCAL_MODE = G.pmode==='rose' ? 'rose' : 'rank'; PCAL_W = G.pcalW ?? 0; PCAL_E = G.pcalW===undefined ? 3 : PCAL.exp; // anciennes sauvegardes : étalonnage par rang seul et exposant 3, comme à leur création
   _pRawFor = null;
