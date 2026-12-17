@@ -69,7 +69,10 @@ const PRIM = {"paris":2189307454,"aquitaine":2674346814,"north_sea":1527887341,"
   ok(r.log.rhoHc < r.log.rhoWater, 'log : densité plus basse dans le réservoir chargé ('+r.log.rhoHc.toFixed(2)+' contre '+r.log.rhoWater.toFixed(2)+' g/cc)');
   ok(/Systèmes superposés/i.test(r.fiche2.txt) && r.fiche2.fluid, 'fiche après forage : tableau des systèmes superposés avec le fluide lu au log');
   ok(r.st.same.launched && r.st.same.done && r.st.same.ok && r.st.same.q0>0, 'side-track sur le système confirmé : lancé, terminé, venue ajoutée au puits (+'+Math.round(r.st.same.q0)+' par mois)');
-  ok(r.st.conv && Math.abs(r.st.conv.gasInOil-0.18)<0.005 && Math.abs(r.st.conv.oilInGas-1/0.18)<0.05 && Math.abs(r.st.conv.gasInGas-1)<0.005, 'conversion de fluide : gaz sous un puits à huile ×'+(r.st.conv?r.st.conv.gasInOil.toFixed(2):'?')+' (0,18), huile sous un puits à gaz ×'+(r.st.conv?r.st.conv.oilInGas.toFixed(2):'?')+' (5,56), même fluide ×'+(r.st.conv?r.st.conv.gasInGas.toFixed(2):'?'));
+  // Un même indice de productivité fournit le même débit numérique dans
+  // l’unité native de la complétion. Le rapport de prix ne change que la recette.
+  ok(r.st.conv && Object.values(r.st.conv).every(ratio=>Math.abs(ratio-1)<0.005),
+    'débits dans les unités natives pour les trois combinaisons '+JSON.stringify(r.st.conv));
   ok(r.st.refusEau && r.st.refusFait, 'side-track refusé sur un système à l\'eau ou déjà complété');
   ok(r.save, 'les systèmes passent par la sauvegarde');
   ok(r.depth8000, 'la coupe descend jusqu\'à 8 000 m');

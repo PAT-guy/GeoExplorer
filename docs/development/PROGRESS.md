@@ -14,3 +14,7 @@ Les cinq pièces Audit_GeoExplorer_8141bb7 ont été reçues. ANOMALIES.md repre
 La suite d’intégration a démarré sur f8c0e9d avec node tools/run_tests.js --skip sim_ --json ../integration-results.json. La référence locale a été interrompue, avec l’échec mobile documenté dans TEST_RESULTS.md. Les deux séries restent à comparer intégralement.
 
 Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_validation_scientifique_GeoExplorer.md. Vérifier en priorité l’absence de source secondaire GEO-007, la capacité propre de chaque horizon PET-001 et la provenance des estimations PET-002. L12 dépend de la validation de cette comptabilité.
+
+L3 sur dev/L3-phases. Le plafond secondaire suit l’horizon, avec débit écrêté avant valorisation et registre partagé par bloc et horizon. Le bloc-diagramme de gisements et les flux commerciaux par phase nécessitent encore une recette. Pour PET-002, le panneau propose deux intervalles conditionnels si le fluide est inconnu. Les données historiques mélangées restent à migrer explicitement.
+
+Sur l’intégration, le test PWA échouait en cherchant geoexplorer-v1. Le contrôle utilise désormais les caches GeoExplorer présents et confirme 15 ressources mises en cache. La suite intégrale a été relancée dans une copie détachée de 5716081. La première série ne donne pas de verdict global.

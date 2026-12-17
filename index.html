@@ -4167,6 +4167,35 @@ function vipReservesGame(b){
   if(b.__vipR === undefined){ const T = vipTruth(b); b.__vipR = T ? vipVolume(T, b, !!b.isGas)*T.RF*1e6 : null; }   // Mbbl ou Gpc en unités : ×10⁶ donne barils ou Mcf
   return b.__vipR===null ? null : b.__vipR * Math.min(2.4, maintUplift(b) * eorUplift(b));
 }
+// Les horizons secondaires utilisent leur propre épaisseur, porosité et saturation.
+function horizonReserves(b, ri, gas){
+  if(ri==null) return vipReservesGame(b);
+  if(G.simple || b.res || isRes()) return null;
+  const h=b.horizons?.[ri], system=b.systems?.find(q=>q.ri===ri);
+  const thickness=system?.thick ?? h?.thicknessLocal ?? h?.thickness;
+  const porosity=system?.porosity ?? h?.porosity;
+  if(!h || !(thickness>=3) || !(porosity>0)) return 0;
+  const key=b.id+'|'+ri;
+  const area=VIP_BLOCK_KM2*clamp(VIP_FILL_MED*Math.exp(VIP_FILL_SD*gauss(SR('vipA',key))),0.02,0.6);
+  const ntg=clamp(1-(h.vshale||0)/100,0.3,0.95);
+  const saturation=system?.so ?? hcSaturationOf(b);
+  const prior=gas ? VIP_RF_GAS : VIP_RF_OIL;
+  const rf=clamp(prior.med*Math.exp(prior.sd*gauss(SR('vipRF',key))),0.08,gas ? 0.9 : 0.55);
+  return vipVolume({A:area,H:thickness*ntg,P:porosity,S:clamp(saturation,0,1)},b,gas)*rf*1e6;
+}
+function horizonRemaining(b,ri,gas){
+  const reserves=horizonReserves(b,ri,gas);
+  if(reserves===null) return Infinity;
+  const used=ri==null ? b.cumProd : b.horizonProduction?.[ri];
+  return Math.max(0,reserves-(used||0));
+}
+function debitHorizon(b,ri,volume){
+  if(ri==null) b.cumProd=(b.cumProd||0)+volume;
+  else {
+    const ledger=b.horizonProduction ??= {};
+    ledger[ri]=(ledger[ri]||0)+volume;
+  }
+}
 // V5.67 : le maintien de pression par réinjection de l'eau produite fait plus que gonfler le débit : il relève le taux de récupération du bloc (de l'ordre de 5 à 10 points sur 25 à 35 % pour une poussée par gaz dissous, bien moins avec un aquifère actif qui pousse déjà).
 // Facteur sur les réserves = 1 + 2,5 × (gain de débit du mécanisme) : gaz dissous ×1,38, chapeau de gaz ×1,20, aquifère ×1,08.
 const MAINT_RES_GAIN = 2.5;
@@ -4182,8 +4211,18 @@ function vipFactor(name, b, truth, prior, sm){
   if(sm){ const y = Math.log(truth) + sm*gauss(SR('vipm'+name, b.id)), pp = 1/(sd*sd), pm = 1/(sm*sm); mu = (mu*pp + y*pm)/(pp+pm); sd = Math.sqrt(1/(pp+pm)); }
   return { mu, sd, measured: !!sm };
 }
-function vipEstimate(b){
-  const T = vipTruth(b); if(!T) return null; const t = vipTier(b), gas = !!(b.isGas || (b.estimate && b.estimate.isGas));
+function observedReservoirGas(b){
+  if(b.well && b.well.deepSystem==null && b.well.method!=='frac') return !!b.well.isGas;
+  return typeof b.estimate?.isGas==='boolean' ? b.estimate.isGas : null;
+}
+function vipEstimate(b, phase){
+  const t=vipTier(b), observed=observedReservoirGas(b);
+  if(phase===undefined && observed===null){
+    const oil=vipEstimate(b,false), gas=vipEstimate(b,true);
+    return oil && gas ? {...oil,scenarios:{oil,gas}} : null;
+  }
+  const T = vipTruth(b); if(!T) return null;
+  const gas=phase ?? observed;
   const sA = t.drilled ? 0.4 : t.s3d ? 0.35 : t.s2d ? 0.7 : t.grav ? 1.5 : null;
   const sH = t.logs ? 0.08 : t.s3d ? 0.3 : t.s2d ? 0.35 : null;
   const sP = t.core ? 0.05 : t.logs ? 0.1 : t.q!=null ? Math.max(0.08, t.q*0.33/Math.max(4, 2+(b.estimate.quality||50)*0.33)) : null;
@@ -4237,12 +4276,19 @@ const fold = (summary, html, open) => `<details class="fold"${open?' open':''}><
 function vipHtml(b){
   if(G.simple || isRes() || b.dryHole || (b.studyLevel||0) < 1) return '';
   const E = vipEstimate(b); if(!E) return '';
+  if(E.scenarios){
+    const {oil,gas}=E.scenarios;
+    return '<div class="ps-section">'+TR('Volume en place et réserves','Volume in place and reserves')+'</div>'+
+      infoRow(TR('Si huile','If oil'),vipFmt(oil.lo,false)+'–'+vipFmt(oil.hi,false)+' '+TR('Mbbl','MMbbl'))+
+      infoRow(TR('Si gaz','If gas'),vipFmt(gas.lo,true)+'–'+vipFmt(gas.hi,true)+' '+TR('Gpc','Bcf'))+
+      '<p>'+TR('Fluide indéterminé. Intervalles à 90 % si le piège est plein.','Fluid undetermined. 90% intervals assuming a full trap.')+'</p>';
+  }
   const unit = E.gas ? TR('milliards de pieds cubes (Gpc)','billion cubic feet (Bcf)') : TR('millions de barils','million barrels'), ush = E.gas ? 'Gpc' : TR('Mbbl','MMbbl');
   const dom = Object.entries(E.shareR).sort((x,y)=>y[1]-x[1])[0], pct = Math.round(dom[1]*100), t = vipTier(b);
   const name = { A:TR('la surface du piège','the trap area'), H:TR("l'épaisseur utile",'the net thickness'), P:TR('la porosité','the porosity'), S:TR('la saturation en hydrocarbures','the hydrocarbon saturation'), R:TR('le taux de récupération','the recovery factor') }[dom[0]];
   const cure = { A: t.s3d||t.drilled ? TR('Seul un forage de délinéation la précisera davantage.','Only an appraisal well will pin it down further.') : TR('Une sismique 3D (outil Zone 3D pour un rectangle de blocs) la resserre le plus.','A 3D seismic survey (3D zone tool for a rectangle of blocks) tightens it most.'), H: TR('Des diagraphies après forage la fixent.','Well logs after drilling fix it.'), P: TR('Une carotte la mesure.','A core measures it.'), S: TR('Une carotte la mesure.','A core measures it.'), R: TR('Seul l\'historique de production du bloc la révèle.','Only the block\'s production history reveals it.') }[dom[0]];
   const up = maintUplift(b); if(up>1){ E.r50 *= up; E.rlo *= up; E.rhi *= up; }   // maintien de pression actif : réserves relevées
-  const eur = vipWellEur(b), k = E.gas ? 1e6 : 1e6, nw = eur ? v => v*k/eur : null, nwTxt = nw ? TR(`Un puits type du bloc en récupère environ ${vipFmt(eur/k, E.gas)} ${ush} : le piège peut en porter environ ${vipFmt(nw(E.r50),false)} (9 fois sur 10 entre ${vipFmt(nw(E.rlo),false)} et ${vipFmt(nw(E.rhi),false)}). Les puits de développement et les sidetracks se partagent ces réserves ; un bloc vidé s'arrête.`, `A typical well on this block recovers about ${vipFmt(eur/k, E.gas)} ${ush}: the trap can carry about ${vipFmt(nw(E.r50),false)} of them (9 times out of 10 between ${vipFmt(nw(E.rlo),false)} and ${vipFmt(nw(E.rhi),false)}). Development wells and sidetracks share these reserves; a drained block stops.`) : '';
+  const eur = vipWellEur(b), k = E.gas ? 1e6 : 1e6, nw = eur ? v => v*k/eur : null, nwTxt = nw ? TR(`Un puits type du bloc en récupère environ ${vipFmt(eur/k, E.gas)} ${ush} : le piège peut en porter environ ${vipFmt(nw(E.r50),false)} (9 fois sur 10 entre ${vipFmt(nw(E.rlo),false)} et ${vipFmt(nw(E.rhi),false)}). Les puits de développement de cet horizon se partagent ces réserves. Un horizon secondaire possède ses propres réserves.`, `A typical well on this block recovers about ${vipFmt(eur/k, E.gas)} ${ush}: the trap can carry about ${vipFmt(nw(E.r50),false)} of them (9 times out of 10 between ${vipFmt(nw(E.rlo),false)} and ${vipFmt(nw(E.rhi),false)}). Development wells in this horizon share these reserves. A secondary horizon has its own reserves.`) : '';
   const prod = (b.cumProd||0) > 0 ? TR(` Déjà produit : ${vipFmt(b.cumProd/1e6, E.gas)} ${ush}, soit ${Math.round(100*b.cumProd/1e6/E.r50)} % de la valeur médiane estimée.`, ` Produced so far: ${vipFmt(b.cumProd/1e6, E.gas)} ${ush}, i.e. ${Math.round(100*b.cumProd/1e6/E.r50)} % of the estimated median.`) : '';
   return `<div class="ps-section">${TR('Volume en place et réserves','Volume in place and reserves')}</div>` +
     infoRow(E.gas ? TR('Gaz en place (si le piège est plein)','Gas in place (if the trap is full)') : TR('Huile en place (si le piège est plein)','Oil in place (if the trap is full)'), `≈ ${vipFmt(E.p50, E.gas)} ${ush}`) +
@@ -5712,17 +5758,19 @@ function addCompletion(w,ri,gas,q0){
   if(!w.comps) w.comps=[{q0:w.production,t0:w.monthsActive||0}];
   w.comps.push({ri,phase:gas?'gas':'oil',q0,t0:w.monthsActive||0,cumulative:0});
 }
-function recordFlows(w,econ){
+function recordFlows(w,econ,b){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
   const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0};
   const primary=econ.prodRaw ?? econ.prodEffective;
   if(w.isGas) flow.gasMcf=primary; else flow.oilBbl=primary;
   for(const c of w.comps||[]){
     if(!c.phase) continue;
-    const rate=c.q0*declineFactor(Math.max(0,w.monthsActive-1-c.t0),c.dc);
+    const gas=c.phase==='gas';
+    const potential=c.q0*declineFactor(Math.max(0,w.monthsActive-1-c.t0),c.dc);
+    const rate=Math.min(potential,horizonRemaining(b,c.ri,gas));
+    debitHorizon(b,c.ri,rate);
     c.cumulative+=rate;
     c.last={month:G.month,volume:rate};
-    const gas=c.phase==='gas';
     if(gas) flow.gasMcf+=rate; else flow.oilBbl+=rate;
     flow.extraRevenue+=rate*G.price*(gas ? 0.18*gasIdxNow() : 1);
     flow.extraOpex+=rate*econ.varOp;
@@ -7350,11 +7398,19 @@ function monthTick(){
       if(w.eorMonthsLeft<=0){ w.eorActive=false; addLog(TR(`EOR terminé : puits (${blocks[w.blockId].x},${blocks[w.blockId].y}).`,`EOR finished: well (${blocks[w.blockId].x},${blocks[w.blockId].y}).`)); }
     }
 
-    let capHit = false;
-    if(w.method!=='frac'){ const bl = blocks[w.blockId], Rg = vipReservesGame(bl); if(Rg!==null){ const rem = Math.max(0, Rg - (bl.cumProd||0)); if(w.production > rem) w.production = rem; if(rem - w.production < 5) capHit = true; } }
-    const econ = wellEconomics(w);
+    const bl=blocks[w.blockId];
+    const remaining=w.method==='frac' ? Infinity : horizonRemaining(bl,w.deepSystem,w.isGas);
+    let econ=wellEconomics(w);
+    const raw=econ.prodRaw ?? econ.prodEffective;
+    if(raw>remaining){
+      w.production*=remaining/raw;
+      econ=wellEconomics(w);
+    }
+    const extracted=Math.min(remaining,econ.prodRaw ?? econ.prodEffective);
+    if(Number.isFinite(remaining)) debitHorizon(bl,w.deepSystem,extracted);
+    const capHit=remaining-extracted<5;
     if(!w.res){
-      const flow=recordFlows(w,econ);
+      const flow=recordFlows(w,econ,bl);
       revenue+=flow.extraRevenue*taxMult*(w.wi??1);
       opex+=flow.extraOpex*(w.wi??1);
     }
@@ -7366,7 +7422,6 @@ function monthTick(){
       revenue += econ.revenue * taxMult * (w.wi ?? 1);
     }
     opex += econ.opex * (w.wi ?? 1);
-    if(w.method!=='frac' && vipReservesGame(blocks[w.blockId])!==null){ const bl = blocks[w.blockId]; bl.cumProd = (bl.cumProd||0) + w.production; }
     if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
     if(G.advOn){ const os = G.ops || (G.ops = { water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water += econ.waterCost||0; os.transport += econ.transport||0; os.flare += econ.fluidCost||0; os.gasRev += econ.gasRev||0; }
     if(econ.curt!==undefined && econ.transport!==undefined && infraCounts(w)){ defOil += econ.deferred||0; soldOil += econ.prodEffective; soldLiquid += econ.prodEffective + econ.waterBbl; pfNum += (econ.pf||1)*econ.prodEffective; }
@@ -7388,7 +7443,7 @@ function monthTick(){
     if(w.rd) w.cum = (w.cum||0) + econ.prodEffective;
     w.production = wellRate(w);
     if(capHit) w.production=0;
-    const secondaryActive=w.comps.some(c=>c.phase && c.q0*declineFactor(w.monthsActive-c.t0,c.dc)>=5);
+    const secondaryActive=w.comps.some(c=>c.phase && Math.min(horizonRemaining(bl,c.ri,c.phase==='gas'),c.q0*declineFactor(w.monthsActive-c.t0,c.dc))>=5);
     if((w.production<5 || capHit) && !secondaryActive){ w.status='depleted'; if(capHit && w.production>=5) addLog(TR(`Puits (${blocks[w.blockId].x},${blocks[w.blockId].y}) : le piège est vidé, les réserves récupérables du bloc sont épuisées.`,`Well (${blocks[w.blockId].x},${blocks[w.blockId].y}): the trap is drained, the block's recoverable reserves are exhausted.`), 'ev'); const ab = payAbandon(w); addLog(TR(`Puits (${blocks[w.blockId].x},${blocks[w.blockId].y}) épuisé après ${w.monthsActive} mois.${ab>0?' Coût d\'abandon : '+formatM(ab)+'.':''}`,`Well (${blocks[w.blockId].x},${blocks[w.blockId].y}) depleted after ${w.monthsActive} months.${ab>0?' Abandonment cost: '+formatM(ab)+'.':''}`)); }
   });
 
