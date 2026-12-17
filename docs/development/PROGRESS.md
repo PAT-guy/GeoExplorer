@@ -4,3 +4,4 @@ L7 — contrôles synthétiques terminés. Suite intégrale en attente. Étape s
 L6 — prévalidation et décompactage avant mutation. Rollback après erreur de rendu et quotas à compléter.
 L1 — contexte des puits secondaires corrigé. Complétions multiples à traiter avec L3.
 L4 indépendant de L2. Contrôles de géométrie de base réussis, poursuite L5.
+L5 — arrêts corrigés. L2 isolé sur dev/L2-charge (11 signatures incompatibles). L3 à comparer à la conversion de prix imposée par le test historique.

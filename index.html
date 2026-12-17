@@ -7317,6 +7317,10 @@ function monthTick(){
       return;
     }
     if(w.status!=='producing') return;
+    if(strikeActive || (stormActive && w.offshore)){
+      opex += wellEconomics(w).fixedOp*(w.wi ?? 1);
+      return; // le débit potentiel est conservé jusqu’à la reprise
+    }
     w.monthsActive++;
 
     // EOR : boost de production
@@ -7328,21 +7332,22 @@ function monthTick(){
     let capHit = false;
     if(w.method!=='frac'){ const bl = blocks[w.blockId], Rg = vipReservesGame(bl); if(Rg!==null){ const rem = Math.max(0, Rg - (bl.cumProd||0)); if(w.production > rem) w.production = rem; if(rem - w.production < 5) capHit = true; } }
     const econ = wellEconomics(w);
-    if(strikeActive || (stormActive && w.offshore)){
-      opex += econ.fixedOp*(w.wi ?? 1); // production arrêtée (grève, ou tempête pour les puits en mer) : seuls les coûts fixes courent
+    if(G.financeMode && G.sellMode==='stock'){
+      const wi = w.wi ?? 1, add = Math.min(G.stockMax - G.stock, econ.prodEffective*wi); G.stockPf = ((G.stockPf ?? 1)*G.stock + econ.pf*add)/Math.max(1e-9, G.stock + add);
+      G.stock = Math.min(G.stockMax, G.stock + econ.prodEffective*wi);
+      revenue += econ.gasRev * taxMult * wi;
     } else {
-      if(G.financeMode && G.sellMode==='stock'){
-        const wi = w.wi ?? 1, add = Math.min(G.stockMax - G.stock, econ.prodEffective*wi); G.stockPf = ((G.stockPf ?? 1)*G.stock + econ.pf*add)/Math.max(1e-9, G.stock + add);
-        G.stock = Math.min(G.stockMax, G.stock + econ.prodEffective*wi);
-        revenue += econ.gasRev * taxMult * wi;
-      } else {
-        revenue += econ.revenue * taxMult * (w.wi ?? 1);
-      }
-      opex += econ.opex * (w.wi ?? 1);
-      if(w.method!=='frac' && vipReservesGame(blocks[w.blockId])!==null){ const bl = blocks[w.blockId]; bl.cumProd = (bl.cumProd||0) + w.production; }
-      if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
-      if(G.advOn){ const os = G.ops || (G.ops = { water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water += econ.waterCost||0; os.transport += econ.transport||0; os.flare += econ.fluidCost||0; os.gasRev += econ.gasRev||0; }
-      if(econ.curt!==undefined && econ.transport!==undefined && infraCounts(w)){ defOil += econ.deferred||0; soldOil += econ.prodEffective; soldLiquid += econ.prodEffective + econ.waterBbl; pfNum += (econ.pf||1)*econ.prodEffective; }
+      revenue += econ.revenue * taxMult * (w.wi ?? 1);
+    }
+    opex += econ.opex * (w.wi ?? 1);
+    if(w.method!=='frac' && vipReservesGame(blocks[w.blockId])!==null){ const bl = blocks[w.blockId]; bl.cumProd = (bl.cumProd||0) + w.production; }
+    if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
+    if(G.advOn){ const os = G.ops || (G.ops = { water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water += econ.waterCost||0; os.transport += econ.transport||0; os.flare += econ.fluidCost||0; os.gasRev += econ.gasRev||0; }
+    if(econ.curt!==undefined && econ.transport!==undefined && infraCounts(w)){ defOil += econ.deferred||0; soldOil += econ.prodEffective; soldLiquid += econ.prodEffective + econ.waterBbl; pfNum += (econ.pf||1)*econ.prodEffective; }
+    if(econ.assocMcf>0 && !w.gasInj){
+      const gs=gasState();
+      if(gs.mode==='sell' && gs.plant) gs.soldMcf+=econ.assocMcf;
+      else gs.flaredMcf+=econ.assocMcf;
     }
 
     // Avertir UNE FOIS quand un puits devient déficitaire (coûts fixes +
@@ -7365,7 +7370,6 @@ function monthTick(){
       if(!strikeActive){ const spare = Math.max(0, Math.min(r.cap - soldOil, INFRA.procCap[ist.proc] - soldLiquid)), rel = Math.min(ist.backlog, spare);
         if(rel > 0){ ist.backlog -= rel; ist.releasedBbl = (ist.releasedBbl||0) + rel; revenue += rel*G.price*(soldOil>0 ? pfNum/soldOil : 1)*(1-infraDp())*taxMult; opex += rel*r.cost; } }
       opex += ist.backlog*INFRA.holdCost; if(G.ops) G.ops.hold += ist.backlog*INFRA.holdCost; } }
-  { const gs = gasState(); G.wells.forEach(w=>{ if(w.status==='producing' && w.fp && w.fp.kind==='oil'){ const e = wellEconomics(w); if(gs.mode==='sell' && gs.plant) gs.soldMcf += e.assocMcf; else gs.flaredMcf += e.assocMcf; } }); }
   { const st = waterState(); st.total += waterAll; st.month = waterAll;
     if(st.mode==='recycle' && st.plant && waterOn>0){ st.pool += waterOn; if(st.pool > WATER.poolCap){ const ex = st.pool - WATER.poolCap; st.pool = WATER.poolCap; opex += ex*(WATER.truck - WATER.recycle); } } }
   if(strikeActive){
