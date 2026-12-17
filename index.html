@@ -13893,8 +13893,14 @@ function importGamePick(){
 async function importGameText(txt){
   let p; try { p = JSON.parse(txt); } catch(e){ window.alert(TR('Fichier illisible : ce n\'est pas du JSON valide.','Unreadable file: not valid JSON.')); return false; }
   const err = importGameCheck(p); if(err){ window.alert(err); return false; }
-  try { applyPayload(p); autoSaveNow(); addLog(TR('⬆ Partie importée.','⬆ Game imported.'), 'ev'); document.getElementById('pauseMenu').classList.remove('open'); return true; }
+  if(_autoBusy){ window.alert(TR('Sauvegarde en cours. Réessayez dans un instant.','Save in progress. Try again shortly.')); return false; }
+  _autoBusy=true;
+  try {
+    const compressed=await gzipB64(txt);
+    applyPayload(p,()=>localStorage.setItem(AUTO_KEY,'gz1:'+Date.now()+':'+compressed));
+    addLog(TR('⬆ Partie importée.','⬆ Game imported.'), 'ev'); document.getElementById('pauseMenu').classList.remove('open'); return true; }
   catch(e){ window.alert(TR('Import impossible : ','Import failed: ') + e.message); return false; }
+  finally { _autoBusy=false; }
 }
 
 function hasSavedGame(){
@@ -13919,7 +13925,7 @@ function loadGame(key){
   try { applyPayload(payload); }
   catch(e){ addLog(TR('Sauvegarde illisible.','Unreadable save.'),'bad'); }
 }
-function applyPayload(payload){
+function applyPayload(payload, persist){
   const error = importGameCheck(payload);
   if(error) throw new Error(error);
   const nextBlocks = unpackBlocks(payload);
@@ -13932,6 +13938,35 @@ function applyPayload(payload){
     if(w.rd.pi===Math.round(ctx.topOfReservoir*9.8/100)/10) w.rd.pi=pressureBar(ctx.pressureRes);
   }
   const nextOptions = labNormOpt(nextGame.labOpt || { ...LAB_PRESETS.decouverte.o });
+  const old = { game:{...G}, options:{...menuConfig}, adv:{...ADV}, blocks, LABOPT, STRAT_PROVINCES, STRAT, GS,
+    selectedBlock, zoomIdx, ROSE_SEAL_POW, ROSE_V, PCAL_MODE, PCAL_W, PCAL_E, _pRawFor,
+    menu:document.getElementById('menu').className, end:document.getElementById('endScreen').style.display,
+    logs:Array.from(document.getElementById('logEntries').childNodes) };
+  try {
+    installPayload(payload,nextGame,nextBlocks,nextOptions);
+    if(persist) persist();
+  } catch(error){
+    const restore=(target,values)=>{
+      for(const key of Object.keys(target)) if(!Object.hasOwn(values,key)) delete target[key];
+      Object.assign(target,values);
+    };
+    restore(G,old.game); restore(menuConfig,old.options); restore(ADV,old.adv);
+    ({blocks, LABOPT, STRAT_PROVINCES, STRAT, GS, selectedBlock, zoomIdx,
+      ROSE_SEAL_POW, ROSE_V, PCAL_MODE, PCAL_W, PCAL_E, _pRawFor}=old);
+    document.getElementById('menu').className=old.menu;
+    document.getElementById('endScreen').style.display=old.end;
+    document.getElementById('logEntries').replaceChildren(...old.logs);
+    clearInterval(gameLoopId); gameLoopId=null;
+    applyCostMultipliers();
+    if(blocks.length){
+      setSpeed(G.paused ? 0 : G.speed);
+      buildGrid(); updateHud(); setFinanceVisible(!!G.financeMode);
+      renderGeoPanel(blocks[selectedBlock] ?? null); renderStudiesPanel(blocks[selectedBlock] ?? null);
+    }
+    throw error;
+  }
+}
+function installPayload(payload,nextGame,nextBlocks,nextOptions){
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('endScreen').style.display = 'none';
   G.firstPickId = null; G.discOpen = null; Object.assign(G, nextGame);

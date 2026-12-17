@@ -4,3 +4,4 @@ L6 — export_import, sauvegardes_anciennes (V4.45, V4.56, V4.63, V4.71), import
 L1 — reservoir_secondaire, injection_co2, pvt_bilan_matiere et approfondissement réussis.
 L4 — datum_zero et volume_couches réussis. Épaisseurs 50 et 50 m pour les toits 0 et 100 m.
 L5 — arrets_physiques reproduit avant correction 1 000 unités cumulées sur chacun des deux puits à l’arrêt. Réussi après correction, ainsi que informateur.
+L6 — import_quota, import_integrite, export_import et sauvegardes_anciennes réussis avec restauration transactionnelle. L5 — production_avancee, fluides_qualite, eau_bsw et injection_eau réussis.
