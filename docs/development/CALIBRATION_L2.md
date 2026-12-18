@@ -33,3 +33,5 @@ Les mêmes 60 graines et bassins sont utilisés dans chaque paire, avec la strat
 | Expert | 24 → 20 sur 60 | −6,7 points [−16,7 ; 3,3] | +16,3 mois [2,0 ; 33,5] |
 
 Les parties sont plus longues dans les deux séries. L’intervalle de victoire atteint zéro dans les deux cas. Les références et les journaux appariés figurent dans results/L2-*-apparie.json et les journaux associés. Le navigateur a interrompu la première série Découverte avant écriture du résultat. Une reprise par lots indépendants a été lancée.
+
+En Découverte, la reprise par petits lots a produit 60 paires avant la correction du guide. Deux parties de référence et trois parties L2 se bloquent, dont une sur la même graine. Sur les 56 paires arrivées à leur terme des deux côtés, les deux versions gagnent 55 parties. L’écart de valeur nette moyenne est de −0,225 M$ pour L2, avec un intervalle bootstrap de −0,555 à +0,080 M$. Les parties bloquées sont conservées dans les données brutes et exclues de ces métriques. La comparaison est relancée avec la même correction du guide sur les deux versions.
