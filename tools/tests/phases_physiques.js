@@ -20,6 +20,8 @@ for(const price of [0,20,80]){
   ctx.recordFlows(loaded,{prodEffective:0,varOp:10},b);
   assert.equal(loaded.material.gasMcf,1500);
   assert.equal(loaded.material.oilBbl,40);
+  assert.deepEqual(JSON.parse(JSON.stringify(loaded.comps[1].series)),[[12,1000],[12,500]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(loaded.material.series)),[[12,0,1000],[12,40,500]]);
 }
 const geology={
   G:{simple:false}, isRes:()=>false, vipReservesGame:()=>500,
