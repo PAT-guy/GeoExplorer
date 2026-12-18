@@ -5758,11 +5758,33 @@ function addCompletion(w,ri,gas,q0){
   if(!w.comps) w.comps=[{q0:w.production,t0:w.monthsActive||0}];
   w.comps.push({ri,phase:gas?'gas':'oil',q0,t0:w.monthsActive||0,cumulative:0});
 }
+function migrateProductionLedger(game){
+  for(const w of game.wells){
+    if(w.res || w.material) continue;
+    // Les anciens composants ne portent ni horizon ni phase. Un side-track
+    // ancien peut avoir stocké son débit en équivalent économique du puits.
+    const untagged=w.comps?.filter(c=>!c.phase).length ?? 0;
+    const mixed=untagged>1 && (w.sidetrackDone || (w.sysDone?.length ?? 0)>1);
+    w.material={version:1,since:game.month,priorUndivided:w.cum??0,
+      oilBbl:0,gasMcf:0,legacyEquivalent:0,mixedLegacyRate:!!mixed};
+  }
+}
+function stockOil(volume,quality){
+  const limit=Math.max(0,G.stockMax-G.stock);
+  const added=Math.max(0,Math.min(limit,volume));
+  if(added>0){
+    G.stockPf=((G.stockPf ?? 1)*G.stock+quality*added)/(G.stock+added);
+    G.stock+=added;
+  }
+  return volume-added;
+}
 function recordFlows(w,econ,b){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
-  const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0};
+  const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0};
   const primary=econ.prodRaw ?? econ.prodEffective;
-  if(w.isGas) flow.gasMcf=primary; else flow.oilBbl=primary;
+  if(ledger.mixedLegacyRate) ledger.legacyEquivalent+=primary;
+  else if(w.isGas) flow.gasMcf=primary;
+  else flow.oilBbl=primary;
   for(const c of w.comps||[]){
     if(!c.phase) continue;
     const gas=c.phase==='gas';
@@ -5771,7 +5793,13 @@ function recordFlows(w,econ,b){
     debitHorizon(b,c.ri,rate);
     c.cumulative+=rate;
     c.last={month:G.month,volume:rate};
-    if(gas) flow.gasMcf+=rate; else flow.oilBbl+=rate;
+    if(gas){
+      flow.gasMcf+=rate;
+      flow.secondaryGasMcf+=rate;
+    } else {
+      flow.oilBbl+=rate;
+      flow.secondaryOilBbl+=rate;
+    }
     flow.extraRevenue+=rate*G.price*(gas ? 0.18*gasIdxNow() : 1);
     flow.extraOpex+=rate*econ.varOp;
   }
@@ -7409,17 +7437,20 @@ function monthTick(){
     const extracted=Math.min(remaining,econ.prodRaw ?? econ.prodEffective);
     if(Number.isFinite(remaining)) debitHorizon(bl,w.deepSystem,extracted);
     const capHit=remaining-extracted<5;
+    const wi=w.wi??1;
+    const stocking=G.financeMode && G.sellMode==='stock';
     if(!w.res){
       const flow=recordFlows(w,econ,bl);
-      revenue+=flow.extraRevenue*taxMult*(w.wi??1);
-      opex+=flow.extraOpex*(w.wi??1);
+      const unshelteredRevenue=flow.extraRevenue-flow.secondaryOilBbl*G.price;
+      const soldSecondaryOil=stocking ? stockOil(flow.secondaryOilBbl*wi,1) : flow.secondaryOilBbl*wi;
+      revenue+=(unshelteredRevenue*wi+soldSecondaryOil*G.price)*taxMult;
+      opex+=flow.extraOpex*wi;
     }
-    if(!w.isGas && G.financeMode && G.sellMode==='stock'){
-      const wi = w.wi ?? 1, add = Math.min(G.stockMax - G.stock, econ.prodEffective*wi); G.stockPf = ((G.stockPf ?? 1)*G.stock + econ.pf*add)/Math.max(1e-9, G.stock + add);
-      G.stock = Math.min(G.stockMax, G.stock + econ.prodEffective*wi);
-      revenue += econ.gasRev * taxMult * wi;
+    if(!w.isGas && stocking){
+      const soldOilOverflow=stockOil(econ.prodEffective*wi,econ.pf);
+      revenue+=(econ.gasRev*wi+soldOilOverflow*econ.priceWell*econ.pf)*taxMult;
     } else {
-      revenue += econ.revenue * taxMult * (w.wi ?? 1);
+      revenue+=econ.revenue*taxMult*wi;
     }
     opex += econ.opex * (w.wi ?? 1);
     if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
@@ -13877,7 +13908,7 @@ const AUTO_KEY = 'geoexplorer_autosave';
 function buildPayload(){
     const pk = packBlocks();
     return {
-      version: 3,
+      version: 4,
       savedAt: Date.now(),
       ADV: { ...ADV },
       G: { ...G },
@@ -13956,7 +13987,7 @@ function importGameCheck(p){
   if(p.blocks.some(b=>!b || typeof b!=='object')) return TR('Blocs invalides.','Invalid blocks.');
   const invalid = TR('Sauvegarde incohérente ou version incompatible.','Inconsistent save or unsupported version.');
   const validId = id => Number.isInteger(id) && id>=0 && id<p.blocks.length;
-  if(![1,2,3].includes(p.version ?? 1) || !Number.isInteger(p.GS) || p.GS<1 ||
+  if(![1,2,3,4].includes(p.version ?? 1) || !Number.isInteger(p.GS) || p.GS<1 ||
      p.GS*p.GS!==p.blocks.length || !Array.isArray(p.STRAT) ||
      !Number.isFinite(p.G.budget) || !Number.isInteger(p.G.month) || p.G.month<0 ||
      !Array.isArray(p.G.wells) || p.G.wells.some(w=>!w || !validId(w.blockId)) ||
@@ -13964,6 +13995,15 @@ function importGameCheck(p){
   if(p.blocks.some((b,i)=>b.id!==i || !Array.isArray(b.studies) ||
     !(Array.isArray(b.horizons) || Array.isArray(b._hz)) ||
     (b._hz!=null && (!Array.isArray(b._hz) || b._hz.some(h=>!h || !Object.hasOwn(p.hzRefs||{},h.k ?? h.id)))))) return invalid;
+  if(p.version===4){
+    const quantity = n => Number.isFinite(n) && n>=0;
+    const validHorizon = (b,ri) => Number.isInteger(ri) && ri>=0 && ri<(b._hz ?? b.horizons).length;
+    if(p.blocks.some(b=>b.horizonProduction!=null &&
+        Object.entries(b.horizonProduction).some(([ri,n])=>!validHorizon(b,Number(ri)) || !quantity(n)))) return invalid;
+    if(p.G.wells.some(w=>(Array.isArray(w.comps) ? w.comps : []).some(c=>c?.phase!=null &&
+        (!['oil','gas'].includes(c.phase) || !validHorizon(p.blocks[w.blockId],c.ri) ||
+         !quantity(c.q0) || !quantity(c.cumulative) || !quantity(c.t0))))) return invalid;
+  }
   const todo = [p], seen = new Set();
   while(todo.length){
     const obj = todo.pop();
@@ -14024,6 +14064,7 @@ function applyPayload(payload, persist){
   const nextBlocks = unpackBlocks(payload);
   const nextGame = structuredClone(payload.G);
   advMigrate(nextGame);
+  if((payload.version ?? 1)<4) migrateProductionLedger(nextGame);
   for(const w of nextGame.wells){
     if(w.deepSystem==null || !w.rd) continue;
     const ctx = reservoirContext(nextBlocks[w.blockId],w.deepSystem);

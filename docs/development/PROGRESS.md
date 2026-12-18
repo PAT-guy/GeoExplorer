@@ -18,3 +18,7 @@ Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_valida
 L3 sur dev/L3-phases. Le plafond secondaire suit l’horizon, avec débit écrêté avant valorisation et registre partagé par bloc et horizon. Le bloc-diagramme de gisements et les flux commerciaux par phase nécessitent encore une recette. Pour PET-002, le panneau propose deux intervalles conditionnels si le fluide est inconnu. Les données historiques mélangées restent à migrer explicitement.
 
 Sur l’intégration, le test PWA échouait en cherchant geoexplorer-v1. Le contrôle utilise désormais les caches GeoExplorer présents et confirme 15 ressources mises en cache. La suite intégrale a été relancée dans une copie détachée de 5716081. La première série ne donne pas de verdict global.
+
+La suite de la branche d’intégration 5716081 s’est terminée avec 242 réussites, 26 observations, 3 mesures et 6 scripts ignorés, sans échec ni délai dépassé. La configuration exclut sim_.
+
+L3 utilise désormais le format 4 et conserve les équivalents historiques ambigus à part. Le pétrole secondaire rejoint le stock en mode stockage, dans la limite de sa capacité, et le gaz secondaire suit son prix au Mcf. Le surplus d’huile est vendu au prix du mois. La capacité de traitement et le routage des flux secondaires restent à raccorder au calcul d’infrastructure. Vérifier également l’historique de pression des complétions et la comptabilité complète par phase dans les tableaux de gisements avant intégration.
