@@ -6,7 +6,7 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 |---|---|---|---|
 | GEO-001 | P1 | Sauts de maturation à 60 et 150 °C | L2 isolé. Courbes continues testées, signatures de bassin à revalider. |
 | GEO-002 | P1 | Périmètre de distribution incohérent | L2 isolé. Bilan des cuisines principales testé, matrices de migration à compléter. |
-| PET-001 | P1 | Plafond du réservoir principal appliqué aux puits secondaires | Ouvert. Plafond indépendant par horizon à implémenter. |
+| PET-001 | P1 | Plafond du réservoir principal appliqué aux puits secondaires | L3 isolé. Plafond indépendant testé. Vérifier la migration historique et les scénarios avec EOR. |
 | PHY-001 | P1 | Pression secondaire divisée par dix | Intégré. 294 bar à 3 000 m et reprise des anciennes valeurs identifiables. |
 | PHY-002 | P1 | PVT et EOR lisent le réservoir principal | Partiel. Contexte des puits secondaires corrigé, complétions multiples à traiter. |
 | PRD-001 | P1 | Équivalence de revenu incorporée au débit matière | L3 isolé. Débit de 1 000 Mcf vérifié indépendamment du prix. Stocks et plafonds à terminer. |
@@ -20,7 +20,7 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | GEO-006 | P2 | ETA dépend du côté de la carte | L2 isolé. Compensation de grille déplacée vers le score. |
 | GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | Charge et probabilité nulles sans trajet vers une source. Colonnes synthétiques et systemes_superposes réussis. |
 | PED-001 | P2 | Gain économique dépendant du preset et de l’information | Ouvert. Comparer les stratégies par preset avec les graines d’audit. |
-| PET-002 | P2 | Type de volume déduit d’une vérité cachée | Ouvert. Vérifier la provenance du fluide et les estimations avant forage. |
+| PET-002 | P2 | Type de volume déduit d’une vérité cachée | L3 isolé. Deux scénarios avant identification du fluide. Recette des autres affichages à compléter. |
 | PET-003 | P2 | Volume en place conditionnel et incertitude paramétrique | Partiel. NTG et récupération expliqués dans le glossaire. |
 | PHY-003 | P2 | Facteur Z figé | Partiel. Z fixe expliqué dans le glossaire. |
 | PHY-004 | P2 | Compaction secondaire à longueur fixe | Ouvert. Documenter la compaction secondaire. |
