@@ -3368,16 +3368,16 @@ function computeSystems(H, ri0, c){
       let mainSrc = null;   // même priorité que pour un réservoir ordinaire : la roche-mère profonde (montante) d'abord, classique, celle que sourceIdx désigne déjà comme « la plus profonde »
       for(let j=ri0+1;j<H.length;j++){ if(H[j].role==='seal'&&th(H[j])>5) break; if(isSrc(j)){ mainSrc = gen(j,'montante'); break; } }
       if(!mainSrc) for(let j=ri0-1;j>=0;j--) if(isSrc(j)){ mainSrc = gen(j,'descendante'); break; }
-      if(mainSrc){ const leak = clamp(Math.abs(c.faultThrow||0)/150, 0, 1)*0.5; best = { ...mainSrc, dir:'faille', g: Math.max(mainSrc.g*leak, 0.03) }; }   // trouver une roche-mère par la faille, même atténuée, vaut toujours mieux que n'en trouver aucune (floor 'aucune' = 0.02)
+      if(mainSrc){ const leak = clamp(Math.abs(c.faultThrow||0)/150, 0, 1)*0.5; best = { ...mainSrc, dir:'faille', g: Math.max(mainSrc.g*leak, 0.03) }; }   // trouver une roche-mère par la faille, même atténuée, vaut toujours mieux que n'en trouver aucune
     }
-    if(!best) best = { si:-1, dir:'aucune', cls:'Immature', gas:false, g:0.02 };
+    if(!best) best = { si:-1, dir:'aucune', cls:'Immature', gas:false, g:0 };
     const above = ri>0 ? H[ri-1] : null,
       sealLith = above && above.role==='seal' ? (/anhydrit|gypse|halite|évaporit|\bsel\b/i.test(`${FRN(above.name)} ${FRN(above.lith)||''}`) ? 1.18 : clamp(1 + ((above.vshale ?? 77) - 77)/35*0.35, 0.78, 1.15))
         : above && above.role==='source' ? 0.9
         : (h.secRes && above && above.secPart!==undefined) ? clamp(0.55 + ((above.vshale ?? 40) - 20)/50*0.4, 0.55, 0.95)   // V5.276 : couverture d'un réservoir secondaire lue à la teneur en argile du morceau neutre qui le coiffe
         : 0.55;
     const sealF = clamp((.15 + fSeal*.8)*sealLith, .08, .95), resF = clamp(.2 + .75*(0.6*clamp(h.porosity/30,0,1) + 0.4*fRes), .05, .95), trapF = clamp(c.trapFactor*persist, .02, .97);
-    const prob = systemProb(trapF, resF, sealF, best.g), quality = clamp((h.porosity-2)/0.33, 5, 95), sysKey = h.sk ?? h.oi ?? ri;   // V5.276 : clé stable (sk pour un réservoir secondaire, oi sinon) pour que le tirage ne bouge pas quand l'indice ri glisse
+    const prob = best.si<0 ? 0 : systemProb(trapF, resF, sealF, best.g), quality = clamp((h.porosity-2)/0.33, 5, 95), sysKey = h.sk ?? h.oi ?? ri;   // V5.276 : clé stable (sk pour un réservoir secondaire, oi sinon) pour que le tirage ne bouge pas quand l'indice ri glisse
     out.push({ ri, top:Math.round(h.top), thick:Math.round(th(h)), name:h.name, porosity:+h.porosity.toFixed(1), prob:+prob.toFixed(4), quality:+quality.toFixed(1), gas:best.gas, matClass:best.cls, srcRi:best.si, srcDir:best.dir,
       trap:+trapF.toFixed(3), res:+resF.toFixed(3), seal:+sealF.toFixed(3), src:+best.g.toFixed(3), lower:!!h.lowerSys, secRes:!!h.secRes,
       hc: makeRng(seedToInt(c.seedKey+'|'+sysKey))() < prob, so:+clamp(0.45 + 0.4*(h.porosity/30), .3, .85).toFixed(2), hcFrac:+clamp(0.35 + 0.6*trapF, .35, .95).toFixed(2) });
