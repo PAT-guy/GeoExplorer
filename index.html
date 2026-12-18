@@ -13808,7 +13808,7 @@ function packBlocks(){
   const refs = {}, refKeys = new Map();
   const out = blocks.map(b => {
     const { el, horizons, preTops, esPlane, ...rest } = b;   // .el n'est pas sérialisable ; V5.257 : les toits d'avant l'érosion (coupe fine) ne sont pas sauvegardés (poids), la coupe d'une partie rechargée revient au tracé par blocs
-    if(Array.isArray(rest.systems)) rest.systems = { k:1, v:rest.systems.map(q=>[q.ri, q.top, q.thick, q.porosity, q.prob, q.quality, q.gas?1:0, ['Immature','Fenêtre à huile','Surmature (gaz)'].indexOf(q.matClass), q.lower?1:0, q.hc?1:0, q.so, q.hcFrac, q.trap, q.res, q.seal, q.src, q.oilPotential, q.gasPotential]) };   // V5.80 : tableaux de nombres (le nom vient de la colonne), 5 fois plus compact que des objets
+    if(Array.isArray(rest.systems)) rest.systems = { k:1, v:rest.systems.map(q=>[q.ri, q.top, q.thick, q.porosity, q.prob, q.quality, q.gas?1:0, ['Immature','Fenêtre à huile','Surmature (gaz)'].indexOf(q.matClass), q.lower?1:0, q.hc?1:0, q.so, q.hcFrac, q.trap, q.res, q.seal, q.src, q.oilPotential, q.gasPotential, q.srcRi, q.srcDir]) };   // V5.80 : tableaux de nombres (le nom vient de la colonne), 5 fois plus compact que des objets
     if(Array.isArray(horizons)){
       rest._hz = horizons.map(h => {
         // V5.80 : une référence par couche ET par province (même identifiant, même épaisseur nominale, même argilosité, même rang de système) : les valeurs communes à toute une province ne sont plus répétées bloc par bloc
@@ -13834,7 +13834,7 @@ function unpackBlocks(payload){
   const refs = payload.hzRefs || {};
   return payload.blocks.map(b => {
     const o = { ...b, el: null };
-    if(b.systems && b.systems.k===1 && Array.isArray(b.systems.v)){ const MC = ['Immature','Fenêtre à huile','Surmature (gaz)']; o.systems = b.systems.v.map(a=>({ ri:a[0], top:a[1], thick:a[2], porosity:a[3], prob:a[4], quality:a[5], gas:!!a[6], matClass:MC[a[7]], lower:!!a[8], hc:!!a[9], so:a[10], hcFrac:a[11], trap:a[12], res:a[13], seal:a[14], src:a[15], oilPotential:a[16]??undefined, gasPotential:a[17]??undefined, name:null })); }
+    if(b.systems && b.systems.k===1 && Array.isArray(b.systems.v)){ const MC = ['Immature','Fenêtre à huile','Surmature (gaz)']; o.systems = b.systems.v.map(a=>({ ri:a[0], top:a[1], thick:a[2], porosity:a[3], prob:a[4], quality:a[5], gas:!!a[6], matClass:MC[a[7]], lower:!!a[8], hc:!!a[9], so:a[10], hcFrac:a[11], trap:a[12], res:a[13], seal:a[14], src:a[15], oilPotential:a[16]??undefined, gasPotential:a[17]??undefined, srcRi:a[18]??undefined, srcDir:a[19]??undefined, name:null })); }
     if(b._hz){
       o.horizons = b._hz.map(d => { const r = refs[d.k !== undefined ? d.k : d.id] || {}, h = { ...r, ...d }; delete h.k; (d._del||[]).forEach(k => delete h[k]); delete h._del; if(d._bs){ h.base = h.top + h.thicknessLocal; delete h._bs; } return h; });
       delete o._hz;
