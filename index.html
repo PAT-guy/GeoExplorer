@@ -13187,6 +13187,13 @@ const GLOSSARY_ENTRIES = [
 // Réel ou simplifié : pour chaque mécanisme, loi physique, approximation ou réglage de jeu (honnêteté sur ce que le jeu enseigne)
 const REALITY_TAGS = { loi:TR('Loi physique','Physical law'), approx:'Approximation', jeu:TR('Réglage de jeu','Game setting'), repere:TR('Repère réel sourcé','Sourced real benchmark') };
 const REALITY_ENTRIES = [
+  {tag:'approx', term:TR('Pétrophysique des couches secondaires','Secondary-layer petrophysics'), def:TR(
+    'Le générateur attribue des propriétés par rôle et faciès. Dans les couches secondaires, la compaction utilise une échelle exponentielle fixe de 3 500 m. Les mesures de diagraphie du jeu en dérivent. Ce modèle simplifié ne remplace pas un calage de porosité et de perméabilité sur carottes.',
+    'The generator assigns properties by layer role and facies. Secondary layers use a fixed exponential compaction scale of 3,500 m. The game derives log measurements from these properties. Field estimates require calibration of porosity and permeability against core data.')},
+  {tag:'jeu', term:TR('Charge et pression relative','Charge and relative pressure'), def:TR(
+    'Le score de charge combine richesse relative, maturité et accessibilité des pièges. Le TOC et la pyrolyse des études décrivent des indices de potentiel. Le score n’exprime pas une masse générée en tonnes. La baisse de pression relative utilise un modèle étalonné pour le jeu, selon le mécanisme de drainage et le cumul extrait.',
+    'The charge score combines relative richness, maturity and trap accessibility. Study TOC and pyrolysis measurements indicate source potential. The score does not express generated mass in tonnes. The relative pressure decline model is tuned for the game and depends on the drive mechanism and cumulative extraction.')},
+
   {tag:'approx', term:TR('Épaisseur nette et récupération','Net thickness and recovery'), def:TR(
     'Le rapport net/brut (NTG) du modèle volumétrique est estimé à partir de la fraction argileuse et borné entre 30 et 95 %. Le volume en place est supérieur au volume récupérable. Les facteurs de récupération médians du jeu sont de 27 % pour l’huile et de 65 % pour le gaz.',
     'The volumetric model estimates net-to-gross (NTG) from shale content and limits it to 30–95%. Only part of the volume in place is recoverable. Median recovery factors in the game are 27% for oil and 65% for gas.')},
@@ -17644,8 +17651,8 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   function buildModel(rect){
     const w = rect.w, h = rect.h, d = [];
     for(let y=rect.y0;y<=rect.y1;y++){ const row = []; for(let x=rect.x0;x<=rect.x1;x++){ const b = byXY(x,y); row.push(b ? depthOf(b) : null); } d.push(row); }
-    const vals = d.flat().filter(v=>v!==null); if(vals.length<4) return null;
-    const mean = vals.reduce((t,v)=>t+v,0)/vals.length; d.forEach(r=>r.forEach((v,i)=>{ if(v===null) r[i] = mean; }));
+    const vals = d.flat().filter(Number.isFinite); if(vals.length < (w===1 && h===1 ? 1 : 4)) return null;
+    const mean = vals.reduce((t,v)=>t+v,0)/vals.length; d.forEach(r=>r.forEach((v,i)=>{ if(!Number.isFinite(v)) r[i] = mean; }));
     const NX = (w-1)*R+1 + R, NY = (h-1)*R+1 + R;     // maillage de x0-0,5 à x1+0,5 : une demi-case de marge de chaque côté
     const gx = i => rect.x0 - 0.5 + i/R, gy = j => rect.y0 - 0.5 + j/R, cl = (v,a,c) => Math.max(a, Math.min(c, v));
     const samp = (x,y) => { const u = cl(x-rect.x0, 0, w-1), v = cl(y-rect.y0, 0, h-1), i = Math.min(w-2, Math.floor(u)), j = Math.min(h-2, Math.floor(v)), fu = w>1 ? u-i : 0, fv = h>1 ? v-j : 0;
