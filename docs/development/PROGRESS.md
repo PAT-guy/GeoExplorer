@@ -16,6 +16,15 @@ La suite d’intégration a démarré sur f8c0e9d avec node tools/run_tests.js -
 Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_validation_scientifique_GeoExplorer.md. Vérifier en priorité l’absence de source secondaire GEO-007, la capacité propre de chaque horizon PET-001 et la provenance des estimations PET-002. L12 dépend de la validation de cette comptabilité.
 
 Corrections indépendantes vérifiées sous Chromium : GEO-007, fenêtres de forage DRL-001 et sélection clavier SPA-003. comparer_bassins.js lance la comparaison appariée de 30 graines par bassin et taille entre deux versions. Cette série ne remplace pas l’essai de stratégies économiques ni la calibration géostatistique prévus par l’audit. Les lots L10 à L12 restent à réaliser et L11 est facultatif. L12 dépend des invariants de comptabilité matière.
+L3 sur dev/L3-phases. Le plafond secondaire suit l’horizon, avec débit écrêté avant valorisation et registre partagé par bloc et horizon. Le bloc-diagramme de gisements et les flux commerciaux par phase nécessitent encore une recette. Pour PET-002, le panneau propose deux intervalles conditionnels si le fluide est inconnu. Les données historiques mélangées restent à migrer explicitement.
+
+Sur l’intégration, le test PWA échouait en cherchant geoexplorer-v1. Le contrôle utilise désormais les caches GeoExplorer présents et confirme 15 ressources mises en cache. La suite intégrale a été relancée dans une copie détachée de 5716081. La première série ne donne pas de verdict global.
+
+La suite de la branche d’intégration 5716081 s’est terminée avec 242 réussites, 26 observations, 3 mesures et 6 scripts ignorés, sans échec ni délai dépassé. La configuration exclut sim_.
+
+L3 utilise désormais le format 4 et conserve les équivalents historiques ambigus à part. Le pétrole secondaire rejoint le stock en mode stockage, dans la limite de sa capacité, et le gaz secondaire suit son prix au Mcf. Le surplus d’huile est vendu au prix du mois. La capacité de traitement et le routage des flux secondaires restent à raccorder au calcul d’infrastructure. Vérifier également l’historique de pression des complétions et la comptabilité complète par phase dans les tableaux de gisements avant intégration.
+
+L3 — l’huile secondaire terrestre partage le traitement, le transport et la file de vente différée. Le registre compte l’extraction brute dans son horizon. La part traitée seule entre dans le stock commercial ou la vente du mois. Les fiches de gisement affichent les cumuls attribués, par unité et par complétion, ainsi que l’historique non ventilé. Les installations du jeu n’ont pas de plafond pour le gaz sec. Le modèle secondaire utilise un débit d’huile sans eau associée et le taux effectif de décote du champ. Les coûts, la déplétion et les profils de pression détaillés de chaque complétion restent à valider. L3 reste isolé.
 
 ## Recette et reprise
 
