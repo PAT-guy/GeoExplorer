@@ -17561,7 +17561,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         <div class="z3d-tabs"><button class="z3d-btn on" id="z3dTabMap"></button><button class="z3d-btn" id="z3dTab3d"></button><button class="z3d-btn" id="z3dTabVol"></button><button class="z3d-btn" id="z3dTabIso"></button></div>
         <div id="z3dMapWrap"><svg id="z3dMap" role="img"></svg></div>
         <div id="z3dIsoWrap" style="display:none;"><div class="z3d-ctl" style="margin:0 0 8px;"><label><span id="z3dIsoLbl"></span> <select id="z3dIsoSel" class="drill-select"></select></label></div><svg id="z3dIso" role="img"></svg></div>
-        <div id="z3dCvWrap" style="display:none;"><canvas id="z3dCv"></canvas>
+        <div id="z3dCvWrap" style="display:none;"><canvas id="z3dCv" tabindex="0" aria-label="${TR('Vue 3D. Flèches pour sélectionner un bloc. Entrée pour ouvrir sa fiche.','3D view. Use arrow keys to select a block. Press Enter to open its details.')}"></canvas>
           <div class="z3d-ctl" id="z3dVolCtl" style="display:none;"><button class="z3d-btn" id="z3dAxis"></button><button class="z3d-btn" id="z3dDrill"></button><button class="z3d-btn" id="z3dFilm"></button><button class="z3d-btn" id="z3dSharp"></button><button class="z3d-btn" id="z3dKrig"></button><label><span id="z3dCutLbl"></span> <input type="range" id="z3dCut" min="0" max="90" step="5" value="0"></label><span id="z3dCutV"></span></div>
           <div class="z3d-ctl"><button class="z3d-btn" id="z3dTop"></button><button class="z3d-btn" id="z3dReset"></button><label><span id="z3dExLbl"></span> <input type="range" id="z3dEx" min="1" max="10" step="0.5" value="4"></label><span id="z3dExV"></span></div>
         </div>
@@ -18120,6 +18120,27 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   $('z3dTop').addEventListener('click', () => { Zs.el = 89; Zs.az = 0; redraw(); });
   $('z3dReset').addEventListener('click', () => { Zs.az = 35; Zs.el = 48; Zs.zoom = z3dZoom0(); redraw(); });
   { const cv = $('z3dCv');
+    cv.addEventListener('keydown',e=>{
+      const M=Zs.model;
+      if(!M || !['3d','vol'].includes(Zs.tab)) return;
+      if(e.key==='Enter' && Zs.sel!=null){
+        e.preventDefault();
+        $('z3dPickBlk')?.click();
+        return;
+      }
+      const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+      if(!step) return;
+      e.preventDefault();
+      const bounds=M.rect;
+      const current=blocks[Zs.sel];
+      let x=current ? current.x+step[0] : bounds.x0;
+      let y=current ? current.y+step[1] : bounds.y0;
+      while(x>=bounds.x0 && x<=bounds.x1 && y>=bounds.y0 && y<=bounds.y1){
+        const b=byXY(x,y);
+        if(b){ select(b.id); return; }
+        x+=step[0]; y+=step[1];
+      }
+    });
     cv.addEventListener('pointerdown', e => { Zs.drag = { x:e.clientX, y:e.clientY, az:Zs.az, el:Zs.el, moved:false }; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', e => { const d = Zs.drag; if(!d || !Zs.model) return; const dx = e.clientX-d.x, dy = e.clientY-d.y; if(Math.abs(dx)+Math.abs(dy) > 4) d.moved = true; if(d.moved){ Zs.az = d.az + dx*0.5; Zs.el = Math.max(12, Math.min(89, d.el + dy*0.4)); redraw(); } });
     cv.addEventListener('pointerup', e => { const d = Zs.drag; Zs.drag = null; if(d && !d.moved && Zs.model){ const id = Zs.tab==='vol' ? pickVol(Zs.model, e) : pick3d(Zs.model, e); if(id!==null) select(id); } });
