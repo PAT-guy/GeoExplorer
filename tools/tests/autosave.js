@@ -3,7 +3,19 @@ const { chromium } = require('playwright'); const path = require('path'); const 
 (async()=>{ let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'geo-prof-')); const http=require('http'), html=fs.readFileSync(path.resolve(__dirname,'../../index.html'));
   // page servie en http : sur file://, deux onglets du même fichier ne partagent pas toujours leur localStorage (comportement de Chromium, sans rapport avec le jeu), ce qui rendait ce test instable
-  const srv=http.createServer((q,r)=>{ r.setHeader('content-type','text/html; charset=utf-8'); r.end(html); }); await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const url='http://127.0.0.1:'+srv.address().port+'/';
+  const engine=fs.readFileSync(path.resolve(__dirname,'../../engine/mud-window.js'));
+  const srv=http.createServer((q,r)=>{
+    if(q.url==='/engine/mud-window.js'){
+      r.setHeader('content-type','text/javascript; charset=utf-8');
+      r.end(engine);
+    } else if(q.url==='/' || q.url==='/index.html'){
+      r.setHeader('content-type','text/html; charset=utf-8');
+      r.end(html);
+    } else {
+      r.writeHead(404);
+      r.end();
+    }
+  }); await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const url='http://127.0.0.1:'+srv.address().port+'/';
   let ctx=await chromium.launchPersistentContext(dir,{viewport:{width:1300,height:900}}); const errs=[];
   let pg=await ctx.newPage(); pg.on('pageerror',e=>errs.push(e.message));
   await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
