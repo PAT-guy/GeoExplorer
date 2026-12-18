@@ -13,12 +13,12 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | PRD-002 | P1 | Déplétion comptabilisée pendant un arrêt | Intégré. Arrêts et reprise testés avec grève et tempête. |
 | SPA-001 | P1 | Le toit valide à 0 m devient une case manquante | Intégré. Les toits 0 et 100 m donnent deux épaisseurs de 50 m. |
 | TEC-002 | P1 | Validation de schéma et import partiellement appliqué | Partiel. Restauration après quota testée et quatre versions anciennes validées. Schéma à compléter. |
-| DRL-001 | P2 | Le programme conseillé contrôle surtout le pore | Ouvert. Appliquer le référentiel commun aux contraintes de la fenêtre. |
+| DRL-001 | P2 | Le programme conseillé contrôle surtout le pore | Conseil fondé sur les deux bornes et affichage des sections sans densité compatible. Tests synthétiques et programme_forage réussis. |
 | GEO-003 | P2 | Potentiel organique sans bilan explicite | À traiter. Expliciter potentiel, transformation et bilan. |
 | GEO-004 | P2 | Seal de faille réduit à un score | Ouvert. Limites du score de faille à relier au modèle. |
 | GEO-005 | P2 | Pétrophysique secondaire échantillonnée par rôle | Ouvert. Documenter les hypothèses par rôle. |
 | GEO-006 | P2 | ETA dépend du côté de la carte | L2 isolé. Compensation de grille déplacée vers le score. |
-| GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | Ouvert. La correction doit couvrir la source absente dans les systèmes secondaires. |
+| GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | Charge et probabilité nulles sans trajet vers une source. Colonnes synthétiques et systemes_superposes réussis. |
 | PED-001 | P2 | Gain économique dépendant du preset et de l’information | Ouvert. Comparer les stratégies par preset avec les graines d’audit. |
 | PET-002 | P2 | Type de volume déduit d’une vérité cachée | Ouvert. Vérifier la provenance du fluide et les estimations avant forage. |
 | PET-003 | P2 | Volume en place conditionnel et incertitude paramétrique | Partiel. NTG et récupération expliqués dans le glossaire. |
@@ -26,10 +26,10 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | PHY-004 | P2 | Compaction secondaire à longueur fixe | Ouvert. Documenter la compaction secondaire. |
 | PRD-003 | P2 | Pression relative calibrée pour le jeu | Ouvert. Documenter l’étalonnage de la déplétion relative. |
 | SPA-002 | P2 | Rejet visualisé et géométrie lissée | Ouvert. Mesurer l’écart entre géométrie lissée et rejet réel. |
-| SPA-003 | P2 | Sélection du volume calculée sur le plan haut | Partiel. Sélection sur faces projetées testée, navigation clavier et recette visuelle à terminer. |
+| SPA-003 | P2 | Sélection du volume calculée sur le plan haut | Sélection sur faces et navigation clavier vérifiées sous Chromium. Appareils physiques à vérifier. |
 | STA-001 | P2 | Krigeage et facteurs de risques à calibrer hors apprentissage | Ouvert. Calibration hors apprentissage à conduire. |
 | TEC-001 | P2 | Fallback PWA HTML pour ressource statique | Intégré. Fallback réservé aux navigations, réponse 503 testée par simulation. |
 | TST-001 | P2 | Le résumé CI compte des mesures comme succès | Intégré. Délais, erreurs, observations et mesures distingués. Suite CI en cours de vérification. |
 | PHY-005 | P3 | Conversions Standing cohérentes, référentiels à expliciter | Partiel. Conversions et hypothèses documentées, contrôle du référentiel à terminer. |
 | TEC-003 | P3 | Branche par défaut divergente de main | Documenté. Branche par défaut différente de la référence main. |
-| TEC-004 | P3 | Capture isolée dans undefined/ | Ouvert. Vérifier la provenance de la capture avant retrait. |
+| TEC-004 | P3 | Capture isolée dans undefined/ | Capture ajoutée par 821deae dans la PR 196. Aucune référence textuelle trouvée dans le dépôt. Retrait non effectué. |

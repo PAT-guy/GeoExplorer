@@ -14,3 +14,5 @@ Les cinq pièces Audit_GeoExplorer_8141bb7 ont été reçues. ANOMALIES.md repre
 La suite d’intégration a démarré sur f8c0e9d avec node tools/run_tests.js --skip sim_ --json ../integration-results.json. La référence locale a été interrompue, avec l’échec mobile documenté dans TEST_RESULTS.md. Les deux séries restent à comparer intégralement.
 
 Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_validation_scientifique_GeoExplorer.md. Vérifier en priorité l’absence de source secondaire GEO-007, la capacité propre de chaque horizon PET-001 et la provenance des estimations PET-002. L12 dépend de la validation de cette comptabilité.
+
+Corrections indépendantes vérifiées sous Chromium : GEO-007, fenêtres de forage DRL-001 et sélection clavier SPA-003. comparer_bassins.js lance la comparaison appariée de 30 graines par bassin et taille entre deux versions. Cette série ne remplace pas l’essai de stratégies économiques ni la calibration géostatistique prévus par l’audit. Les lots L10 à L12 restent à réaliser et L11 est facultatif. L12 dépend des invariants de comptabilité matière.

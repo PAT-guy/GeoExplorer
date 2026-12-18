@@ -6,3 +6,4 @@ L4 — datum_zero et volume_couches réussis. Épaisseurs 50 et 50 m pour les to
 L5 — arrets_physiques reproduit avant correction 1 000 unités cumulées sur chacun des deux puits à l’arrêt. Réussi après correction, ainsi que informateur.
 L6 — import_quota, import_integrite, export_import et sauvegardes_anciennes réussis avec restauration transactionnelle. L5 — production_avancee, fluides_qualite, eau_bsw et injection_eau réussis.
 L9 — carte_mobile_compacte échoue sur main à 368 px. Après ajustement de la barre, grille à 322 px, cellules de 28 px. carte_mobile_compacte, tactile_mobile et cartes_fluides_mobile réussis.
+GEO-007 : source_secondaire_absente et systemes_superposes réussis. DRL-001 : fenetre_programme et programme_forage réussis. SPA-003 : volume_couches réussi, dont deux déplacements au clavier et ouverture de la fiche.
