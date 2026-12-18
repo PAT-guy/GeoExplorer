@@ -12,8 +12,9 @@ const srv = http.createServer((q,r)=>{ let f = path.join(racine, decodeURICompon
   ok(await pg.evaluate(()=>!!document.querySelector('link[rel=manifest]')), 'lien vers le manifeste dans index.html');
   await pg.evaluate(()=>navigator.serviceWorker.ready); const sw = await pg.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())); ok(sw, 'service worker enregistré');
   await pg.reload(); await pg.waitForTimeout(800);
-  const cache = await pg.evaluate(async()=>{ const names = (await caches.keys()).filter(name=>name.startsWith('geoexplorer-v')); const requests = await Promise.all(names.map(async name=>(await caches.open(name)).keys())); return requests.flat().map(k=>new URL(k.url).pathname); }); ok(cache.includes('/index.html') && cache.some(p=>p.includes('/fonts/')), 'cache : index.html et polices gardés ('+cache.length+' fichiers)');
+  const cache = await pg.evaluate(async()=>{ const names = (await caches.keys()).filter(name=>name.startsWith('geoexplorer-v')); const requests = await Promise.all(names.map(async name=>(await caches.open(name)).keys())); return requests.flat().map(k=>new URL(k.url).pathname); }); ok(cache.includes('/index.html') && cache.includes('/engine/mud-window.js') && cache.some(p=>p.includes('/fonts/')), 'cache : page, moteur de forage et polices gardés ('+cache.length+' fichiers)');
   await ctx.setOffline(true); await pg.reload(); await pg.waitForTimeout(800);
   const hors = await pg.evaluate(()=>({ titre: document.title, jeu: typeof G!=='undefined' || !!document.getElementById('startBtn') })); ok(/GeoExplorer/.test(hors.titre) && hors.jeu, 'hors ligne : le jeu se recharge ('+hors.titre+')');
+  ok(await pg.evaluate(()=>typeof mudWindow==='function'), 'le moteur de forage est disponible hors ligne');
   await pg.click('#startBtn'); await pg.waitForTimeout(300); ok(await pg.evaluate(()=>!!document.getElementById('labOptGo')), 'hors ligne : DÉMARRER ouvre l\'écran d\'options');
   console.log('erreurs JS', errs); console.log(ko?'ECHECS: '+ko:'TOUT OK'); await br.close(); srv.close(); process.exit(ko||errs.length?1:0); })();
