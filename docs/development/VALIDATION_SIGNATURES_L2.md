@@ -1,0 +1,9 @@
+# Vérification des signatures L2
+
+La comparaison reprend les 33 mondes de systemes_superposes.js. Elle utilise 11 bassins, les graines 41 à 43, une carte 14 × 14 et les conditions du test historique. La référence est 8141bb7. Le candidat est b83d502.
+
+Sur 6 468 blocs, 6 309 scores de charge changent et 5 977 probabilités changent. La profondeur, la position, le statut marin, la géométrie et les propriétés des couches, la qualité, le facteur de piège, le facteur de réservoir et le facteur de couverture sont identiques dans les 33 mondes.
+
+Le comparateur reconstitue exactement les 11 anciennes empreintes de V5.283. Il relève séparément les nouvelles empreintes composites L2 et les empreintes des seules propriétés stables. Le test geometrie_charge_l2.js vérifie ces propriétés contre les valeurs générées sur 8141bb7. Le test systemes_superposes.js conserve la référence historique dans le fichier et vérifie la reproductibilité du nouveau modèle avec son propre jeu d’empreintes. Les contrôles de présence des couches, de chronologie, de fluides, d’identification et de sauvegarde continuent de s’exécuter.
+
+La comparaison détaillée est disponible dans results/signatures-l2-detaillees.json. Elle vérifie la géologie et la reproductibilité des cas choisis. Les mesures économiques séparées restent interprétées par niveau et ne justifient pas de modifier silencieusement les probabilités ou les budgets.
