@@ -12532,7 +12532,21 @@ function guideFirstPick(){
 function guideSuggestedSection(){
   const c = blocks.filter(b=>!b.inSalt && !b.isOffshore).sort((u,w)=>(w.estimate?.structPos??-1)-(u.estimate?.structPos??-1)); if(c.length<2) return null;
   { const fp = guideFirstPick(); if(fp){ const B = c.find(x=>x.id!==fp.id && Math.hypot(x.x-fp.x,x.y-fp.y)>=2 && Math.hypot(x.x-fp.x,x.y-fp.y)<=4) || c.find(x=>x.id!==fp.id); return B ? { A:fp, B, pick:true } : null; } }
-  const A = c[0], B = c.find(x=>x.id!==A.id && Math.hypot(x.x-A.x,x.y-A.y)>=2 && Math.hypot(x.x-A.x,x.y-A.y)<=4) || c[1]; return { A, B };
+  const surveyed=b=>b.studies.some(st=>st.type==='seismic2d');
+  if(c.some(surveyed)){
+    const used=G.sectionsHistory||[];
+    for(const A of c.filter(b=>!surveyed(b) && !b.well && !b.dryHole)){
+      const B=c.find(x=>{
+        const distance=Math.hypot(x.x-A.x,x.y-A.y);
+        return distance>=2 && distance<=4 && !used.some(h=>!h.path &&
+          ((h.a===A.id && h.b===x.id) || (h.a===x.id && h.b===A.id)));
+      });
+      if(B) return {A,B};
+    }
+    return null;
+  }
+  const A=c[0], B=c.find(x=>x.id!==A.id && Math.hypot(x.x-A.x,x.y-A.y)>=2 && Math.hypot(x.x-A.x,x.y-A.y)<=4) || c[1];
+  return {A,B};
 }
 function guideDo(kind, id){
   if(kind==='gravity'){ performStudy(null,'gravity'); return; }
