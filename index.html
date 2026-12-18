@@ -2239,6 +2239,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
   </div>
 </main>
 
+<script src="./engine/mud-window.js"></script>
 <script>
 'use strict';
 
@@ -5957,22 +5958,7 @@ function progWorld(b, TD){   // profil du bloc, vrai et prévu ; déterministe p
 // Programme : { shoes:[profondeurs des sabots intermédiaires, croissantes], mud:[densité de chaque section, k+1 valeurs] }
 function progSections(prog, TD){ const cuts = [0, ...prog.shoes, TD]; return prog.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
 function progWindow(W,z0,z1){
-  let lower=-Infinity, upper=Infinity;
-  const sample=z=>{
-    const uncertainty=z>W.zopP ? W.u : 0;
-    lower=Math.max(lower,W.gpPred(z)+uncertainty);
-    upper=Math.min(upper,W.gfPred(z)-(1-PROG_KF)*uncertainty);
-  };
-  if(z1>0){
-    for(let z=Math.max(z0,Math.min(10,z1));z<z1;z+=10) sample(z);
-    sample(z1);
-  }
-  const first=Math.ceil((lower-1e-10)*50);
-  const last=Math.floor((upper+1e-10)*50);
-  const possible=first<=last;
-  const suggested=possible ? Math.min(last,Math.max(first,Math.ceil((lower+0.03)*50)))/50
-    : Math.round((lower+upper)*25)/50;
-  return {lower,upper,possible,suggested};
+  return mudWindow(W,z0,z1,PROG_KF);
 }
 function progSuggestedMud(W,shoes,TD){
   const cuts=[0,...shoes,TD];
