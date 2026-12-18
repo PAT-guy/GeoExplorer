@@ -23,11 +23,11 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | PET-002 | P2 | Type de volume déduit d’une vérité cachée | Ouvert. Vérifier la provenance du fluide et les estimations avant forage. |
 | PET-003 | P2 | Volume en place conditionnel et incertitude paramétrique | Partiel. NTG et récupération expliqués dans le glossaire. |
 | PHY-003 | P2 | Facteur Z figé | Partiel. Z fixe expliqué dans le glossaire. |
-| PHY-004 | P2 | Compaction secondaire à longueur fixe | Ouvert. Documenter la compaction secondaire. |
-| PRD-003 | P2 | Pression relative calibrée pour le jeu | Ouvert. Documenter l’étalonnage de la déplétion relative. |
+| PHY-004 | P2 | Compaction secondaire à longueur fixe | Échelle exponentielle fixe de 3 500 m expliquée en FR et EN. |
+| PRD-003 | P2 | Pression relative calibrée pour le jeu | Limite de la déplétion relative ajoutée au glossaire. Pression par complétion sur L3. |
 | SPA-002 | P2 | Rejet visualisé et géométrie lissée | Ouvert. Mesurer l’écart entre géométrie lissée et rejet réel. |
 | SPA-003 | P2 | Sélection du volume calculée sur le plan haut | Sélection sur faces et navigation clavier vérifiées sous Chromium. Appareils physiques à vérifier. |
-| STA-001 | P2 | Krigeage et facteurs de risques à calibrer hors apprentissage | Ouvert. Calibration hors apprentissage à conduire. |
+| STA-001 | P2 | Krigeage et facteurs de risques à calibrer hors apprentissage | 120 mondes réservés. Krigeage plus précis que deux références dans cette série. Reste à valider les probabilités et les erreurs des études réelles. |
 | TEC-001 | P2 | Fallback PWA HTML pour ressource statique | Intégré. Fallback réservé aux navigations, réponse 503 testée par simulation. |
 | TST-001 | P2 | Le résumé CI compte des mesures comme succès | Intégré. Délais, erreurs, observations et mesures distingués. Suite CI en cours de vérification. |
 | PHY-005 | P3 | Conversions Standing cohérentes, référentiels à expliciter | Partiel. Conversions et hypothèses documentées, contrôle du référentiel à terminer. |

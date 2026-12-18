@@ -16,3 +16,11 @@ La suite d’intégration a démarré sur f8c0e9d avec node tools/run_tests.js -
 Reprendre L2 et L3 sur leurs branches avec les cas numériques de 05_Plan_validation_scientifique_GeoExplorer.md. Vérifier en priorité l’absence de source secondaire GEO-007, la capacité propre de chaque horizon PET-001 et la provenance des estimations PET-002. L12 dépend de la validation de cette comptabilité.
 
 Corrections indépendantes vérifiées sous Chromium : GEO-007, fenêtres de forage DRL-001 et sélection clavier SPA-003. comparer_bassins.js lance la comparaison appariée de 30 graines par bassin et taille entre deux versions. Cette série ne remplace pas l’essai de stratégies économiques ni la calibration géostatistique prévus par l’audit. Les lots L10 à L12 restent à réaliser et L11 est facultatif. L12 dépend des invariants de comptabilité matière.
+
+## Recette et reprise
+
+Le brouillon GitHub #206 suit dev/geoexplorer-scientific-consolidation vers main. La recette L3 reste séparée sur dev/recette-audit. Ce candidat contient la restauration des unités et la gestion du registre par phase jusqu’à 85f6968, ainsi que les corrections indépendantes jusqu’à 563f1c8. Il faut y ajouter la restauration des contrôles avancés c0227aa et les séries de débit f54c849 avant la recette du dernier commit.
+
+Le premier essai global de L3 avait un échec de latence quiz_generes. La recette intermédiaire a aussi signalé un attribut ARIA mal traduit, corrigé sur la branche d’intégration puis inclus dans dev/recette-audit. Conserver les preuves d’échec et vérifier le test anglais sur le nouveau candidat.
+
+L2 dispose d’un bilan huile/gaz et par cuisine sur dev/L2-bilan-phases. La comparaison appariée de 990 mondes établie sur ca7f9b2 est dans CALIBRATION_L2.md. Une baisse de Pg est visible dans les trois tailles. Attendre la comparaison de stratégies et conserver le test de signatures de référence avant de stabiliser le nouveau générateur. L11 reste facultatif. L12 attend la recette des invariants de comptabilité et du modèle de charge.
