@@ -5778,6 +5778,20 @@ function stockOil(volume,quality){
   }
   return volume-added;
 }
+function completionRate(b,c,activeAge){
+  const potential=c.q0*declineFactor(Math.max(0,activeAge-c.t0),c.dc);
+  return Math.min(potential,horizonRemaining(b,c.ri,c.phase==='gas'));
+}
+function completionPressure(b,c){
+  const top=b.systems?.find(system=>system.ri===c.ri)?.top ?? b.horizons?.[c.ri]?.top;
+  if(!Number.isFinite(top) || top<0) return null;
+  const initialBar=pressureBar(top*0.0098);
+  const extracted=b.horizonProduction?.[c.ri] ?? 0;
+  const drive=c.phase==='gas' ? DRIVE.gasdep : DRIVE.solgas;
+  const scale=Math.max(1,c.q0*MAINT.equivMonths);
+  const fraction=clamp(1-drive.k*extracted/scale,0.12,1);
+  return {initialBar,currentBar:initialBar*fraction};
+}
 function recordFlows(w,econ,b,oilRoute){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
   const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,deferredOilBbl:0,secondaryTransport:0};
@@ -5788,8 +5802,7 @@ function recordFlows(w,econ,b,oilRoute){
   for(const c of w.comps||[]){
     if(!c.phase) continue;
     const gas=c.phase==='gas';
-    const potential=c.q0*declineFactor(Math.max(0,w.monthsActive-1-c.t0),c.dc);
-    const rate=Math.min(potential,horizonRemaining(b,c.ri,gas));
+    const rate=completionRate(b,c,w.monthsActive-1);
     debitHorizon(b,c.ri,rate);
     c.cumulative+=rate;
     c.last={month:G.month,volume:rate};
@@ -7289,7 +7302,7 @@ function infraLoad(){   // charge actuelle des puits bridables, sans bridage
     const block=blocks[w.blockId];
     for(const c of w.comps||[]){
       if(c.phase!=='oil') continue;
-      const rate=Math.min(declineFactor((w.monthsActive||0)-c.t0,c.dc)*c.q0,horizonRemaining(block,c.ri,false));
+      const rate=completionRate(block,c,w.monthsActive||0);
       oil+=rate;
       liquid+=rate;
     }
@@ -7505,10 +7518,10 @@ function monthTick(){
       addLog(TR(`⚠ Puits (${blocks[w.blockId].x},${blocks[w.blockId].y}) : les coûts d'exploitation dépassent maintenant les revenus (${formatM(econ.net)}/mois). Envisagez de le fermer depuis son panneau.`,`⚠ Well (${blocks[w.blockId].x},${blocks[w.blockId].y}): operating costs now exceed revenue (${formatM(econ.net)}/month). Consider closing it from its panel.`),'bad');
     }
 
-    if(w.rd) w.cum = (w.cum||0) + econ.prodEffective;
+    if(w.rd) w.cum = (w.cum||0) + extracted;
     w.production = wellRate(w);
     if(capHit) w.production=0;
-    const secondaryActive=w.comps.some(c=>c.phase && Math.min(horizonRemaining(bl,c.ri,c.phase==='gas'),c.q0*declineFactor(w.monthsActive-c.t0,c.dc))>=5);
+    const secondaryActive=w.comps.some(c=>c.phase && completionRate(bl,c,w.monthsActive)>=5);
     if((w.production<5 || capHit) && !secondaryActive){ w.status='depleted'; if(capHit && w.production>=5) addLog(TR(`Puits (${blocks[w.blockId].x},${blocks[w.blockId].y}) : le piège est vidé, les réserves récupérables du bloc sont épuisées.`,`Well (${blocks[w.blockId].x},${blocks[w.blockId].y}): the trap is drained, the block's recoverable reserves are exhausted.`), 'ev'); const ab = payAbandon(w); addLog(TR(`Puits (${blocks[w.blockId].x},${blocks[w.blockId].y}) épuisé après ${w.monthsActive} mois.${ab>0?' Coût d\'abandon : '+formatM(ab)+'.':''}`,`Well (${blocks[w.blockId].x},${blocks[w.blockId].y}) depleted after ${w.monthsActive} months.${ab>0?' Abandonment cost: '+formatM(ab)+'.':''}`)); }
   });
 
@@ -7747,6 +7760,11 @@ function renderGisementsPanel(){
         const horizon=Number.isFinite(depth) ? ' · '+fmt(depth)+' m' : '';
         body+=infoRow(TR('Complétion secondaire','Secondary completion')+horizon,
           fmt(c.cumulative)+' '+unit);
+        const pressure=completionPressure(b,c);
+        if(pressure){
+          body+=infoRow(TR('Pression estimée de la complétion','Estimated completion pressure'),
+            fmt(pressure.currentBar)+' / '+fmt(pressure.initialBar)+' bar');
+        }
       }
     }
     html += `<div style="border:1px solid var(--line);background:var(--panel2);padding:10px;margin-bottom:8px;border-radius:8px;">

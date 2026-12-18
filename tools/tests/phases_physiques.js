@@ -64,4 +64,18 @@ assert.equal(limited.deferredOilBbl,30);
 assert.equal(limited.secondaryTransport,20);
 assert.equal(limited.extraOpex,120);
 assert.equal(mixedBlock.used[3],40);
+Object.assign(ctx,{
+  pressureBar: mpa=>Math.round(mpa*100)/10,
+  clamp:(n,min,max)=>Math.min(max,Math.max(min,n)),
+  DRIVE:{gasdep:{k:1},solgas:{k:0.5}},
+  MAINT:{equivMonths:10}
+});
+const layered={horizons:[{top:2000},{top:3000}],horizonProduction:{0:2000}};
+const oil={ri:0,phase:'oil',q0:1000};
+const gas={ri:1,phase:'gas',q0:1000};
+assert.equal(ctx.completionPressure(layered,oil).currentBar,176.4);
+assert.equal(ctx.completionPressure(layered,gas).currentBar,294);
+layered.horizonProduction[1]=100000;
+assert.ok(Math.abs(ctx.completionPressure(layered,gas).currentBar-35.28)<1e-8);
+assert.equal(ctx.completionPressure(layered,oil).currentBar,176.4);
 console.log('TOUT OK');

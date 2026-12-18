@@ -1,2 +1,4 @@
 Expert, graine 5151, grille 15 × 15, mois 0, budget 8 000 000, bloc 0 à 20,398847933842596 MPa.
 L1 — profondeur du toit en m, 0,0098 MPa/m, pression initiale interprétée comme absolue dans Standing, 14,504 psia/bar. Température de surface 14 °C. La MMP est une approximation de jeu.
+
+Pour une complétion secondaire, la pression initiale est calculée au toit de son horizon. La pression affichée réutilise la loi de déplétion simplifiée du jeu et le cumul brut de cet horizon, avec un mécanisme gaz sec ou gaz dissous selon la phase. La référence de déplétion est le débit initial de la complétion multiplié par le nombre de mois équivalents du modèle existant. Cette indication ne pilote pas le débit secondaire et n’inclut aucun soutien par injection. Le débit suit sa courbe de déclin et son plafond de stock. Pour la complétion principale, le cumul qui alimente la pression utilise désormais le volume extrait, y compris les volumes mis en attente de vente.
