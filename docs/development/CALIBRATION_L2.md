@@ -22,3 +22,14 @@ Les 60 graines suivent la même suite de départ du robot. Les valeurs sont des 
 | L2, guide | 20 | 6,6 M$ | 185 |
 
 La médiane du guide est identique dans cette série, mais le nouveau modèle produit quatre victoires de moins et des parties plus longues en moyenne. La série L2 précède le changement des potentiels secondaires 7647ab0. Les observations individuelles par graine et les autres modes restent nécessaires pour comparer le risque économique.
+
+## Résultats appariés par graine
+
+Les mêmes 60 graines et bassins sont utilisés dans chaque paire, avec la stratégie du guide. Les intervalles ci-dessous résultent de 2 000 rééchantillonnages des paires.
+
+| Mode | Victoires référence → L2 | Écart de victoire et IC 95 % | Écart de durée moyenne et IC 95 % |
+|---|---:|---:|---:|
+| Junior | 35 → 29 sur 60 | −10,0 points [−20,0 ; 0,0] | +24,9 mois [5,0 ; 47,2] |
+| Expert | 24 → 20 sur 60 | −6,7 points [−16,7 ; 3,3] | +16,3 mois [2,0 ; 33,5] |
+
+Les parties sont plus longues dans les deux séries. L’intervalle de victoire atteint zéro dans les deux cas. Les références et les journaux appariés figurent dans results/L2-*-apparie.json et les journaux associés. Le navigateur a interrompu la première série Découverte avant écriture du résultat. Une reprise par lots indépendants a été lancée.
