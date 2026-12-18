@@ -14141,6 +14141,12 @@ function loadGame(key){
   try { applyPayload(payload); }
   catch(e){ addLog(TR('Sauvegarde illisible.','Unreadable save.'),'bad'); }
 }
+function syncAdvancedInputs(){
+  for(const param of ADVANCED_PARAMS){
+    const input=document.getElementById('adv_'+param.key);
+    if(input && ADV[param.key]!==undefined) input.value=ADV[param.key];
+  }
+}
 function applyPayload(payload, persist){
   const error = importGameCheck(payload);
   if(error) throw new Error(error);
@@ -14168,6 +14174,7 @@ function applyPayload(payload, persist){
       Object.assign(target,values);
     };
     restore(G,old.game); restore(menuConfig,old.options); restore(ADV,old.adv);
+    syncAdvancedInputs();
     ({blocks, LABOPT, STRAT_PROVINCES, STRAT, GS, selectedBlock, zoomIdx,
       ROSE_SEAL_POW, ROSE_V, PCAL_MODE, PCAL_W, PCAL_E, _pRawFor}=old);
     document.getElementById('menu').className=old.menu;
@@ -14202,7 +14209,7 @@ function installPayload(payload,nextGame,nextBlocks,nextOptions){
   // on garde alors les valeurs courantes.
   if(payload.ADV){
     Object.assign(ADV, payload.ADV);
-    ADVANCED_PARAMS.forEach(p => { const inp = document.getElementById('adv_'+p.key); if(inp && ADV[p.key]!==undefined) inp.value = ADV[p.key]; });
+    syncAdvancedInputs();
   }
   applyCostMultipliers();
   STRAT_PROVINCES = payload.STRAT_PROVINCES; STRAT = payload.STRAT; GS = payload.GS;

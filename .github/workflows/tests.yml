@@ -3,7 +3,7 @@ name: Tests
 # La suite de tools/tests tourne sur chaque pull request et sur main : un échec bloque la fusion avant qu'une régression n'arrive sur le jeu publié.
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev/geoexplorer-scientific-consolidation ]
   push:
     branches: [ main ]
   workflow_dispatch:
