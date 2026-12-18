@@ -3364,21 +3364,28 @@ function allocateCharge(supply,capacity,retention){
   const from=Array(capacity.length).fill(null);
   const empty=()=>({available:0,accumulated:0,losses:0,remainder:0});
   const gas=empty(), oil=empty();
+  const kitchens=[];
   for(const {k,pulls,G,gasShare=0} of supply){
+    const kitchen={id:k.id,available:G,accumulated:0,losses:0,remainder:0,deliveries:[]};
+    kitchens.push(kitchen);
     gas.available+=G*gasShare;
     oil.available+=G*(1-gasShare);
     let weight=0;
     for(const [id,pull] of pulls) weight+=pull*capacity[id];
     if(!weight){
+      kitchen.remainder=G;
       gas.remainder+=G*gasShare;
       oil.remainder+=G*(1-gasShare);
       continue;
     }
+    kitchen.losses=G*0.84;
     gas.losses+=G*0.84*gasShare;
     oil.losses+=G*0.84*(1-gasShare);
     for(const [id,pull] of pulls){
       const sent=G*0.16*(pull*capacity[id]/weight);
       const received=sent*retention.get(id);
+      kitchen.losses+=sent-received;
+      kitchen.deliveries.push([id,received]);
       gas.losses+=(sent-received)*gasShare;
       oil.losses+=(sent-received)*(1-gasShare);
       incoming[id]+=received;
@@ -3395,8 +3402,16 @@ function allocateCharge(supply,capacity,retention){
     oil.remainder+=(volume-stored)*(1-gasShare);
     return capacity[id]>0 ? stored/capacity[id] : 0;
   });
+  for(const kitchen of kitchens){
+    for(const [id,received] of kitchen.deliveries){
+      const fraction=incoming[id]>0 ? Math.min(1,capacity[id]/incoming[id]) : 0;
+      kitchen.accumulated+=received*fraction;
+      kitchen.remainder+=received*(1-fraction);
+    }
+    delete kitchen.deliveries;
+  }
   const balance=Object.fromEntries(Object.keys(oil).map(key=>[key,oil[key]+gas[key]]));
-  return {fill,from,balance:{...balance,oil,gas}};
+  return {fill,from,kitchens,balance:{...balance,oil,gas}};
 }
 function computeSystems(H, ri0, c){
   const out = [], th = h=>h.thicknessLocal ?? h.thickness, isSrc = j=>H[j].role==='source' && th(H[j])>3;
@@ -4035,6 +4050,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
     if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); } return [b.id, f]; }));
   const allocation = allocateCharge(kitchenSupply,capacity,vertLoss);
   generateGeology.lastBalance = allocation.balance;
+  generateGeology.lastKitchenBalances = allocation.kitchens;
   const assignCharges = () => {
     raw.forEach(b=>{
       const chargeFrom = allocation.from[b.id];
