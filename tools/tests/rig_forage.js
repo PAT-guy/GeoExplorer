@@ -2,7 +2,15 @@
 // niveaux de joueurs automatiques, et interface sur téléphone simulé.
 const { chromium, devices } = require('playwright'); const path = require('path');
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); }; const errs=[];
-  const pg=await br.newPage(); pg.on('pageerror',e=>errs.push(e.message)); await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1')}catch(e){}});
+  const pg=await br.newPage(); pg.on('pageerror',e=>errs.push(e.message)); await pg.addInitScript(()=>{
+    try{localStorage.setItem('geoexplorer_tutorialSeen','1')}catch(e){}
+    // Graine fixe pour les séries statistiques du mini-jeu.
+    let state=5151;
+    Math.random=()=>{
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      return state/4294967296;
+    };
+  });
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   // 1. physique, sur 40 scénarios
   const ph = await pg.evaluate(()=>{ const R=window.__rig, o={n:0,kickYes:0,kickNo:0,lossYes:0,lossNo:0,stuckYes:0,stuckNo:0,packYes:0,packNo:0,bitYes:0,bitNo:0,killShort:0,killOk:0,killFrac:0,casing:0,gs:0,window:0,sc:0};
@@ -70,9 +78,10 @@ const { chromium, devices } = require('playwright'); const path = require('path'
   // 2. joueurs automatiques
   const bots = await pg.evaluate(()=>{ const R=window.__rig, o={}; const kinds=['good','good3','follow','follow3','mid','naive'];
     kinds.forEach(k=>o[k]={td:0,n:0,score:0,kicks:0,ok:0});
-    for(let i=0;i<80;i++){ const sc=R.rigScenario(); if(!sc) continue; for(const k of kinds){ const S=R.rigNew(sc); R.playBot(S,k); const x=o[k]; x.n++; if(S.status==='td'){ x.td++; x.score+=R.scoreOf(S).score; if(S.tdKind==='ok') x.ok++; } S.ev.forEach(e=>{ if(e.type==='kick'&&e.kind==='bad') x.kicks++; }); } }
+    for(let i=0;i<160;i++){ const sc=R.rigScenario(); if(!sc) continue; for(const k of kinds){ const S=R.rigNew(sc); R.playBot(S,k); const x=o[k]; x.n++; if(S.status==='td'){ x.td++; x.score+=R.scoreOf(S).score; if(S.tdKind==='ok') x.ok++; } S.ev.forEach(e=>{ if(e.type==='kick'&&e.kind==='bad') x.kicks++; }); } }
     for(const k of kinds){ const x=o[k]; x.kicks=x.kicks/Math.max(1,x.n); x.score=x.score/Math.max(1,x.td); } return o; });
   const sc_ = k => Math.round(bots[k].score), kk = k => Math.round(bots[k].kicks*100)/100;
+  ok(bots.good.n===160,'160 scénarios reproductibles pour la comparaison');
   ok(bots.good.td>=bots.good.n*0.95 && bots.good3.td>=bots.good3.n*0.95 && bots.good.ok>=bots.good.n*0.95, 'bon foreur (anticipe, tube, réagit, arrête au GR) : '+bots.good.td+'/'+bots.good.n+' puits menés au bout dont '+bots.good.ok+' arrêtés dans la tolérance, score moyen '+sc_('good'));
   ok(bots.mid.td>=bots.mid.n*0.6 && bots.mid.score < bots.good.score-10, 'foreur qui réagit sans anticiper : '+bots.mid.td+'/'+bots.mid.n+' puits, score moyen '+sc_('mid')+' (nettement sous le bon foreur), '+kk('mid')+' kicks par puits');
   ok(bots.follow.kicks >= bots.good.kicks+0.2 && bots.follow3.kicks >= bots.good3.kicks*1.5, 'avec le retard de circulation, suivre la pression sans l\'anticiper donne plus de kicks : '+kk('follow')+' contre '+kk('good')+' (marge 0,05), '+kk('follow3')+' contre '+kk('good3')+' (marge 0,03)');
