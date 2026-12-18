@@ -1,11 +1,10 @@
 const assert=require('node:assert/strict');
-const html=require('node:fs').readFileSync(require.resolve('../../index.html'),'utf8');
-const env={PROG_KF:0.35/0.65};
-require('node:vm').runInNewContext(html.slice(html.indexOf('function progWindow('),html.indexOf('function progSuggestedMud(')),env);
+const {mudWindow}=require('../../engine/mud-window');
+const windowFor=(W,z0,z1)=>mudWindow(W,z0,z1,0.35/0.65);
 const W={zopP:50,u:.1,gpPred:z=>z>=107?1.31:1,gfPred:z=>z===107?1.49:1.55};
-const w=env.progWindow(W,0,107);
+const w=windowFor(W,0,107);
 assert.ok(Math.abs(w.lower-1.41)<1e-10);
 assert.ok(w.possible && w.suggested>=w.lower && w.suggested<=w.upper);
-assert.equal(env.progWindow({...W,gfPred:()=>1.3},0,107).possible,false);
-assert.equal(env.progWindow({...W,u:0,gpPred:()=>1.411,gfPred:()=>1.419},0,107).possible,false);
+assert.equal(windowFor({...W,gfPred:()=>1.3},0,107).possible,false);
+assert.equal(windowFor({...W,u:0,gpPred:()=>1.411,gfPred:()=>1.419},0,107).possible,false);
 console.log('TOUT OK');

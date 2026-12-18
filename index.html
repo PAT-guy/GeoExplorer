@@ -2239,6 +2239,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
   </div>
 </main>
 
+<script src="./engine/mud-window.js"></script>
 <script>
 'use strict';
 
@@ -6080,22 +6081,7 @@ function progWorld(b, TD){   // profil du bloc, vrai et prévu ; déterministe p
 // Programme : { shoes:[profondeurs des sabots intermédiaires, croissantes], mud:[densité de chaque section, k+1 valeurs] }
 function progSections(prog, TD){ const cuts = [0, ...prog.shoes, TD]; return prog.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
 function progWindow(W,z0,z1){
-  let lower=-Infinity, upper=Infinity;
-  const sample=z=>{
-    const uncertainty=z>W.zopP ? W.u : 0;
-    lower=Math.max(lower,W.gpPred(z)+uncertainty);
-    upper=Math.min(upper,W.gfPred(z)-(1-PROG_KF)*uncertainty);
-  };
-  if(z1>0){
-    for(let z=Math.max(z0,Math.min(10,z1));z<z1;z+=10) sample(z);
-    sample(z1);
-  }
-  const first=Math.ceil((lower-1e-10)*50);
-  const last=Math.floor((upper+1e-10)*50);
-  const possible=first<=last;
-  const suggested=possible ? Math.min(last,Math.max(first,Math.ceil((lower+0.03)*50)))/50
-    : Math.round((lower+upper)*25)/50;
-  return {lower,upper,possible,suggested};
+  return mudWindow(W,z0,z1,PROG_KF);
 }
 function progSuggestedMud(W,shoes,TD){
   const cuts=[0,...shoes,TD];
@@ -13370,6 +13356,13 @@ const GLOSSARY_ENTRIES = [
 // Réel ou simplifié : pour chaque mécanisme, loi physique, approximation ou réglage de jeu (honnêteté sur ce que le jeu enseigne)
 const REALITY_TAGS = { loi:TR('Loi physique','Physical law'), approx:'Approximation', jeu:TR('Réglage de jeu','Game setting'), repere:TR('Repère réel sourcé','Sourced real benchmark') };
 const REALITY_ENTRIES = [
+  {tag:'approx', term:TR('Pétrophysique des couches secondaires','Secondary-layer petrophysics'), def:TR(
+    'Le générateur attribue des propriétés par rôle et faciès. Dans les couches secondaires, la compaction utilise une échelle exponentielle fixe de 3 500 m. Les mesures de diagraphie du jeu en dérivent. Ce modèle simplifié ne remplace pas un calage de porosité et de perméabilité sur carottes.',
+    'The generator assigns properties by layer role and facies. Secondary layers use a fixed exponential compaction scale of 3,500 m. The game derives log measurements from these properties. Field estimates require calibration of porosity and permeability against core data.')},
+  {tag:'jeu', term:TR('Charge et pression relative','Charge and relative pressure'), def:TR(
+    'Le score de charge combine richesse relative, maturité et accessibilité des pièges. Le TOC et la pyrolyse des études décrivent des indices de potentiel. Le score n’exprime pas une masse générée en tonnes. La baisse de pression relative utilise un modèle étalonné pour le jeu, selon le mécanisme de drainage et le cumul extrait.',
+    'The charge score combines relative richness, maturity and trap accessibility. Study TOC and pyrolysis measurements indicate source potential. The score does not express generated mass in tonnes. The relative pressure decline model is tuned for the game and depends on the drive mechanism and cumulative extraction.')},
+
   {tag:'approx', term:TR('Épaisseur nette et récupération','Net thickness and recovery'), def:TR(
     'Le rapport net/brut (NTG) du modèle volumétrique est estimé à partir de la fraction argileuse et borné entre 30 et 95 %. Le volume en place est supérieur au volume récupérable. Les facteurs de récupération médians du jeu sont de 27 % pour l’huile et de 65 % pour le gaz.',
     'The volumetric model estimates net-to-gross (NTG) from shale content and limits it to 30–95%. Only part of the volume in place is recoverable. Median recovery factors in the game are 27% for oil and 65% for gas.')},
@@ -17754,7 +17747,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         <div class="z3d-tabs"><button class="z3d-btn on" id="z3dTabMap"></button><button class="z3d-btn" id="z3dTab3d"></button><button class="z3d-btn" id="z3dTabVol"></button><button class="z3d-btn" id="z3dTabIso"></button></div>
         <div id="z3dMapWrap"><svg id="z3dMap" role="img"></svg></div>
         <div id="z3dIsoWrap" style="display:none;"><div class="z3d-ctl" style="margin:0 0 8px;"><label><span id="z3dIsoLbl"></span> <select id="z3dIsoSel" class="drill-select"></select></label></div><svg id="z3dIso" role="img"></svg></div>
-        <div id="z3dCvWrap" style="display:none;"><canvas id="z3dCv" tabindex="0" aria-label="${TR('Vue 3D. Flèches pour sélectionner un bloc. Entrée pour ouvrir sa fiche.','3D view. Use arrow keys to select a block. Press Enter to open its details.')}"></canvas>
+        <div id="z3dCvWrap" style="display:none;"><canvas id="z3dCv" tabindex="0"></canvas>
           <div class="z3d-ctl" id="z3dVolCtl" style="display:none;"><button class="z3d-btn" id="z3dAxis"></button><button class="z3d-btn" id="z3dDrill"></button><button class="z3d-btn" id="z3dFilm"></button><button class="z3d-btn" id="z3dSharp"></button><button class="z3d-btn" id="z3dKrig"></button><label><span id="z3dCutLbl"></span> <input type="range" id="z3dCut" min="0" max="90" step="5" value="0"></label><span id="z3dCutV"></span></div>
           <div class="z3d-ctl"><button class="z3d-btn" id="z3dTop"></button><button class="z3d-btn" id="z3dReset"></button><label><span id="z3dExLbl"></span> <input type="range" id="z3dEx" min="1" max="10" step="0.5" value="4"></label><span id="z3dExV"></span></div>
         </div>
@@ -17837,8 +17830,8 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   function buildModel(rect){
     const w = rect.w, h = rect.h, d = [];
     for(let y=rect.y0;y<=rect.y1;y++){ const row = []; for(let x=rect.x0;x<=rect.x1;x++){ const b = byXY(x,y); row.push(b ? depthOf(b) : null); } d.push(row); }
-    const vals = d.flat().filter(v=>v!==null); if(vals.length<4) return null;
-    const mean = vals.reduce((t,v)=>t+v,0)/vals.length; d.forEach(r=>r.forEach((v,i)=>{ if(v===null) r[i] = mean; }));
+    const vals = d.flat().filter(Number.isFinite); if(vals.length < (w===1 && h===1 ? 1 : 4)) return null;
+    const mean = vals.reduce((t,v)=>t+v,0)/vals.length; d.forEach(r=>r.forEach((v,i)=>{ if(!Number.isFinite(v)) r[i] = mean; }));
     const NX = (w-1)*R+1 + R, NY = (h-1)*R+1 + R;     // maillage de x0-0,5 à x1+0,5 : une demi-case de marge de chaque côté
     const gx = i => rect.x0 - 0.5 + i/R, gy = j => rect.y0 - 0.5 + j/R, cl = (v,a,c) => Math.max(a, Math.min(c, v));
     const samp = (x,y) => { const u = cl(x-rect.x0, 0, w-1), v = cl(y-rect.y0, 0, h-1), i = Math.min(w-2, Math.floor(u)), j = Math.min(h-2, Math.floor(v)), fu = w>1 ? u-i : 0, fv = h>1 ? v-j : 0;
@@ -18313,6 +18306,8 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   $('z3dTop').addEventListener('click', () => { Zs.el = 89; Zs.az = 0; redraw(); });
   $('z3dReset').addEventListener('click', () => { Zs.az = 35; Zs.el = 48; Zs.zoom = z3dZoom0(); redraw(); });
   { const cv = $('z3dCv');
+    cv.setAttribute('aria-label',TR('Vue 3D. Flèches pour sélectionner un bloc. Entrée pour ouvrir sa fiche.',
+      '3D view. Use arrow keys to select a block. Press Enter to open its details.'));
     cv.addEventListener('keydown',e=>{
       const M=Zs.model;
       if(!M || !['3d','vol'].includes(Zs.tab)) return;
