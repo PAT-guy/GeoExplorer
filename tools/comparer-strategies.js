@@ -21,17 +21,23 @@ const compare=(base,candidate)=>{
   assert.equal(lookup.size,candidate.rows.length,'Graines dupliquées');
   assert.equal(new Set(base.rows.map(key)).size,base.rows.length,'Graines de référence dupliquées');
   assert.equal(base.rows.length,lookup.size,'Séries de tailles différentes');
-  const differences=base.rows.map(a=>{
+  const matched=base.rows.map(a=>{
     const b=lookup.get(key(a));
     assert.ok(b,'Graine ou bassin manquant '+key(a));
-    return Object.fromEntries(keys.map(k=>[k,Number(b[k])-Number(a[k])]));
+    return [a,b];
   });
-  assert.ok(differences.length>=2,'Deux paires au minimum');
+  const eligible=matched.filter(([a,b])=>!a.stalled && !b.stalled);
+  const excluded=matched.length-eligible.length;
+  const stalls={base:base.rows.filter(r=>r.stalled).length,candidate:candidate.rows.filter(r=>r.stalled).length};
+  const counts={pairs:matched.length,completedPairs:eligible.length,excluded,stalls};
+  if(eligible.length<2) return {mode:base.mode,...counts,metrics:null};
+  const differences=eligible.map(([a,b])=>Object.fromEntries(keys.map(k=>[k,Number(b[k])-Number(a[k])])));
+  const baseComplete=eligible.map(([a])=>a), candidateComplete=eligible.map(([,b])=>b);
   const draws=Array.from({length:2000},()=>Array.from({length:differences.length},()=>differences[Math.floor(random()*differences.length)]));
-  return {mode:base.mode,strategies:[base.strategy,candidate.strategy],pairs:differences.length,
+  return {mode:base.mode,strategies:[base.strategy,candidate.strategy],...counts,
     netWorthUnit:'M$',metrics:Object.fromEntries(keys.map(k=>{
       const sorted=draws.map(rows=>mean(rows,k)).sort((a,b)=>a-b);
-      return [k,{base:mean(base.rows,k),candidate:mean(candidate.rows,k),difference:mean(differences,k),bootstrap95:[sorted[50],sorted[1949]]}];
+      return [k,{base:mean(baseComplete,k),candidate:mean(candidateComplete,k),difference:mean(differences,k),bootstrap95:[sorted[50],sorted[1949]]}];
     }))};
 };
 const [baseFile,candidateFile]=process.argv.slice(2);
