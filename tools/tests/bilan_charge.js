@@ -8,8 +8,12 @@ for(const t of [60,105,135,150,240]){
 }
 for(const n of [0,1,2,3]) for(const G of [0,1,1000]){
   const cap=Array(n).fill(1), pulls=new Map(cap.map((_,i)=>[i,1]));
-  const {balance:b,fill}=context.allocateCharge([{k:{},pulls,G}],cap,new Map(cap.map((_,i)=>[i,0.75])));
+  const {balance:b,fill}=context.allocateCharge([{k:{},pulls,G,gasShare:0.3}],cap,new Map(cap.map((_,i)=>[i,0.75])));
   assert.ok(Math.abs(b.available-b.accumulated-b.losses-b.remainder)<1e-9);
+  for(const phase of [b.oil,b.gas]){
+    assert.ok(Math.abs(phase.available-phase.accumulated-phase.losses-phase.remainder)<1e-9);
+  }
+  assert.ok(Math.abs(b.gas.accumulated-0.3*b.accumulated)<1e-9);
   assert.ok(fill.every(v=>v>=0 && v<=1));
   assert.ok(Math.abs(b.accumulated-Math.min(n,G*0.12))<1e-9);
 }

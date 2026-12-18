@@ -3357,30 +3357,46 @@ function thermalYield(t){
 }
 
 // Unité relative commune aux capacités et aux charges des cuisines principales.
-function allocateCharge(supply, capacity, retention){
-  const incoming = new Float64Array(capacity.length), best = new Float64Array(capacity.length);
-  const from = Array(capacity.length).fill(null);
-  let available=0, losses=0, remainder=0, accumulated=0;
-  for(const {k,pulls,G} of supply){
-    available+=G;
+function allocateCharge(supply,capacity,retention){
+  const incoming=new Float64Array(capacity.length);
+  const incomingGas=new Float64Array(capacity.length);
+  const best=new Float64Array(capacity.length);
+  const from=Array(capacity.length).fill(null);
+  const empty=()=>({available:0,accumulated:0,losses:0,remainder:0});
+  const gas=empty(), oil=empty();
+  for(const {k,pulls,G,gasShare=0} of supply){
+    gas.available+=G*gasShare;
+    oil.available+=G*(1-gasShare);
     let weight=0;
-    pulls.forEach((pull,id)=>{ weight+=pull*capacity[id]; });
-    if(!weight){ remainder+=G; continue; }
-    losses+=G*0.84;
-    pulls.forEach((pull,id)=>{
-      const sent=G*0.16*(pull*capacity[id]/weight), received=sent*retention.get(id);
-      losses+=sent-received;
+    for(const [id,pull] of pulls) weight+=pull*capacity[id];
+    if(!weight){
+      gas.remainder+=G*gasShare;
+      oil.remainder+=G*(1-gasShare);
+      continue;
+    }
+    gas.losses+=G*0.84*gasShare;
+    oil.losses+=G*0.84*(1-gasShare);
+    for(const [id,pull] of pulls){
+      const sent=G*0.16*(pull*capacity[id]/weight);
+      const received=sent*retention.get(id);
+      gas.losses+=(sent-received)*gasShare;
+      oil.losses+=(sent-received)*(1-gasShare);
       incoming[id]+=received;
+      incomingGas[id]+=received*gasShare;
       if(received>best[id]){ best[id]=received; from[id]=k; }
-    });
+    }
   }
-  const fill=incoming.map((v,id)=>{
-    const stored=Math.min(v,capacity[id]);
-    accumulated+=stored;
-    remainder+=v-stored;
+  const fill=incoming.map((volume,id)=>{
+    const stored=Math.min(volume,capacity[id]);
+    const gasShare=volume>0 ? incomingGas[id]/volume : 0;
+    gas.accumulated+=stored*gasShare;
+    oil.accumulated+=stored*(1-gasShare);
+    gas.remainder+=(volume-stored)*gasShare;
+    oil.remainder+=(volume-stored)*(1-gasShare);
     return capacity[id]>0 ? stored/capacity[id] : 0;
   });
-  return {fill,from,balance:{available,accumulated,losses,remainder}};
+  const balance=Object.fromEntries(Object.keys(oil).map(key=>[key,oil[key]+gas[key]]));
+  return {fill,from,balance:{...balance,oil,gas}};
 }
 function computeSystems(H, ri0, c){
   const out = [], th = h=>h.thicknessLocal ?? h.thickness, isSrc = j=>H[j].role==='source' && th(H[j])>3;
@@ -3403,14 +3419,14 @@ function computeSystems(H, ri0, c){
       if(!mainSrc) for(let j=ri0-1;j>=0;j--) if(isSrc(j)){ mainSrc = gen(j,'descendante'); break; }
       if(mainSrc){ const leak = clamp(Math.abs(c.faultThrow||0)/150, 0, 1)*0.5; best = { ...mainSrc, dir:'faille', g: Math.max(mainSrc.g*leak, 0.03) }; }   // trouver une roche-mère par la faille, même atténuée, vaut toujours mieux que n'en trouver aucune (floor 'aucune' = 0.02)
     }
-    if(!best) best = { si:-1, dir:'aucune', cls:'Immature', gas:false, g:0.02 };
+    if(!best) best = { si:-1, dir:'aucune', cls:'Immature', gas:false, g:0 };
     const above = ri>0 ? H[ri-1] : null,
       sealLith = above && above.role==='seal' ? (/anhydrit|gypse|halite|évaporit|\bsel\b/i.test(`${FRN(above.name)} ${FRN(above.lith)||''}`) ? 1.18 : clamp(1 + ((above.vshale ?? 77) - 77)/35*0.35, 0.78, 1.15))
         : above && above.role==='source' ? 0.9
         : (h.secRes && above && above.secPart!==undefined) ? clamp(0.55 + ((above.vshale ?? 40) - 20)/50*0.4, 0.55, 0.95)   // V5.276 : couverture d'un réservoir secondaire lue à la teneur en argile du morceau neutre qui le coiffe
         : 0.55;
     const sealF = clamp((.15 + fSeal*.8)*sealLith, .08, .95), resF = clamp(.2 + .75*(0.6*clamp(h.porosity/30,0,1) + 0.4*fRes), .05, .95), trapF = clamp(c.trapFactor*persist, .02, .97);
-    const prob = systemProb(trapF, resF, sealF, best.g), quality = clamp((h.porosity-2)/0.33, 5, 95), sysKey = h.sk ?? h.oi ?? ri;   // V5.276 : clé stable (sk pour un réservoir secondaire, oi sinon) pour que le tirage ne bouge pas quand l'indice ri glisse
+    const prob = best.si<0 ? 0 : systemProb(trapF, resF, sealF, best.g), quality = clamp((h.porosity-2)/0.33, 5, 95), sysKey = h.sk ?? h.oi ?? ri;   // V5.276 : clé stable (sk pour un réservoir secondaire, oi sinon) pour que le tirage ne bouge pas quand l'indice ri glisse
     out.push({ ri, top:Math.round(h.top), thick:Math.round(th(h)), name:h.name, porosity:+h.porosity.toFixed(1), prob:+prob.toFixed(4), quality:+quality.toFixed(1), gas:best.gas, matClass:best.cls, srcRi:best.si, srcDir:best.dir,
       trap:+trapF.toFixed(3), res:+resF.toFixed(3), seal:+sealF.toFixed(3), src:+best.g.toFixed(3), lower:!!h.lowerSys, secRes:!!h.secRes,
       hc: makeRng(seedToInt(c.seedKey+'|'+sysKey))() < prob, so:+clamp(0.45 + 0.4*(h.porosity/30), .3, .85).toFixed(2), hcFrac:+clamp(0.35 + 0.6*trapF, .35, .95).toFixed(2) });
@@ -4007,7 +4023,11 @@ function generateGeology(gridSize, basinType, offshore, seed){
   const srcThick = o => { const h = o.horizons.find(z=>z.role==='source' && !z.upperSys); return h ? (h.thicknessLocal ?? h.thickness) : 60; };
   const capOf = o => Math.max(0.05, o.trapFactor) * clamp((o.resThicknessLocal||30)/30, .3, 2);
   const capacity = raw.map(capOf);
-  const kitchenSupply = pullByKitchen.map(({k,pulls})=>({k,pulls,G:k.genStrength*clamp(srcThick(k)/60,.3,2)}));
+  const kitchenSupply=pullByKitchen.map(({k,pulls})=>{
+    const thermal=thermalYield(k.paleoTemp);
+    const gasShare=RESOURCE_BASINS[basinType] ? 1 : thermal.total>0 ? thermal.gas/thermal.total : 0;
+    return {k,pulls,G:k.genStrength*clamp(srcThick(k)/60,.3,2),gasShare};
+  });
   const boost = new Map(); // bonus pédagogique sans apport de matière
   // gap vertical roche-mère / réservoir, calculé une fois par bloc
   const vertLoss = new Map(raw.map(b=>{ const rH = b.horizons.find(h=>isMainRes(h)), sH = b.horizons.find(h=>h.role==='source' && !h.upperSys); let f = 1;
