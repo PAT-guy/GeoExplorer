@@ -10,7 +10,13 @@ const assert=require('node:assert/strict');
     const results=await page.evaluate(async()=>{
       setSpeed(0);
       const old=blocks, budget=G.budget, before=localStorage.getItem(AUTO_KEY);
-      const p=buildPayload(); p.G.budget=42;
+      const key='studyCostMult', oldMult=ADV[key];
+      const input=document.createElement('input');
+      input.id='adv_'+key;
+      document.getElementById(input.id)?.remove();
+      document.body.append(input);
+      input.value=oldMult;
+      const p=buildPayload(); p.G.budget=42; p.ADV[key]=1.7;
       const txt=JSON.stringify(p), save=Storage.prototype.setItem;
       const errors=[]; window.alert=m=>errors.push(m);
       Storage.prototype.setItem=function(key,value){
@@ -18,11 +24,11 @@ const assert=require('node:assert/strict');
         return save.call(this,key,value);
       };
       const rejected=await importGameText(txt);
-      const state=[rejected,old===blocks,G.budget===budget,localStorage.getItem(AUTO_KEY)===before,errors[0]?.includes('quota')];
+      const state=[rejected,old===blocks,G.budget===budget,localStorage.getItem(AUTO_KEY)===before,errors[0]?.includes('quota'),ADV[key]===oldMult,Number(input.value)===oldMult];
       Storage.prototype.setItem=save;
       return [...state,await importGameText(txt),G.budget];
     });
-    assert.deepEqual(results,[false,true,true,true,true,true,42]);
+    assert.deepEqual(results,[false,true,true,true,true,true,true,true,42]);
     console.log('TOUT OK');
   }finally{await browser.close()}
 })();
