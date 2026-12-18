@@ -57,7 +57,10 @@ const PRIM = {"paris":2189307454,"aquitaine":2674346814,"north_sea":1527887341,"
     o.depth8000 = /Math\.min\(8000/.test(renderSection.toString());
     return o; });
   console.log(JSON.stringify({ rate:r.rate, fluid:r.fluid, log:r.log, st:r.st }));
-  for(const bs of Object.keys(PRIM)) ok(r.prim[bs]===PRIM[bs], 'système principal inchangé : '+bs+' (probabilité, qualité, piège, profondeur, charge, réservoir, couverture)');
+  // L2 change volontairement charge et Pg. La géométrie et les propriétés
+  // stables de V5.283 sont vérifiées dans geometrie_charge_l2.js.
+  const l2=require('../fixtures/signatures-charge-l2.json');
+  for(const bs of Object.keys(PRIM)) ok(r.prim[bs]===l2[bs], 'signature reproductible du modèle de charge L2 : '+bs);
   ok(r.rate.north_sea>=0.5 && r.rate.gulf_coast>=0.5 && r.rate.paris<=0.65 && r.rate.hydrogen===0 && r.rate.helium===0, 'système inférieur : '+Math.round(r.rate.north_sea*100)+' % des cartes en mer du Nord, '+Math.round(r.rate.gulf_coast*100)+' % en Gulf Coast, '+Math.round(r.rate.paris*100)+' % à Paris, jamais en hydrogène ni hélium');
   ok(r.ord.n>100 && r.ord.bad===0 && r.ord.chron===0, 'système inférieur : couverture, réservoir et roche-mère consécutifs juste avant le socle, plus anciens que ce qui est au-dessus ('+r.ord.n+' blocs, '+r.ord.bad+' erreurs d\'ordre, '+r.ord.chron+' inversions d\'âge)');
   ok(r.inv.n>2000 && r.inv.bad===0, 'systèmes : charge nulle sans potentiel, probabilité de 0,01 à 0,95 avec potentiel, fluide cohérent avec la maturité, jamais le réservoir principal ('+r.inv.n+' systèmes)');
