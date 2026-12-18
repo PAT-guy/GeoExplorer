@@ -15,10 +15,24 @@ const { chromium } = require('playwright'); const path = require('path');
     G.simple=true; const S=land[2]; S.__vipR=500; const wS=mk(S); for(let i=0;i<3;i++) monthTick(); G.simple=false; o.simpleCum=S.cumProd||0; o.simpleSt=wS.status;
     // 4. échelle : un puits type contre les réserves médianes
     const eur=land.slice(3,60).map(b=>{ b.__vipR=undefined; return vipWellEur(b)/vipReservesGame(b); }).filter(x=>isFinite(x)).sort((a,b)=>a-b); o.ratioMed=eur[Math.floor(eur.length/2)];
+    // Deux stocks indépendants sous EOR avec 500 bbl d’huile et 1 000 Mcf de gaz encore disponibles.
+    const C=land[3];
+    C.__vipR=500;
+    const ri=C.horizons.push({role:'reservoir',top:3000,thicknessLocal:50,porosity:20,vshale:20})-1;
+    const secondaryReserve=horizonReserves(C,ri,true);
+    C.horizonProduction={[ri]:secondaryReserve-1000};
+    const mixed=mk(C,{eorActive:true,eorMonthsLeft:2,rd:{mech:'solgas',pi:200},cum:0});
+    addCompletion(mixed,ri,true,2000);
+    G.strikeMonthsLeft=0;
+    monthTick();
+    o.mixed={oil:C.cumProd,gas:mixed.comps[1].cumulative,physical:mixed.material.last};
     return o; });
   ok(r.cumA<=20000+1 && r.cumA>=19000,'cumul du bloc plafonné aux réserves : '+Math.round(r.cumA)+' sur 20 000');
   ok(r.stA==='depleted' && r.stB==='depleted','les deux puits du bloc (initial et développement) s\'arrêtent quand le piège est vidé');
   ok(r.fracCum===0 && r.fracSt==='producing','puits frac : ni plafond ni compteur');
   ok(r.simpleCum===0 && r.simpleSt==='producing','mode simple : ni plafond ni compteur');
   ok(r.ratioMed>0.1 && r.ratioMed<0.6,'échelle : un puits type récupère '+(r.ratioMed*100).toFixed(0)+' % des réserves médianes du bloc (cible 10 à 60 %)');
+  ok(Math.abs(r.mixed.oil-500)<1e-8 && Math.abs(r.mixed.gas-1000)<1e-8 &&
+    Math.abs(r.mixed.physical.oilBbl-500)<1e-8 && Math.abs(r.mixed.physical.gasMcf-1000)<1e-8,
+    'sous EOR, plafonds indépendants de 500 bbl et 1 000 Mcf');
   ok(errs.length===0,'aucune erreur JS '+errs.join('|')); await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();
