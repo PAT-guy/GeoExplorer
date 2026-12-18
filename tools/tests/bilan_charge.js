@@ -26,4 +26,17 @@ for(const k of shared.kitchens){
 }
 assert.ok(Math.abs(shared.kitchens[0].accumulated-2/3)<1e-9);
 assert.ok(Math.abs(shared.kitchens[1].accumulated-1/3)<1e-9);
+const modelStart=html.indexOf('function computeSystems(');
+Object.assign(context,{FRN:x=>x,systemProb:()=>0.5,seedToInt:()=>1,makeRng:()=>()=>0});
+require('node:vm').runInNewContext(html.slice(modelStart,html.indexOf('function generateGeology(',modelStart)),context);
+const h={role:'reservoir',top:1000,thickness:50,porosity:20};
+const field=()=>0.8;
+const block={x:0,y:0,exhumation:1,gradient:30,trapFactor:0.8,sysFields:{src:field,res:field,seal:field}};
+const sourceAt=t=>({role:'source',top:(t-14)*1000/30,thickness:30});
+const cold=context.computeSystems([h,sourceAt(55)],-1,block)[0];
+assert.equal(cold.prob,0);
+assert.equal(cold.hc,false);
+const mixed=context.computeSystems([h,sourceAt(142)],-1,block)[0];
+assert.ok(mixed.oilPotential>0 && mixed.gasPotential>0);
+assert.ok(Math.abs(mixed.src-mixed.oilPotential-mixed.gasPotential)<0.00051);
 console.log('TOUT OK');
