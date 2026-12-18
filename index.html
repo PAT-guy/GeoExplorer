@@ -5956,17 +5956,38 @@ function progWorld(b, TD){   // profil du bloc, vrai et prévu ; déterministe p
 }
 // Programme : { shoes:[profondeurs des sabots intermédiaires, croissantes], mud:[densité de chaque section, k+1 valeurs] }
 function progSections(prog, TD){ const cuts = [0, ...prog.shoes, TD]; return prog.mud.map((w,i)=>({ z0:cuts[i], z1:cuts[i+1], w })); }
-function progAuto(b, TD){   // programme conseillé : un sabot 150 m avant la surpression prévue, boue = pore prévu maximal de la section + 0,03 sg (marge de manœuvre seulement : il ignore l'incertitude de la prévision)
-  const W = progWorld(b, TD), shoes = (W.over && W.zopP-150 >= 300 && W.zopP < TD-100) ? [Math.round((W.zopP-150)/10)*10] : [], cuts = [0, ...shoes, TD], mud = [];
-  for(let i=0;i<cuts.length-1;i++){ let m=0; for(let z=Math.max(cuts[i],10); z<=cuts[i+1]; z+=10) m = Math.max(m, W.gpPred(z)); mud.push(Math.round((m+0.03)*50)/50); }
-  return { shoes, mud };
+function progWindow(W,z0,z1){
+  let lower=-Infinity, upper=Infinity;
+  const sample=z=>{
+    const uncertainty=z>W.zopP ? W.u : 0;
+    lower=Math.max(lower,W.gpPred(z)+uncertainty);
+    upper=Math.min(upper,W.gfPred(z)-(1-PROG_KF)*uncertainty);
+  };
+  if(z1>0){
+    for(let z=Math.max(z0,Math.min(10,z1));z<z1;z+=10) sample(z);
+    sample(z1);
+  }
+  const first=Math.ceil((lower-1e-10)*50);
+  const last=Math.floor((upper+1e-10)*50);
+  const possible=first<=last;
+  const suggested=possible ? Math.min(last,Math.max(first,Math.ceil((lower+0.03)*50)))/50
+    : Math.round((lower+upper)*25)/50;
+  return {lower,upper,possible,suggested};
 }
-// Prévision (profil prévu, sans la surprise) : marge de pression de chaque section, pour l'écran de dimensionnement
-function progForecast(b, prog, TD){
-  const W = progWorld(b, TD);
-  return progSections(prog, TD).map(s=>{ let kick = Infinity, loss = Infinity;
-    for(let z=Math.max(s.z0,10); z<=s.z1; z+=10){ kick = Math.min(kick, s.w - (W.gpPred(z) + (z>W.zopP ? W.u : 0))); loss = Math.min(loss, W.gfPred(z) - s.w); }
-    return { ...s, kick, loss };
+function progSuggestedMud(W,shoes,TD){
+  const cuts=[0,...shoes,TD];
+  return cuts.slice(1).map((end,i)=>progWindow(W,cuts[i],end).suggested);
+}
+function progAuto(b, TD){
+  const W=progWorld(b,TD);
+  const shoes=(W.over && W.zopP-150>=300 && W.zopP<TD-100) ? [Math.round((W.zopP-150)/10)*10] : [];
+  return {shoes,mud:progSuggestedMud(W,shoes,TD)};
+}
+function progForecast(b,prog,TD){
+  const W=progWorld(b,TD);
+  return progSections(prog,TD).map(s=>{
+    const window=progWindow(W,s.z0,s.z1);
+    return {...s,...window,kick:s.w-window.lower,loss:window.upper-s.w};
   });
 }
 // Évaluation sur la VRAIE géologie du bloc, au forage. `rng` : tirage déterministe. Renvoie les incidents, leur coût et si le puits est perdu.
@@ -6002,7 +6023,7 @@ function progOpen(blockId, method, equip, est){
 function progClose(){ document.getElementById('progModal')?.classList.remove('open'); PROGUI = null; }
 function progSetK(k){ const P = PROGUI, b = blocks[P.blockId]; if(k===P.prog.shoes.length) return; const a = progAuto(b, P.TD);
   const shoes = []; for(let i=1;i<=k;i++) shoes.push(Math.round(P.TD*i/(k+1)/10)*10); if(k===1 && a.shoes.length) shoes[0] = a.shoes[0];
-  P.prog = { shoes, mud: shoes.concat([P.TD]).map(()=>1.10) }; const f = progForecast(b, P.prog, P.TD); P.prog.mud = f.map(s=>{ let m=0; const W=progWorld(b,P.TD); for(let z=Math.max(s.z0,10); z<=s.z1; z+=10) m=Math.max(m, W.gpPred(z)); return Math.round((m+0.03)*50)/50; }); progBuild(); }
+  P.prog={shoes,mud:progSuggestedMud(progWorld(b,P.TD),shoes,P.TD)}; progBuild(); }
 function progAutoFill(){ const P = PROGUI; P.prog = progAuto(blocks[P.blockId], P.TD); progBuild(); }
 function progSetShoe(i, v){ const P = PROGUI, lo = i===0 ? 200 : P.prog.shoes[i-1]+100, hi = i===P.prog.shoes.length-1 ? P.TD-100 : P.prog.shoes[i+1]-100; P.prog.shoes[i] = clamp(Math.round(+v/10)*10, lo, hi); progRefresh(); }
 function progSetMud(i, v){ PROGUI.prog.mud[i] = Math.round(+v*50)/50; progRefresh(); }
@@ -6021,7 +6042,7 @@ function progBuild(){
   el.innerHTML = `<div class="prog-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><b style="font-size:15px;">${TR(`Programme de forage : bloc (${b.x},${b.y})`,`Drilling programme: block (${b.x},${b.y})`)}</b><button class="lab-pick" onclick="progClose()">${TR('Annuler','Cancel')}</button></div>
     <div class="lab-note" style="margin:4px 0 6px;">${TR(`La boue doit rester au-dessus de la pression des pores (sinon venue d'effluents) et sous la pression de fracturation (sinon pertes). Un tubage isole une section pour changer de densité, mais coûte et charge l'appareil. Le profil montré est prévu : la vérité s'en écarte (±${b.studies.some(s=>s.type==='seismic2d'||s.type==='seismic3d')?'0,05':'0,15'} sg, toit de la surpression à ±${b.studies.some(s=>s.type==='seismic2d'||s.type==='seismic3d')?60:150} m).`,`The mud must stay above the pore pressure (otherwise a kick) and below the fracture pressure (otherwise losses). Casing isolates a section so the density can change, but costs money and loads the rig. The profile shown is predicted: the truth differs from it (±${b.studies.some(s=>s.type==='seismic2d'||s.type==='seismic3d')?'0.05':'0.15'} sg, top of the overpressure ±${b.studies.some(s=>s.type==='seismic2d'||s.type==='seismic3d')?60:150} m).`)}</div>
     <svg id="progSvg" viewBox="0 0 320 296" style="width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;"></svg>
-    <div class="lab-chips" style="margin:6px 0;"><span style="font-size:12.5px;align-self:center;">${TR('Tubages intermédiaires','Intermediate casings')}</span>${[0,1,2].map(n=>`<button class="lab-pick ${n===k?'sel':''}" onclick="progSetK(${n})">${n}</button>`).join('')}<button class="lab-pick" onclick="progAutoFill()" title="${TR('Sabot avant la surpression prévue, boue = pore prévu + 0,03 sg : ignore l\'incertitude de la prévision','Shoe before the predicted overpressure, mud = predicted pore + 0.03 sg: ignores the forecast uncertainty')}">${TR('Programme conseillé','Suggested programme')}</button></div>
+    <div class="lab-chips" style="margin:6px 0;"><span style="font-size:12.5px;align-self:center;">${TR('Tubages intermédiaires','Intermediate casings')}</span>${[0,1,2].map(n=>`<button class="lab-pick ${n===k?'sel':''}" onclick="progSetK(${n})">${n}</button>`).join('')}<button class="lab-pick" onclick="progAutoFill()" title="${TR('Sabot avant la surpression prévue et densité dans la fenêtre estimée','Shoe before the predicted overpressure and density within the estimated window')}">${TR('Programme conseillé','Suggested programme')}</button></div>
     ${P.prog.shoes.map((z,i)=>`<div class="prog-row"><span>${TR(`Sabot ${i+1}`,`Shoe ${i+1}`)}</span><input type="range" min="200" max="${P.TD-100}" step="10" value="${z}" oninput="progSetShoe(${i}, this.value)"><b id="progShoeV${i}">${z} m</b></div>`).join('')}
     ${P.prog.mud.map((w,i)=>`<div class="prog-row"><span>${TR('Boue','Mud')} · ${secName(i)}</span><input type="range" min="1" max="1.9" step="0.02" value="${w}" oninput="progSetMud(${i}, this.value)"><b id="progMudV${i}">${w.toFixed(2)} sg</b></div>`).join('')}
     <div class="prog-row"><span>${TR('Matériel','Equipment')}</span><select class="drill-select" onchange="progSetEquip(this.value)">${Object.entries(EQUIPMENT).map(([key,e])=>`<option value="${key}" ${key===P.equip?'selected':''}>${e.label} (max ${e.maxDepth} m)</option>`).join('')}</select><span></span></div>
@@ -6060,7 +6081,7 @@ function progRefresh(){
   const f = progForecast(b, P.prog, P.TD), c = progCost(P);
   const sv = (m, a, bad) => m < 0 ? `<span class="ds-bad">${bad}</span>` : m < a ? `<span class="ds-warn">${TR('marge faible','thin margin')}</span>` : `<span class="ds-good">OK</span>`;
   const last = f[f.length-1], obTD = last.w - W.gpPred(P.TD);
-  fore.innerHTML = f.map((s,i)=>`<div class="tr"><span class="tl">${s.z0}-${Math.round(s.z1)} m · ${s.w.toFixed(2)} sg</span><span>${TR('venue','kick')} ${sv(s.kick, 0.03, TR('sous les pores','below pore'))} · ${TR('pertes','losses')} ${sv(s.loss, 0.04, TR('sur la fracturation','above fracture'))}</span></div>`).join('')
+  fore.innerHTML = f.map((s,i)=>`<div class="tr"><span class="tl">${s.z0}-${Math.round(s.z1)} m · ${s.w.toFixed(2)} sg</span><span>${s.possible?'':TR('Aucune densité compatible · ','No compatible mud weight · ')}${TR('venue','kick')} ${sv(s.kick, 0.03, TR('sous les pores','below pore'))} · ${TR('pertes','losses')} ${sv(s.loss, 0.04, TR('sur la fracturation','above fracture'))}</span></div>`).join('')
     + `<div class="tr"><span class="tl">${TR('Surpression de la boue au fond','Mud overbalance at the bottom')}</span><span>${obTD.toFixed(2)} sg ${obTD>0.12?`<span class="ds-warn">${TR('risque de coincement','sticking risk')}</span>`:''}</span></div>`
     + `<div class="tr"><span class="tl">${TR('Coût estimé','Estimated cost')}</span><span>${G.mode==='sandbox'?'Gratuit':formatM(c.total)} <span style="color:var(--muted);font-size:12.5px;">(${TR('boue','mud')} +${formatM(c.mudExtra)}, ${TR('tubage','casing')} +${formatM(c.casing)})</span></span></div>`
     + `<div class="tr"><span class="tl">${TR('Fiabilité du matériel (charge incluse)','Equipment reliability (load included)')}</span><span>${Math.round(c.rel*100)} %</span></div>`
