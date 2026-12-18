@@ -7,3 +7,7 @@ L5 — arrets_physiques reproduit avant correction 1 000 unités cumulées sur c
 L6 — import_quota, import_integrite, export_import et sauvegardes_anciennes réussis avec restauration transactionnelle. L5 — production_avancee, fluides_qualite, eau_bsw et injection_eau réussis.
 L9 — carte_mobile_compacte échoue sur main à 368 px. Après ajustement de la barre, grille à 322 px, cellules de 28 px. carte_mobile_compacte, tactile_mobile et cartes_fluides_mobile réussis.
 L3 — phases_physiques, reserves_plafond, volume_en_place, bilan_exploitation, economie_industrie et arrets_physiques réussis en local.
+
+Suite L3 au commit 1b73529 avec --skip sim_ : 242 réussites, 26 observations, 3 mesures, 6 ignorés et 1 échec. quiz_generes a mesuré 191 ms par manche et a dépassé son seuil de performance. Les contrôles fonctionnels du même script étaient verts.
+
+Après raccordement des flux secondaires, phases_physiques, traitement_transport et arrets_physiques réussissent. Le cas mixte valide qu’un puits à gaz participe à la saturation de la route via son huile secondaire, sans bridage du gaz principal. Le test de comptabilité vérifie 40 bbl extraits, dont 10 traités et 30 différés, et un débit de gaz de 1 000 Mcf.

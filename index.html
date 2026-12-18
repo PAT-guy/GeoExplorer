@@ -5778,9 +5778,9 @@ function stockOil(volume,quality){
   }
   return volume-added;
 }
-function recordFlows(w,econ,b){
+function recordFlows(w,econ,b,oilRoute){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
-  const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0};
+  const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,deferredOilBbl:0,secondaryTransport:0};
   const primary=econ.prodRaw ?? econ.prodEffective;
   if(ledger.mixedLegacyRate) ledger.legacyEquivalent+=primary;
   else if(w.isGas) flow.gasMcf=primary;
@@ -5800,8 +5800,17 @@ function recordFlows(w,econ,b){
       flow.oilBbl+=rate;
       flow.secondaryOilBbl+=rate;
     }
-    flow.extraRevenue+=rate*G.price*(gas ? 0.18*gasIdxNow() : 1);
-    flow.extraOpex+=rate*econ.varOp;
+    if(gas){
+      flow.extraRevenue+=rate*G.price*0.18*gasIdxNow();
+      flow.extraOpex+=rate*econ.varOp;
+    } else {
+      const processed=rate*(oilRoute?.factor ?? 1);
+      const transport=processed*(oilRoute?.cost ?? 0);
+      flow.processedOilBbl+=processed;
+      flow.deferredOilBbl+=rate-processed;
+      flow.secondaryTransport+=transport;
+      flow.extraOpex+=processed*econ.varOp+transport;
+    }
   }
   ledger.oilBbl+=flow.oilBbl;
   ledger.gasMcf+=flow.gasMcf;
@@ -7269,7 +7278,22 @@ function infraState(){ if(!G.infraOn) return null; if(!G.infra) G.infra = { proc
 const infraRoute = st => st.pipe>=0 ? { cap:INFRA.pipeCap[st.pipe], cost:INFRA.pipeCost, name:TR('Pipeline','Pipeline') } : { cap:INFRA.truckCap, cost:INFRA.truckCost, name:TR('Camion','Trucking') };
 const infraCounts = w => w.status==='producing' && !w.offshore && !w.isGas;
 function infraLoad(){   // charge actuelle des puits bridables, sans bridage
-  let liquid = 0, oil = 0; G.wells.forEach(w=>{ if(infraCounts(w)){ const e = wellEconomicsRaw(w); liquid += e.prodEffective + e.waterBbl; oil += e.prodEffective; } });
+  let liquid=0, oil=0;
+  for(const w of G.wells){
+    if(w.status!=='producing' || w.offshore || G.strikeMonthsLeft>0) continue;
+    if(infraCounts(w)){
+      const e=wellEconomicsRaw(w);
+      liquid+=e.prodEffective+e.waterBbl;
+      oil+=e.prodEffective;
+    }
+    const block=blocks[w.blockId];
+    for(const c of w.comps||[]){
+      if(c.phase!=='oil') continue;
+      const rate=Math.min(declineFactor((w.monthsActive||0)-c.t0,c.dc)*c.q0,horizonRemaining(block,c.ri,false));
+      oil+=rate;
+      liquid+=rate;
+    }
+  }
   const st = infraState(), r = st ? infraRoute(st) : null;
   return { liquid, oil, procCap: st ? INFRA.procCap[st.proc] : Infinity, routeCap: r ? r.cap : Infinity };
 }
@@ -7278,7 +7302,7 @@ function infraFactor(){
   let sig = 0; for(const w of G.wells){ sig += w.production + (w.monthsActive||0)*1.37 + (w.maint ? 11 : 0) + (w.co2 ? 19 + (w.co2.since||0) : 0) + (w.gasInj ? 23 : 0) + (w.eorActive ? 13 : 0) + (w.status==='producing' ? 17 : 0); }   // signature bon marché : le calcul complet n'est refait que si l'état change
   const key = `${G.month}|${G.wells.length}|${st.proc}|${st.pipe}|${st.dehyd||0}|${sig.toFixed(2)}`;
   if(G._infraLock!=null) return G._infraLock;   // pendant le tour de mois, le bridage est figé à la valeur du début de tour
-  if(G._infraF && G._infraF.key===key) return G._infraF.s;
+  if(G._infraF && G._infraF.key===key && !G.wells.some(w=>w.comps?.some(c=>c.phase==='oil'))) return G._infraF.s;
   const L = infraLoad(), s = Math.min(1, L.liquid>0 ? L.procCap/L.liquid : 1, L.oil>0 ? L.routeCap/L.oil : 1);
   const wc = L.liquid>0 ? 1 - L.oil/L.liquid : 0, resid = INFRA.dehyd.resid[st.dehyd||0]*(0.2+1.8*wc), dp = clamp(INFRA.dehyd.slope*(resid-INFRA.dehyd.spec), 0, INFRA.dehyd.maxCut);
   G._infraF = { key, s, wc, resid, dp, L }; return s;
@@ -7440,10 +7464,20 @@ function monthTick(){
     const wi=w.wi??1;
     const stocking=G.financeMode && G.sellMode==='stock';
     if(!w.res){
-      const flow=recordFlows(w,econ,bl);
-      const unshelteredRevenue=flow.extraRevenue-flow.secondaryOilBbl*G.price;
-      const soldSecondaryOil=stocking ? stockOil(flow.secondaryOilBbl*wi,1) : flow.secondaryOilBbl*wi;
-      revenue+=(unshelteredRevenue*wi+soldSecondaryOil*G.price)*taxMult;
+      const infra=infraState();
+      const oilRoute=infra && !w.offshore ? {factor:infraFactor(),cost:infraRoute(infra).cost} : null;
+      const flow=recordFlows(w,econ,bl,oilRoute);
+      const quality=oilRoute ? 1-infraDp() : 1;
+      const available=flow.processedOilBbl*wi;
+      const soldSecondaryOil=stocking ? stockOil(available,quality) : available;
+      revenue+=(flow.extraRevenue*wi+soldSecondaryOil*G.price*quality)*taxMult;
+      if(oilRoute){
+        defOil+=flow.deferredOilBbl;
+        soldOil+=flow.processedOilBbl;
+        soldLiquid+=flow.processedOilBbl;
+        pfNum+=flow.processedOilBbl;
+        if(G.ops) G.ops.transport+=flow.secondaryTransport;
+      }
       opex+=flow.extraOpex*wi;
     }
     if(!w.isGas && stocking){
@@ -7697,6 +7731,23 @@ function renderGisementsPanel(){
         <div style="text-align:right;margin-top:6px;"><button class="cg-close" style="padding:2px 8px;" onclick="confirmCloseWell(${b.id})">${TR(`${TR(`🔧 Fermer`,`🔧 Close`)}`,`🔧 Close`)}</button></div>`;
     } else {
       body = `<div style="font-size:12.5px;color:var(--muted);">${w.monthsActive}${TR(`${TR(` mois en production avant arrêt.`,` months in production before shutdown.`)}`,` months in production before shutdown.`)}</div>`;
+    }
+    if(w.material){
+      const fmt=n=>Math.round(n).toLocaleString();
+      body+=infoRow(TR('Extraction cumulée attribuée','Attributed cumulative extraction'),
+        fmt(w.material.oilBbl)+' bbl · '+fmt(w.material.gasMcf)+' Mcf');
+      if(w.material.priorUndivided || w.material.legacyEquivalent){
+        body+=infoRow(TR('Historique sans ventilation','Unallocated production history'),
+          fmt((w.material.priorUndivided||0)+(w.material.legacyEquivalent||0))+' '+TR('unités historiques','legacy units'));
+      }
+      for(const c of w.comps||[]){
+        if(!c.phase) continue;
+        const unit=c.phase==='oil' ? 'bbl' : 'Mcf';
+        const depth=b.horizons?.[c.ri]?.top;
+        const horizon=Number.isFinite(depth) ? ' · '+fmt(depth)+' m' : '';
+        body+=infoRow(TR('Complétion secondaire','Secondary completion')+horizon,
+          fmt(c.cumulative)+' '+unit);
+      }
     }
     html += `<div style="border:1px solid var(--line);background:var(--panel2);padding:10px;margin-bottom:8px;border-radius:8px;">
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">

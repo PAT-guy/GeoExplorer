@@ -18,6 +18,15 @@ const { chromium } = require('playwright'); const path = require('path');
     G.wells=[mk(land[1],20000,{wp:{kind:'conv',b0:0.5,tb:5,bmax:0.5}})]; const Lw=infraLoad(); o.water = Lw.liquid>Lw.oil+19999 && infraFactor()<25000/Lw.liquid+1e-9+0.0;
     // 3. saturation de la route : traitement agrandi, huile > 30 000 (camion)
     G.infra.proc=3; G.wells=[1,2,3,4].map(i=>mk(land[i],9000)); o.route = Math.abs(infraFactor()-30000/36000)<1e-9;
+    const mixed=mk(land[2],1000,{isGas:true,method:'frac'});
+    const ri=land[2].horizons.findIndex(h=>(h.thicknessLocal??h.thickness)>=3 && h.porosity>0);
+    addCompletion(mixed,ri,false,10000);
+    land[2].horizonProduction={[ri]:Math.max(0,horizonReserves(land[2],ri,false)-10000)};
+    G.wells=[mk(land[1],25000),mixed];
+    const mixedLoad=infraLoad(), factor=infraFactor();
+    o.mixed=mixedLoad.oil>30000 && Math.abs(factor-30000/mixedLoad.oil)<1e-8 &&
+      wellEconomics(mixed).prodEffective===1000;
+    delete land[2].horizonProduction;
     // 4. agrandissements
     G.infra.proc=0; G.infra.pipe=-1; let bud=G.budget; infraUpgradeProc(); o.up = G.infra.proc===1 && Math.abs((bud-G.budget)-INFRA.procCapex[1])<1; bud=G.budget; infraBuildPipe(); o.pipe = G.infra.pipe===0 && Math.abs((bud-G.budget)-INFRA.pipeCapex[0])<1 && infraRoute(G.infra).cost===INFRA.pipeCost;
     infraUpgradeProc(); infraUpgradeProc(); infraUpgradeProc(); infraBuildPipe(); infraBuildPipe(); o.max = G.infra.proc===3 && G.infra.pipe===1;
@@ -36,6 +45,7 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(R.under, 'sous la capacité : pas de bridage, le transport par camion s\'ajoute aux coûts');
   ok(R.sat && R.scale, 'saturation du traitement : bridage proportionnel du revenu et des coûts variables, coûts fixes inchangés');
   ok(R.water, 'l\'eau produite compte dans la charge de traitement');
+  ok(R.mixed, 'le pétrole secondaire partage la route d’export et le gaz principal garde son débit');
   ok(R.route, 'saturation de la route d\'export (camion 30 000 bbl/mois)');
   ok(R.up && R.pipe && R.max, 'agrandissements payés, pipeline moins cher au baril, niveaux maximums respectés');
   ok(R.excl, 'les puits à gaz et en mer ne sont ni bridés ni facturés');
