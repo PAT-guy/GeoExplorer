@@ -16,5 +16,10 @@ const srv = http.createServer((q,r)=>{ let f = path.join(racine, decodeURICompon
   await ctx.setOffline(true); await pg.reload(); await pg.waitForTimeout(800);
   const hors = await pg.evaluate(()=>({ titre: document.title, jeu: typeof G!=='undefined' || !!document.getElementById('startBtn') })); ok(/GeoExplorer/.test(hors.titre) && hors.jeu, 'hors ligne : le jeu se recharge ('+hors.titre+')');
   ok(await pg.evaluate(()=>typeof mudWindow==='function'), 'le moteur de forage est disponible hors ligne');
+  const missing = await pg.evaluate(async()=>{
+    const r=await fetch('./icons/absent.svg');
+    return {status:r.status,body:await r.text()};
+  });
+  ok(missing.status===503 && missing.body==='', 'ressource statique indisponible : réponse 503 sans page HTML');
   await pg.click('#startBtn'); await pg.waitForTimeout(300); ok(await pg.evaluate(()=>!!document.getElementById('labOptGo')), 'hors ligne : DÉMARRER ouvre l\'écran d\'options');
   console.log('erreurs JS', errs); console.log(ko?'ECHECS: '+ko:'TOUT OK'); await br.close(); srv.close(); process.exit(ko||errs.length?1:0); })();
