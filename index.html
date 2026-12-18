@@ -5807,6 +5807,7 @@ function recordFlows(w,econ,b,oilRoute){
     debitHorizon(b,c.ri,rate);
     c.cumulative+=rate;
     c.last={month:G.month,volume:rate};
+    if(rate>0) (c.series ??= []).push([G.month,rate]);
     if(gas){
       flow.gasMcf+=rate;
       flow.secondaryGasMcf+=rate;
@@ -5829,6 +5830,9 @@ function recordFlows(w,econ,b,oilRoute){
   ledger.oilBbl+=flow.oilBbl;
   ledger.gasMcf+=flow.gasMcf;
   ledger.last=flow;
+  if(flow.oilBbl>0 || flow.gasMcf>0){
+    (ledger.series ??= []).push([G.month,flow.oilBbl,flow.gasMcf]);
+  }
   return flow;
 }
 function wellRate(w){
