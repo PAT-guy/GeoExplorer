@@ -14123,11 +14123,13 @@ async function gunzipB64(b64){
   const bin = atob(b64), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
   return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
-let _autoBusy = false;
+let _autoBusy = false, autoSaveGeneration = 0;
 async function autoSaveNow(){
   if(_autoBusy || !blocks.length) return false; _autoBusy = true;
+  const generation = autoSaveGeneration;
   try {
     const at = Date.now(), txt = await gzipB64(JSON.stringify(buildPayload()));
+    if(generation !== autoSaveGeneration) return false;
     localStorage.setItem(AUTO_KEY, 'gz1:' + at + ':' + txt);  // date et données dans une seule écriture : une fermeture en plein milieu ne laisse pas un état à moitié écrit
     return true;
   } catch(e){ if(!autoSaveNow._warned){ autoSaveNow._warned = true; addLog(TR('Sauvegarde automatique impossible (','Autosave impossible (') + e.message + ').', 'bad'); } return false; }
@@ -14143,10 +14145,14 @@ function autoSave(force){
     if(document.getElementById('endScreen').style.display==='flex') return;
     if(!document.getElementById('menu').classList.contains('hidden')) return;
     const now = Date.now(); if(!force && now - _autoLast < 10000) return;
-    _autoLast = now; autoSaveNow();
+    _autoLast = now; return autoSaveNow();
   } catch(e){}
 }
-function deleteAutoSave(){ try { localStorage.removeItem(AUTO_KEY); } catch(e){} }
+function deleteAutoSave(){
+  // Une compression lancée avant la suppression ne peut plus recréer la copie.
+  autoSaveGeneration++;
+  try { localStorage.removeItem(AUTO_KEY); } catch(e){}
+}
 function savedInfo(key){ try { const raw = localStorage.getItem(key); if(!raw) return null; const m = key===AUTO_KEY ? /^gz1:(\d+):/.exec(raw.slice(0,40)) : /"savedAt":(\d+)/.exec(raw.slice(0,400)); return { key, at: m ? +m[1] : 0 }; } catch(e){ return null; } }
 setInterval(()=>autoSave(false), 10000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') autoSave(true); });
@@ -14180,14 +14186,40 @@ function importGameCheck(p){
   if(p.blocks.some((b,i)=>b.id!==i || !Array.isArray(b.studies) ||
     !(Array.isArray(b.horizons) || Array.isArray(b._hz)) ||
     (b._hz!=null && (!Array.isArray(b._hz) || b._hz.some(h=>!h || !Object.hasOwn(p.hzRefs||{},h.k ?? h.id)))))) return invalid;
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const quantity = n => Number.isFinite(n) && n>=0;
+  if(p.G.wells.some(w=>w.comps!=null &&
+    (!Array.isArray(w.comps) || w.comps.some(c=>!record(c) || !quantity(c.q0) || !quantity(c.t0))))) return invalid;
   if(p.version===4){
-    const quantity = n => Number.isFinite(n) && n>=0;
     const validHorizon = (b,ri) => Number.isInteger(ri) && ri>=0 && ri<(b._hz ?? b.horizons).length;
-    if(p.blocks.some(b=>b.horizonProduction!=null &&
-        Object.entries(b.horizonProduction).some(([ri,n])=>!validHorizon(b,Number(ri)) || !quantity(n)))) return invalid;
-    if(p.G.wells.some(w=>(Array.isArray(w.comps) ? w.comps : []).some(c=>c?.phase!=null &&
-        (!['oil','gas'].includes(c.phase) || !validHorizon(p.blocks[w.blockId],c.ri) ||
-         !quantity(c.q0) || !quantity(c.cumulative) || !quantity(c.t0))))) return invalid;
+    const validMonth = month => Number.isInteger(month) && month>=0 && month<=p.G.month;
+    const validSeries = (series,width) => {
+      if(!Array.isArray(series)) return false;
+      let previous = -1;
+      for(const row of series){
+        if(!Array.isArray(row) || row.length!==width || !validMonth(row[0]) ||
+          row[0]<=previous || !row.slice(1).every(quantity)) return false;
+        previous = row[0];
+      }
+      return true;
+    };
+    if(p.blocks.some(b=>b.horizonProduction!=null && (!record(b.horizonProduction) ||
+        Object.entries(b.horizonProduction).some(([ri,n])=>!validHorizon(b,Number(ri)) ||
+          String(Number(ri))!==ri || !quantity(n))))) return invalid;
+    for(const w of p.G.wells){
+      const b = p.blocks[w.blockId];
+      for(const c of w.comps ?? []){
+        if(c.phase==null) continue;
+        if(!['oil','gas'].includes(c.phase) || !validHorizon(b,c.ri) || !quantity(c.cumulative) ||
+          (c.series!=null && !validSeries(c.series,2))) return invalid;
+      }
+      const m = w.material;
+      if(m!=null && (!record(m) || m.version!==1 || !validMonth(m.since) ||
+        ![m.priorUndivided,m.oilBbl,m.gasMcf].every(quantity) ||
+        (m.legacyEquivalent!=null && !quantity(m.legacyEquivalent)) ||
+        (m.mixedLegacyRate && !quantity(m.legacyEquivalent)) ||
+        (m.series!=null && !validSeries(m.series,3)))) return invalid;
+    }
   }
   const todo = [p], seen = new Set();
   while(todo.length){
