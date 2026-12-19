@@ -12295,15 +12295,17 @@ function guideFrac(){
   const reserve = 0.2*(modeCfg().budget||0);
   const ready = blocks.filter(b=>free(b) && b.studies.some(s=>s.type==='rockeval')).map(b=>{ const se = shaleEstimate(b), pl = drillPlan(b,'frac'); if(!se.ok || !pl || !pl.equip) return null;
     const pj = projectWell(fracProdOf(se.q, se.thick, 2000, b), G.price, false, !!b.estimate?.isGas, pl.cost, 120, SHALE_DECL, waterCfg(b,true), fluidCfg(b,true)); return pj.payback!==null && pj.payback<=48 ? { b, pl, pb:pj.payback } : null; }).filter(Boolean).sort((a,z)=>a.pb-z.pb);
-  if(ready.length){ const r = ready[0], b = r.b, okc = G.budget >= r.pl.cost + reserve;
+  const r = ready.find(candidate=>G.budget>=candidate.pl.cost+reserve);
+  if(r){ const b = r.b;
     return { cur:4, text:TR(`Roche-mère exploitable en (${b.x}, ${b.y}) : la Rock-Eval est favorable. Une frac se rembourserait en ${r.pb} mois environ, sans la loterie du piège.`,`Exploitable source rock at (${b.x}, ${b.y}): the Rock-Eval is favourable. A frac would pay back in about ${r.pb} months, without the trap lottery.`),
-      act:{ label:TR(`Frac sur (${b.x}, ${b.y}) · ${formatM(r.pl.cost)}`,`Frac at (${b.x}, ${b.y}) · ${formatM(r.pl.cost)}`), call:`guideDo('frac',${b.id})`, ok:okc, why:TR(`Budget insuffisant : ${formatM(r.pl.cost)} plus une réserve.`,`Insufficient budget: ${formatM(r.pl.cost)} plus a reserve.`) } }; }
+      act:{ label:TR(`Frac sur (${b.x}, ${b.y}) · ${formatM(r.pl.cost)}`,`Frac at (${b.x}, ${b.y}) · ${formatM(r.pl.cost)}`), call:`guideDo('frac',${b.id})`, ok:true } }; }
+  if(ready.length) return null; // Une cible déjà caractérisée et hors budget laisse place à l'exploration conventionnelle.
   const cored = blocks.find(b=>free(b) && b.strati && labCored(b) && !b.studies.some(s=>s.type==='rockeval'));
-  if(cored){ const c = STUDIES.rockeval.cost; return { cur:4, text:TR(`Le sondage (${cored.x}, ${cored.y}) est carotté : une Rock-Eval mesure le TOC et la maturité, donc dit si la roche-mère se fracture.`,`The survey hole (${cored.x}, ${cored.y}) is cored: a Rock-Eval measures TOC and maturity, so it tells whether the source rock can be fracked.`),
-      act:{ label:TR(`Rock-Eval (${cored.x}, ${cored.y}) · ${formatM(c)}`,`Rock-Eval (${cored.x}, ${cored.y}) · ${formatM(c)}`), call:`guideDo('rockeval',${cored.id})`, ok:G.budget >= c, why:TR('Budget insuffisant.','Insufficient budget.') } }; }
+  if(cored && G.budget>=STUDIES.rockeval.cost){ const c = STUDIES.rockeval.cost; return { cur:4, text:TR(`Le sondage (${cored.x}, ${cored.y}) est carotté : une Rock-Eval mesure le TOC et la maturité, donc dit si la roche-mère se fracture.`,`The survey hole (${cored.x}, ${cored.y}) is cored: a Rock-Eval measures TOC and maturity, so it tells whether the source rock can be fracked.`),
+      act:{ label:TR(`Rock-Eval (${cored.x}, ${cored.y}) · ${formatM(c)}`,`Rock-Eval (${cored.x}, ${cored.y}) · ${formatM(c)}`), call:`guideDo('rockeval',${cored.id})`, ok:true } }; }
   if(!blocks.some(b=>b.strati && !b.well && !b.dryHole)){ const sc = blocks.filter(b=>free(b) && b.studyLevel>=1).map(b=>({b, p:stratiPlan(b)})).filter(x=>x.p && x.p.equip).sort((a,z)=>a.p.cost-z.p.cost)[0];
-    if(sc) return { cur:4, text:TR(`Les blocs étudiés ne rapportent plus assez en conventionnel. La roche-mère elle-même est une cible : un sondage avec carotte puis une Rock-Eval diront si elle est mûre, riche et assez épaisse pour une frac.`,`The studied blocks no longer pay off conventionally. The source rock itself is a target: a survey hole with core then a Rock-Eval will tell whether it is mature, rich and thick enough for a frac.`),
-      act:{ label:TR(`Sondage en (${sc.b.x}, ${sc.b.y}) · ${formatM(sc.p.cost)}`,`Survey hole at (${sc.b.x}, ${sc.b.y}) · ${formatM(sc.p.cost)}`), call:`guideDo('strati',${sc.b.id})`, ok:G.budget >= sc.p.cost + reserve, why:TR('Budget insuffisant.','Insufficient budget.') } }; }
+    if(sc && G.budget>=sc.p.cost+reserve) return { cur:4, text:TR(`Les blocs étudiés ne rapportent plus assez en conventionnel. La roche-mère elle-même est une cible : un sondage avec carotte puis une Rock-Eval diront si elle est mûre, riche et assez épaisse pour une frac.`,`The studied blocks no longer pay off conventionally. The source rock itself is a target: a survey hole with core then a Rock-Eval will tell whether it is mature, rich and thick enough for a frac.`),
+      act:{ label:TR(`Sondage en (${sc.b.x}, ${sc.b.y}) · ${formatM(sc.p.cost)}`,`Survey hole at (${sc.b.x}, ${sc.b.y}) · ${formatM(sc.p.cost)}`), call:`guideDo('strati',${sc.b.id})`, ok:true } }; }
   return null;
 }
 
@@ -12444,8 +12446,11 @@ function guideCompute(){
   }
   { const gf = guideFrac(); if(gf) return gf; }
   const best = ranked[0] ? TR(`meilleur gain net espéré ${formatM(ranked[0].e.ev)} sur 10 ans, forage non rentable`,`best expected net gain ${formatM(ranked[0].e.ev)} over 10 years, drilling not profitable`) : TR('aucun bloc étudié en 3D','no block studied in 3D');
-  return {cur:1, text:TR(`Les blocs étudiés ne rapportent pas assez (${best}). Cherchez ailleurs avec une nouvelle coupe.`,`The studied blocks do not pay enough (${best}). Look elsewhere with a new section.`),
-          act:{label:TR("Nouvelle coupe","New section"), call:"guideDo('section')", ok:true}};
+  if(G.simple || guideSuggestedSection(true)){
+    return {cur:1, text:TR(`Les blocs étudiés ne rapportent pas assez (${best}). Cherchez ailleurs avec une nouvelle coupe.`,`The studied blocks do not pay enough (${best}). Look elsewhere with a new section.`),
+            act:{label:TR("Nouvelle coupe","New section"), call:G.simple ? "guideDo('section')" : "guideDo('newsection')", ok:true}};
+  }
+  return {cur:1, text:TR("Aucune autre coupe inédite et finançable à proposer avec le budget disponible.","No further unstudied section fits the available budget."), act:null};
 }
 
 // V5.139 : avancement à l'intérieur de l'étape en cours (profil couvert en 2D, blocs du profil passés en 3D) pour que la barre se remplisse avant d'atteindre « Forer ».
@@ -12620,17 +12625,23 @@ function guideFirstPick(){
   G.firstPickId = pick ? pick.b.id : -1;
   return pick ? pick.b : null;
 }
-function guideSuggestedSection(){
-  const c = blocks.filter(b=>!b.inSalt && !b.isOffshore).sort((u,w)=>(w.estimate?.structPos??-1)-(u.estimate?.structPos??-1)); if(c.length<2) return null;
+function guideSuggestedSection(advanced = false){
+  const c = blocks.filter(b=>!b.inSalt && (advanced || !b.isOffshore)).sort((u,w)=>(w.estimate?.structPos??-1)-(u.estimate?.structPos??-1)); if(c.length<2) return null;
   { const fp = guideFirstPick(); if(fp){ const B = c.find(x=>x.id!==fp.id && Math.hypot(x.x-fp.x,x.y-fp.y)>=2 && Math.hypot(x.x-fp.x,x.y-fp.y)<=4) || c.find(x=>x.id!==fp.id); return B ? { A:fp, B, pick:true } : null; } }
   const surveyed=b=>b.studies.some(st=>st.type==='seismic2d');
-  if(c.some(surveyed)){
+  if(advanced || c.some(surveyed)){
     const used=G.sectionsHistory||[];
+    const costFor = b => surveyed(b) ? 0 : STUDIES.seismic2d.cost*(b.isOffshore ? STUDIES.seismic2d.offMult : 1);
     for(const A of c.filter(b=>!surveyed(b) && !b.well && !b.dryHole)){
+      if(advanced && G.budget<costFor(A)) continue;
       const B=c.find(x=>{
         const distance=Math.hypot(x.x-A.x,x.y-A.y);
-        return distance>=2 && distance<=4 && !used.some(h=>!h.path &&
-          ((h.a===A.id && h.b===x.id) || (h.a===x.id && h.b===A.id)));
+        if(distance<2 || distance>4 || used.some(h=>!h.path &&
+          ((h.a===A.id && h.b===x.id) || (h.a===x.id && h.b===A.id)))) return false;
+        if(!advanced) return true;
+        if(G.budget<costFor(A)+costFor(x)) return false;
+        const cost = getProfileBlocks(A.id,x.id,[A.id,x.id]).reduce((sum,{b})=>sum+costFor(b),0);
+        return cost>0 && G.budget>=cost;
       });
       if(B) return {A,B};
     }
@@ -12641,8 +12652,13 @@ function guideSuggestedSection(){
 }
 function guideDo(kind, id){
   if(kind==='gravity'){ performStudy(null,'gravity'); return; }
-  if(G.simple && kind==='section'){ const sg = guideSuggestedSection(); if(!sg){ setTool('section'); return; }
+  if((G.simple && kind==='section') || kind==='newsection'){
+    const sg = guideSuggestedSection(!G.simple); if(!sg){ setTool('section'); return; }
     G.sectionA = sg.A.id; G.sectionB = sg.B.id; G.labSecPrev = null; secRemember(sg.A.id, sg.B.id); setTool('select'); showMobileScreen('section'); renderSection(); rerenderAllBlocks();
+    if(kind==='newsection'){
+      toast(TR(`Coupe tracée vers un secteur sans sismique 2D en (${sg.A.x}, ${sg.A.y}).`,`Section drawn to an area without 2D seismic at (${sg.A.x}, ${sg.A.y}).`));
+      return;
+    }
     toast(sg.pick ? TR(`Coupe tracée de (${sg.A.x}, ${sg.A.y}) à (${sg.B.x}, ${sg.B.y}) : elle part d'un bloc prometteur.`,`Section drawn from (${sg.A.x}, ${sg.A.y}) to (${sg.B.x}, ${sg.B.y}): it starts from a promising block.`) : TR(`Coupe tracée de (${sg.A.x}, ${sg.A.y}) à (${sg.B.x}, ${sg.B.y}) : elle passe par le point le plus haut de la carte.`,`Section drawn from (${sg.A.x}, ${sg.A.y}) to (${sg.B.x}, ${sg.B.y}): it crosses the highest point of the map.`)); return; }
   if(kind==='section'){ setTool('section'); return; }
   if(G.simple && kind==='strati'){ guideSelect(id); launchStrati(id); return; }

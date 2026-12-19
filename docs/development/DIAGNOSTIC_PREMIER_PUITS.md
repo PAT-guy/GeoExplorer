@@ -36,3 +36,26 @@ Les mesures soutiennent un essai du guide qui diversifie les coupes, puis vérif
 Le script `tools/tests/sim_equilibrage.js` accepte `GEO_SIM_FIRST_WELL=60` et le chemin de la version de jeu avec `GEO_SIM_INDEX`. Lancer le mode et la stratégie `base` en lots de 12 aux décalages 0, 12, 24, 36 et 48. Écrire les journaux dans un répertoire sous les noms `reference-<mode>-base-<décalage>.log` et `candidat-<mode>-base-<décalage>.log`. Lancer ensuite `python3 tools/analyser-premier-puits.py <répertoire-des-journaux> docs/development/results`. Les fichiers `L2-premier-puits-base.jsonl` et `L2-premier-puits-base-paires.json` donnent les observations et les comparaisons appariées.
 
 Pour les reprises ciblées, sélectionner dans le journal initial les graines du candidat dont `firstDrill` vaut `null`. Utiliser la stratégie `profils` et transmettre les indices de graine `(graine − 5) / 97` dans `GEO_SIM_SEED_INDICES`, séparés par des virgules. Les résultats sont dans `L2-premier-puits-profils.jsonl`.
+
+## Recette du guide après correction
+
+Le guide choisit le meilleur délai de retour estimé parmi les fracturations qui respectent la réserve. Quand aucune ne peut être engagée, les options conventionnelles redeviennent accessibles. La nouvelle coupe avancée vise un bloc sans sismique 2D et vérifie le coût du profil avant de le proposer. Le joueur garde la décision de lancer la sismique.
+
+| Mode | Graines | Première marge positive en 60 mois, guide précédent → corrigé | Aucun forage, guide précédent → corrigé |
+|---|---:|---:|---:|
+| Découverte | 12 | 12 → 12 | 0 → 0 |
+| Junior | 60 | 39 → 56 | 7 → 0 |
+| Expert | 60 | 26 → 48 | 11 → 0 |
+
+Les quatre cas Expert où une fracturation dépassait le budget atteignent une marge positive. Parmi les paires qui atteignent le seuil des deux côtés, les études coûtent en moyenne 0,43 M$ de plus en Junior et 0,19 M$ de plus en Expert. Le décaissement net augmente de 0,73 et 0,36 M$ respectivement. Ces résultats mesurent l'effet combiné d'une sélection de pistes finançables et de coupes effectivement différentes. Le sondage Découverte porte sur douze graines.
+
+Les observations individuelles figurent dans `results/L2-guide-financable-premier-puits.jsonl`.
+
+### Campagnes complètes avec le guide corrigé
+
+| Mode | Victoires sur 60, avant → après | Écart de durée moyenne | Écart de valeur nette moyenne |
+|---|---:|---:|---:|
+| Junior | 28 → 41 | −55,4 mois | +5,0 M$ |
+| Expert | 18 → 32 | −59,4 mois | +6,0 M$ |
+
+Les 120 paires se terminent. Les intervalles bootstrap à 95 % des écarts de taux de victoire sont de +11,7 à +31,7 points en Junior et de +11,7 à +35,0 points en Expert. Ce test compare les comportements d'exploration sur le même moteur L2. Le robot précédent peut retracer les mêmes profils, alors que le nouveau guide choisit une coupe différente. Le résultat ne mesure donc ni l'effet propre du budget ni les taux de victoire des joueurs humains. Les données brutes et les comparaisons figurent dans `results/L2-guide-financable-*-campagne*.{log,json}`.
