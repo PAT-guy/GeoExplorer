@@ -3,7 +3,7 @@ const { chromium } = require('playwright'); const path = require('path');
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
   const pg=await br.newPage({viewport:{width:1300,height:950}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
   await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}});
-  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
+  await pg.goto('file://'+path.resolve(__dirname,'../../index.html')+'?exploitation=1'); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={}; const Z=window.__z3d, wait=ms=>new Promise(r=>setTimeout(r,ms));
     // faux signal : préréglage par mode et difficulté
     o.fr={}; for(const m of ['decouverte','junior','expert','expedition','sandbox']){ G.mode=m; G.uncertaintyLevel='medium'; o.fr[m]=Z.falseRate(); } G.mode='expert'; G.uncertaintyLevel='high'; o.frHigh=Z.falseRate(); G.uncertaintyLevel='low'; o.frLow=Z.falseRate(); G.uncertaintyLevel='medium';
@@ -60,5 +60,15 @@ const { chromium } = require('playwright'); const path = require('path');
   ok(r.cv[0] && r.cv[1] && r.pick,'modèle 3D dessiné, et un clic sur le bloc le retrouve');
   ok(r.zones===1 && r.zoneBox[0]===5 && r.zoneBox[1]===5 && r.noRecharge && r.panel,'la zone est retrouvée depuis les études, rouvrable sans nouveau coût, listée dans l\'onglet Études');
   ok(r.grav.peaks>0 && r.grav.peaks<r.grav.highs/2 && r.gravOk && r.chip && r.noChip,'gravimétrie à deux niveaux : '+r.grav.peaks+' sommets parmi '+r.grav.highs+' hauts, pastille « Sommet gravimétrique » sur les seuls sommets');
+  const budgetBeforeVolume = await pg.evaluate(()=>G.budget);
+  await pg.evaluate(()=>{
+    document.getElementById('z3dClose').click();
+    operationsView.open();
+  });
+  await pg.locator('#operationsMode').selectOption('structure');
+  await pg.locator('[data-ops-label="volume"]').click();
+  ok(await pg.locator('#z3dTabVol').evaluate(tab=>tab.classList.contains('on')) &&
+    await pg.evaluate(()=>G.budget)===budgetBeforeVolume,
+    'le volume acquis s’ouvre depuis la vue d’exploitation sans achat supplémentaire');
   ok(errs.length===0,'aucune erreur JS '+errs.join('|'));
   await br.close(); console.log(ko?'ECHECS: '+ko:'TOUT OK'); process.exit(ko?1:0); })();

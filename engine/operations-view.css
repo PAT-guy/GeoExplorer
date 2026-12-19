@@ -181,3 +181,18 @@
 .operations-section-values [data-ops-section-table] { max-height: 260px; overflow-y: auto; }
 .operations-section-values th { vertical-align: top; white-space: nowrap; }
 .operations-section-values ul { margin: 0; padding-inline-start: 1.15em; }
+.operations-diagnostic p { font-size: .85rem; margin-block: 6px; }
+.operations-diagnostic .btn { margin: 2px 6px 6px 0; }
+.operations-capacity-scenario { font-size: .82rem; }
+.operations-volume-button { margin-top: 8px; }
+.operations-volume-button[hidden] { display: none; }
+.operations-history-data [data-ops-comparison-table] { overflow: auto; }
+.operations-flow-values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 5px 12px;
+  margin: 8px 0 0;
+  font-size: .85rem;
+}
+.operations-flow-values dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.operations-facilities > .operations-facility-card { margin-bottom: 10px; }

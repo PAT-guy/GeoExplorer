@@ -1,4 +1,4 @@
-function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell}){
+function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell, service, interventions, openVolume}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
   const terrain = document.createElement('canvas');
@@ -7,11 +7,12 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const picker = dialog.querySelector('#operationsPicker');
   const mode = dialog.querySelector('#operationsMode');
   const depthLegend = dialog.querySelector('.operations-depth-legend');
+  const volumeButton = depthLegend.querySelector('[data-ops-label="volume"]');
   const fieldLegend = dialog.querySelector('.operations-legend');
   const sectionPanel = dialog.querySelector('.operations-section');
   const sectionAxis = sectionPanel.querySelector('select');
   const sectionCanvas = sectionPanel.querySelector('canvas');
-  let sectionCells = [], sectionFaults = [];
+  let sectionCells = [], sectionFaults = [], sectionTies = [];
   let sectionSignature = '';
   const facilityPanel = dialog.querySelector('.operations-facilities');
   const dashboardPanel = dialog.querySelector('.operations-dashboard');
@@ -21,13 +22,14 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   });
   const layersPanel = dialog.querySelector('[data-ops-layers]');
   const completionsPanel = dialog.querySelector('[data-ops-completions]');
+  const diagnostic = dialog.querySelector('.operations-diagnostic');
   const wellButton = dialog.querySelector('[data-ops-label="openWell"]');
   const heading = dialog.querySelector('[data-ops-heading]');
   const details = dialog.querySelector('[data-ops-details]');
   let rotation = 0, zoom = 1, hitAreas = [], markerHits = [];
   let offsetX = 0, offsetY = 0, centerSelection = false;
   let activeBlock = null, redrawMap = ()=>{};
-  let pickerSignature = '', facilitiesSignature = '';
+  let pickerSignature = '', facilitiesSignature = '', diagnosticSignature = '';
   const statusText = status => ({
     producing:translate('En production','Producing'),
     drilling:translate('En forage','Drilling'),
@@ -67,6 +69,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
     section:translate('Coupe des études acquises','Acquired survey section'),
+    volume:translate('Ouvrir le volume sismique acquis','Open acquired seismic volume'),
     sectionAxis:translate('Orientation','Orientation'),
     sectionEW:translate('Ouest–est','West–east'),
     sectionNS:translate('Nord–sud','North–south'),
@@ -496,7 +499,10 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     chart.setTransform(ratio,0,0,ratio,0,0);
     const plotTop = 13, plotBottom = h-29, left = 64;
     const columns = sectionCells.map(sectionLayers);
-    const maxDepth = Math.max(100,...sectionCells.map(cell=>cell.bore?.depth ?? 0),...columns.flatMap(layers=>layers.map(layer=>
+    const maxDepth = Math.max(100,...sectionCells.flatMap(cell=>[
+      cell.bore?.depth ?? 0, cell.bore?.drain?.depth ?? 0, cell.bore?.contact?.depth ?? 0,
+      ...(cell.bore?.completions ?? []).map(completion=>completion.depth),
+    ]),...columns.flatMap(layers=>layers.map(layer=>
       layer.depth+Math.max(layer.error??0,layer.thickness??0))));
     const tick = maxDepth<=400 ? 100 : maxDepth<=2000 ? 500 : 1000;
     const limit = Math.ceil(maxDepth/tick)*tick;
@@ -514,6 +520,12 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       chart.fillStyle = '#38525b';
       chart.fillRect(left,y(depth),w-left-12,1);
     }
+    const centerOf = cell=>left+(cell[sectionAxis.value]-first+.5)*spacing;
+    const byId = new Map(sectionCells.map(cell=>[cell.id,cell]));
+    chart.save();
+    chart.beginPath();
+    chart.rect(left,plotTop,w-left-12,plotBottom-plotTop);
+    chart.clip();
     for(const [index,cell] of sectionCells.entries()){
       const x = left+(cell[sectionAxis.value]-first)*spacing;
       const layers = columns[index];
@@ -543,14 +555,49 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
           chart.moveTo(center,y(0)+3); chart.lineTo(center,y(bore.depth));
         }
         chart.stroke();
+        const drain = bore.drain;
+        if(drain?.length>0 && drain.azimuth!=null){
+          const radians = drain.azimuth*Math.PI/180;
+          const projection = sectionAxis.value==='x' ? Math.sin(radians) : -Math.cos(radians);
+          const end = center+spacing*drain.length*projection/1000;
+          chart.strokeStyle = '#b7ebfc';
+          chart.setLineDash([5,2]);
+          chart.beginPath();
+          chart.moveTo(center,y(drain.depth)); chart.lineTo(end,y(drain.depth)); chart.stroke();
+          chart.setLineDash([]);
+        }
+        if(bore.contact){
+          chart.strokeStyle = '#b7acf5';
+          chart.lineWidth = 2;
+          chart.setLineDash([2,2]);
+          chart.beginPath();
+          chart.moveTo(x+2,y(bore.contact.depth)); chart.lineTo(x+width+2,y(bore.contact.depth)); chart.stroke();
+          chart.setLineDash([]);
+        }
+        for(const completion of bore.completions ?? []){
+          chart.fillStyle = completion.phase==='gas' ? '#95d5ff' : '#ddba73';
+          chart.beginPath(); chart.arc(center,y(completion.depth),3,0,Math.PI*2); chart.fill();
+        }
       }
+    }
+    for(const tie of sectionTies){
+      chart.strokeStyle = '#f4cf858c';
+      chart.lineWidth = 1;
+      chart.setLineDash([2,4]);
+      chart.beginPath();
+      chart.moveTo(centerOf(byId.get(tie.from)),y(tie.firstDepth));
+      chart.lineTo(centerOf(byId.get(tie.to)),y(tie.secondDepth));
+      chart.stroke();
+    }
+    chart.setLineDash([]);
+    chart.restore();
+    for(const cell of sectionCells){
       if(spacing>=13 && (spacing>=27 || (cell[sectionAxis.value]-first)%2===0)){
         chart.textAlign = 'center';
         chart.fillStyle = '#bbd1d8';
-        chart.fillText(String(cell[sectionAxis.value]),x+spacing/2,plotBottom+13);
+        chart.fillText(String(cell[sectionAxis.value]),centerOf(cell),plotBottom+13);
       }
     }
-    const byId = new Map(sectionCells.map(cell=>[cell.id,cell]));
     for(const fault of sectionFaults){
       const coordinate = byId.get(fault.to)[sectionAxis.value];
       const x = left+(coordinate-first)*spacing;
@@ -569,7 +616,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   }
 
   function renderSection(){
-    const signature = JSON.stringify([sectionAxis.value,sectionCells,sectionFaults]);
+    const signature = JSON.stringify([sectionAxis.value,sectionCells,sectionFaults,sectionTies]);
     if(signature===sectionSignature || !sectionCells.length) return;
     sectionSignature = signature;
     const caption = sectionPanel.querySelector('[data-ops-section-caption]');
@@ -581,8 +628,14 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       `Axis ${fixed} = ${coord} · ${count}/${sectionCells.length} surveyed blocks. Gold marks the reservoir top, solid lines mark measurements and dashed lines mark estimates.`);
     const features = sectionPanel.querySelector('[data-ops-section-features]');
     const hasBores = sectionCells.some(cell=>cell.bore);
-    features.hidden = !sectionFaults.length && !hasBores;
+    features.hidden = !sectionFaults.length && !hasBores && !sectionTies.length;
     features.textContent = [
+      sectionCells.some(cell=>cell.bore?.contact)
+        ? translate('Violet · contact avec l’eau estimé au log.', 'Purple · water contact estimated from the well log.') : '',
+      sectionTies.length ? translate('Liaison dorée · corrélation locale du toit.','Gold connector · local roof correlation.') : '',
+      sectionCells.some(cell=>cell.bore?.drain?.length>0 && cell.bore.drain.azimuth!=null)
+        ? translate('Bleu pointillé · drain projeté sur l’axe.', 'Dashed blue · lateral projected onto the axis.') : '',
+
       sectionFaults.length ? translate(
         'Orange · faille probable en trait plein, possible en pointillés.',
         'Orange · probable faults are solid, possible faults are dashed.') : '',
@@ -622,6 +675,21 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         const depth = cell.bore.depth==null ? translate('Profondeur finale indisponible','Final depth unavailable') : depthText(cell.bore.depth);
         if(!entries.length) entries.push(translate('Sans étude de profondeur','No depth survey'));
         entries.push(`${kind} · ${depth}`);
+        const drain = cell.bore.drain;
+        if(drain){
+          entries.push([translate('Drain horizontal','Horizontal lateral'),depthText(drain.depth),
+            drain.length==null ? null : depthText(drain.length),drain.azimuth==null ? null : `${format(drain.azimuth)}°`
+          ].filter(Boolean).join(' · '));
+        }
+        if(cell.bore.contact){
+          const contact = cell.bore.contact;
+          entries.push(`${phaseLabel(contact.phase)} / ${translate('eau, estimation au log','water, log estimate')} · ${depthText(contact.depth)}`);
+        }
+        for(const completion of cell.bore.completions ?? []){
+          entries.push([`${phaseLabel(completion.phase)} · H${completion.horizon+1}`,depthText(completion.depth),
+            completion.pressureBar==null ? null : `${format(completion.pressureBar)} bar`
+          ].filter(Boolean).join(' · '));
+        }
       }
       if(entries.length){
         const list = document.createElement('ul');
@@ -714,6 +782,61 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const volumeRate = translate('bbl/mois','bbl/month');
   const formatDecimal = new Intl.NumberFormat(translate('fr-FR','en-US'),{maximumFractionDigits:2}).format;
 
+  function renderDiagnostic(well){
+    const signature = JSON.stringify([well?.blockId,well?.diagnostic,well?.service]);
+    diagnostic.hidden = !well?.diagnostic;
+    if(signature===diagnosticSignature) return;
+    diagnosticSignature=signature;
+    diagnostic.replaceChildren();
+    if(diagnostic.hidden) return;
+    const detail = well.diagnostic;
+    const append = (tag,text)=>{
+      const node=document.createElement(tag);
+      node.textContent=text;
+      diagnostic.append(node);
+      return node;
+    };
+    const action = (label,run)=>{
+      const button=append('button',label);
+      button.type='button';
+      button.className='btn';
+      button.onclick=run;
+    };
+    const messages = [];
+    if(detail.incident>0) messages.push(translate(`Éruption · ${detail.incident} mois restants`,`Blowout · ${detail.incident} months remaining`));
+    if(detail.strike>0) messages.push(translate(`Grève · ${detail.strike} mois restants`,`Strike · ${detail.strike} months remaining`));
+    if(detail.storm>0) messages.push(translate(`Tempête offshore · ${detail.storm} mois restants`,`Offshore storm · ${detail.storm} months remaining`));
+    if(detail.curtailed>0) messages.push(translate(
+      `Capacités à terre · ${percent(detail.curtailed)} du débit primaire différé`,
+      `Onshore limits · ${percent(detail.curtailed)} of primary flow deferred`));
+    if(messages.length || detail.pressureOptions || well.service){
+      append('h4',translate('Diagnostic et interventions','Diagnostics and interventions'));
+    }
+    for(const text of messages) append('p',text);
+    if(detail.curtailed>0) action(labels.facilities,()=>{ mode.value='facilities'; render(); });
+    if(detail.pressureScenario){
+      const scenario=detail.pressureScenario;
+      append('p',translate(
+        `Maintien de pression à charge constante · écart de débit ${quantity(scenario.delta,volumeRate)}. Coût ${quantity(scenario.capex,'$')}. Trésorerie après achat ${quantity(scenario.afterPurchase,'$')}.`,
+        `Pressure support at current load · change in throughput ${quantity(scenario.delta,volumeRate)}. Cost ${quantity(scenario.capex,'$')}. Cash after purchase ${quantity(scenario.afterPurchase,'$')}.`));
+    }
+    if(detail.pressureOptions) action(translate('Options de récupération assistée','Enhanced recovery options'),()=>{
+      dialog.close();
+      interventions(well.blockId);
+    });
+    if(well.service){
+      append('p',translate(
+        `Entretien préventif · ${quantity(well.service.cost,'$/mois actif')} · risque d’éruption divisé par deux.`,
+        `Preventive service · ${quantity(well.service.cost,'$/active month')} · half the blowout risk.`));
+      action(well.service.enabled ? translate('Désactiver l’entretien','Turn off service') :
+        translate('Activer l’entretien','Enable service'),()=>{
+        service(well.blockId);
+        render();
+        diagnostic.querySelector('button:last-child')?.focus();
+      });
+    }
+  }
+
   function renderFacilities(state){
     const f = state.facilities;
     facilityPanel.hidden = !f;
@@ -772,20 +895,36 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         `Limiting capacity · ${stage}. Throughput: ${percent(oil.factor)} of onshore demand.`) :
         translate('Le traitement et l’export couvrent la demande à terre.','Processing and export cover onshore demand.');
       facilityPanel.append(element('p','operations-facility-status',status));
-      const scenario = (node,next)=>{
-        if(next==null || oil.factor>=1) return;
+      if(oil.upgradeProcessing!=null || oil.upgradeRoute!=null){
+        facilityPanel.append(element('p','operations-capacity-scenario',translate(
+          'Scénario au prix et à la demande du mois. La marge brute inclut le transport. Le calcul du solde après achat porte sur le seul investissement.',
+          'Scenario at current price and demand. Gross margin includes transport. The projected cash balance includes the investment only.')));
+      }
+      facilityPanel.append(element('p','operations-capacity-scenario',translate(
+        `À la charge actuelle · ${quantity(oil.oil*oil.factor,volumeRate)} de brut acheminables · ${quantity(oil.oil*(1-oil.factor),volumeRate)} différés.`,
+        `At current load · ${quantity(oil.oil*oil.factor,volumeRate)} crude through capacity · ${quantity(oil.oil*(1-oil.factor),volumeRate)} deferred.`)));
+
+      const scenario = (node,next,cost,nextRouteCost)=>{
+        if(next==null) return;
         const extra = Math.max(0,oil.oil*(next-oil.factor));
         node.append(element('p','operations-capacity-scenario',translate(
           `À demande égale · +${quantity(extra,volumeRate)} de brut acheminable`,
           `At current demand · +${quantity(extra,volumeRate)} crude throughput`)));
+        if(Number.isFinite(f.oilPrice) && Number.isFinite(cost)){
+          const grossAfterTransport = oil.oil*(next*(f.oilPrice-nextRouteCost)-oil.factor*(f.oilPrice-oil.routeCost));
+          const afterPurchase = state.budget==null ? null : f.freeBuild ? state.budget : state.budget-cost;
+          node.append(element('p','operations-capacity-scenario',translate(
+            `Écart brut après transport · ${quantity(grossAfterTransport,'$/mois')}. Trésorerie après achat · ${quantity(afterPurchase,'$')}.`,
+            `Gross change after transport · ${quantity(grossAfterTransport,'$/month')}. Cash after purchase · ${quantity(afterPurchase,'$')}.`)));
+        }
       };
       const processingCard = load(translate('Séparation et traitement','Separation and processing'),oil.liquid,oil.procCap,
         translate('bbl de liquide/mois','bbl liquid/month'));
-      scenario(processingCard,oil.nextProcessingFactor);
+      scenario(processingCard,oil.nextProcessingFactor,oil.upgradeProcessing,oil.routeCost);
       action(processingCard,'processing',translate('Agrandir','Expand'),oil.upgradeProcessing);
       const routeCard = load(route,oil.oil,oil.routeCap,translate('bbl de brut/mois','bbl crude/month'));
       routeCard.append(element('p',null,`${formatDecimal(oil.routeCost)} $/bbl`));
-      scenario(routeCard,oil.nextRouteFactor);
+      scenario(routeCard,oil.nextRouteFactor,oil.upgradeRoute,oil.nextRouteCost);
       action(routeCard,'route',oil.route==='pipeline' ? translate('Agrandir','Expand') : translate('Construire le pipeline','Build pipeline'),oil.upgradeRoute);
       const dehydration = card(translate('Déshydratation','Dehydration'),oil.dehydName);
       if(oil.liquid>0){
@@ -818,6 +957,27 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         `Cumuls · ${quantity(f.gas.soldMcf,'Mcf')} vendus · ${quantity(f.gas.flaredMcf,'Mcf')} brûlés`,
         `Totals · ${quantity(f.gas.soldMcf,'Mcf')} sold · ${quantity(f.gas.flaredMcf,'Mcf')} flared`)));
     }
+    if(f.lastFlows){
+      const flow=f.lastFlows;
+      const measured=[
+        [translate('Brut traité à terre','Onshore crude handled'),flow.handledBbl,'bbl'],
+        [translate('Brut différé à terre','Onshore crude deferred'),flow.deferredBbl,'bbl'],
+        [translate('Eau produite','Produced water'),flow.waterBbl,'bbl'],
+        [translate('Gaz associé vendu','Associated gas sold'),flow.gasSold,'Mcf'],
+        [translate('Gaz associé brûlé','Associated gas flared'),flow.gasFlared,'Mcf'],
+        [translate('Gaz associé réinjecté','Associated gas reinjected'),flow.gasReinjected,'Mcf'],
+      ];
+      const recorded=element('section','operations-facility-card');
+      recorded.append(element('h4',null,translate(
+        `Flux enregistrés au mois ${format(flow.month)}`,`Recorded flows in month ${format(flow.month)}`)));
+      const list=element('dl','operations-flow-values');
+      for(const [name,value,unit] of measured){
+        if(!Number.isFinite(value)) continue;
+        list.append(element('dt',null,name),element('dd',null,quantity(value,unit)));
+      }
+      recorded.append(list);
+      facilityPanel.append(recorded);
+    }
     facilityPanel.append(grid);
     if(f.oil || f.water || f.gas){
       const btn = element('button','btn',translate('Ouvrir la gestion des gisements','Open field management'));
@@ -842,6 +1002,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const state = read(installations,structure,axis);
     sectionCells = operationsSectionCells(state.cells,state.selectedBlockId,axis);
     sectionFaults = state.sectionFaults ?? [];
+    sectionTies = state.sectionTies ?? [];
     renderSection();
     dialog.classList.toggle('operations-installations',installations);
     dashboardPanel.hidden = !showDashboard;
@@ -867,6 +1028,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const range = structure ? (depths.length ? {min:Math.min(...depths),max:Math.max(...depths)} : {}) : null;
     const ramp = depthLegend.querySelector('.operations-depth-ramp');
     depthLegend.hidden = !structure;
+    volumeButton.hidden = !structure || state.volumeZone==null;
+    volumeButton.onclick = structure && state.volumeZone!=null ? ()=>{
+      dialog.close();
+      openVolume(state.volumeZone);
+    } : null;
     fieldLegend.hidden = showDashboard;
     ramp.hidden = !depths.length;
     if(depths.length){
@@ -883,6 +1049,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const labelsById = new Map(state.cells.map(c=>[c.id,name(c)]));
     if(showDashboard) dashboard.render(labelsById,state.wells.map(well=>({
       label:labelsById.get(well.blockId),status:statusText(well.status),oil:well.monthOilBbl,gas:well.monthGasMcf,
+      oilChange:well.oilChange,gasChange:well.gasChange,water:well.flow?.waterBbl,cost:well.cost,opex:well.flow?.attributedOpex,
     })));
     const signature = JSON.stringify([...sites].map(([id,site])=>[id,labelsById.get(id),site.status]));
     if(signature!==pickerSignature){
@@ -938,6 +1105,24 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     if(selected?.legacyVolume!=null) data.push([translate('Cumul historique, unité d’origine','Legacy total, original unit'),format(selected.legacyVolume)]);
     renderLayers(structure ? cell?.geology?.layers ?? [] : []);
     renderCompletions(selected?.completions ?? []);
+    renderDiagnostic(selected);
+    if(selected?.flow){
+      const flow=selected.flow;
+      for(const [label,value,unit] of [
+        [translate('Eau produite','Produced water'),flow.waterBbl,'bbl'],
+        [translate('Gaz associé','Associated gas'),flow.associatedGasMcf,'Mcf'],
+        [translate('Brut traité','Crude handled'),flow.handledBbl,'bbl'],
+        [translate('Brut différé','Crude deferred'),flow.deferredBbl,'bbl'],
+        [translate('Charges attribuées','Attributed operating costs'),flow.attributedOpex,'$'],
+      ]) if(value!=null) data.push([label,quantity(value,unit)]);
+      if(flow.waterBbl!=null && flow.handledBbl>0){
+        data.push([translate('Part d’eau produite','Produced water share'),
+          percent(flow.waterBbl/(flow.waterBbl+flow.handledBbl))]);
+      }
+    }
+    if(selected?.oilChange!=null) data.push([translate('Évolution mensuelle de l’huile','Monthly oil change'),percent(selected.oilChange)]);
+    if(selected?.gasChange!=null) data.push([translate('Évolution mensuelle du gaz','Monthly gas change'),percent(selected.gasChange)]);
+
     details.replaceChildren();
     for(const [label,value] of data){
       const dt = document.createElement('dt'), dd = document.createElement('dd');

@@ -7,7 +7,8 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
     geology:geologyForBlock?.(block,block.id===selectedId) ?? null,
   }));
   const knownIds = new Set(cells.map(cell=>cell.id));
-  const wells = (game.wells ?? []).filter(well=>knownIds.has(well.blockId)).map(well=>{
+  const pending = new Set(blocks.filter(block=>block.revealPending).map(block=>block.id));
+  const wells = (game.wells ?? []).filter(well=>knownIds.has(well.blockId) && !pending.has(well.blockId)).map(well=>{
     const ledger = well.material;
     const recorded = ledger?.series?.findLast(row=>row[0]===month);
     const flow = recorded ? {oilBbl:recorded[1],gasMcf:recorded[2]} :
@@ -20,10 +21,24 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
         cumulative:finite(c.cumulative),
         monthVolume:c.last?.month===month ? finite(c.last.volume) : null,
         pressureBar:finite(pressure?.currentBar),
+        depth:finite(pressure?.depth),
       };
     });
+    const detail = ledger?.last?.month===month ? ledger.last : null;
+    const prior = ledger?.series?.findLast(row=>row[0]===month-1);
+    const oilChange = prior?.[1]>0 && Number.isFinite(flow?.oilBbl) ? flow.oilBbl/prior[1]-1 : null;
+    const gasChange = prior?.[2]>0 && Number.isFinite(flow?.gasMcf) ? flow.gasMcf/prior[2]-1 : null;
     return {
       blockId:well.blockId,
+      drain:well.drain && Number.isFinite(well.drain.depth) ? {
+        depth:well.drain.depth,azimuth:finite(well.drain.azimuth),length:finite(well.drain.length),
+      } : null,
+      flow:detail ? {
+        waterBbl:finite(detail.waterBbl),associatedGasMcf:finite(detail.associatedGasMcf),
+        handledBbl:finite(detail.crudeHandledBbl),deferredBbl:finite(detail.crudeDeferredBbl),
+        attributedOpex:finite(detail.attributedOpex),
+      } : null,
+      oilChange,gasChange,
       status:well.status,
       method:well.method,
       isGas:!!well.isGas,
@@ -129,7 +144,7 @@ function operationsHistory(game, selectedId, duration, completionIndex=null){
     production:[...production.values()].sort((a,b)=>a.month-b.month),
     latestBreakdown:(game.history ?? []).filter(row=>row.month===month &&
       [row.revenue,row.opex,row.loanPayments].every(Number.isFinite))
-      .map(row=>({revenue:row.revenue,opex:row.opex,loanPayments:row.loanPayments})).at(-1) ?? null,
+      .map(row=>({revenue:row.revenue,opex:row.opex,loanPayments:row.loanPayments,serviceCost:finite(row.serviceCost)})).at(-1) ?? null,
     finance:[...finance.values()].sort((a,b)=>a.month-b.month),
     alerts:{
       strike: Math.max(0,game.strikeMonthsLeft ?? 0),

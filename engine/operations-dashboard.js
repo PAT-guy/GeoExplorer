@@ -130,7 +130,14 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
     comparisonTable.replaceChildren();
     if(compare.hidden) return;
     const table = make('table'), head = table.createTHead().insertRow();
-    for(const text of [translate('Puits','Well'),translate('État','Status'),metrics[0].title,metrics[1].title]){
+    const extra = [
+      {key:'oilChange',title:translate('Variation huile','Oil change'),show:n=>`${format(n*100)} %`},
+      {key:'gasChange',title:translate('Variation gaz','Gas change'),show:n=>`${format(n*100)} %`},
+      {key:'water',title:translate('Eau produite','Produced water'),show:n=>`${format(n)} bbl`},
+      {key:'cost',title:translate('Coût du forage','Drilling cost'),show:n=>display(n,metrics[3])},
+      {key:'opex',title:translate('Charges attribuées','Attributed operating costs'),show:n=>display(n,metrics[3])},
+    ].filter(metric=>wells.some(well=>Number.isFinite(well[metric.key])));
+    for(const text of [translate('Puits','Well'),translate('État','Status'),metrics[0].title,metrics[1].title,...extra.map(metric=>metric.title)]){
       const cell = make('th',text);
       cell.scope = 'col';
       head.append(cell);
@@ -143,6 +150,10 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
       for(const metric of metrics.slice(0,2)){
         const value = well[metric.key];
         row.append(make('td',Number.isFinite(value) ? display(value,metric) : '—'));
+      }
+      for(const metric of extra){
+        const value = well[metric.key];
+        row.append(make('td',Number.isFinite(value) ? metric.show(value) : '—'));
       }
     }
     comparisonTable.append(table);
@@ -206,7 +217,8 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
         `${translate('Revenus','Revenue')} ${cash(amounts.revenue)}`,
         `${translate('Charges','Operating costs')} ${cash(amounts.opex)}`,
         `${translate('Remboursements','Loan payments')} ${cash(amounts.loanPayments)}`,
-      ].join(' · ');
+        amounts.serviceCost>0 ? `${translate('Dont entretien dans les charges','Service included in costs')} ${cash(amounts.serviceCost)}` : null,
+      ].filter(Boolean).join(' · ');
     }
     draw();
     renderTable();
