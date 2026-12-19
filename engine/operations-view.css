@@ -169,3 +169,15 @@
 .operations-legend [data-ops-status="producing"]::before { content: '●'; color: #85dfb3; }
 .operations-legend [data-ops-status="drilling"]::before { content: '▲'; color: #f6bc73; }
 .operations-legend [data-ops-status="awaiting"]::before { content: '…'; color: #f6bc73; }
+
+.operations-section { padding: 10px 14px; border-top: 1px solid var(--line); }
+.operations-section summary { cursor: pointer; font-weight: 600; }
+.operations-section .operations-control { margin: 10px 0; }
+.operations-section p { margin: 8px 0; font-size: .85rem; }
+.operations-section canvas { height: clamp(185px, 30dvh, 300px); border-radius: 6px; touch-action: auto; }
+.operations-section-values { margin-top: 8px; }
+.operations-section-values table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.operations-section-values :is(th,td) { text-align: start; padding: 6px; border-bottom: 1px solid var(--line); }
+.operations-section-values [data-ops-section-table] { max-height: 260px; overflow-y: auto; }
+.operations-section-values th { vertical-align: top; white-space: nowrap; }
+.operations-section-values ul { margin: 0; padding-inline-start: 1.15em; }

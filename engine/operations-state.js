@@ -65,6 +65,17 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
   };
 }
 
+function operationsSectionCells(cells, selectedId, axis){
+  if(!cells.length || (axis!=='x' && axis!=='y')) return [];
+  const fixed = axis==='x' ? 'y' : 'x';
+  const low = Math.min(...cells.map(cell=>cell[fixed]));
+  const high = Math.max(...cells.map(cell=>cell[fixed]));
+  const center = (low+high)/2;
+  const anchor = cells.find(cell=>cell.id===selectedId) ??
+    cells.reduce((best,cell)=>Math.abs(cell[fixed]-center)<Math.abs(best[fixed]-center) ? cell : best);
+  return cells.filter(cell=>cell[fixed]===anchor[fixed]).sort((a,b)=>a[axis]-b[axis]);
+}
+
 function operationsHistory(game, selectedId, duration, completionIndex=null){
   const month = game.month ?? 0;
   const validMonth = m=>Number.isInteger(m) && m>=Math.max(0,month-duration+1) && m<=month;
@@ -129,4 +140,4 @@ function operationsHistory(game, selectedId, duration, completionIndex=null){
   };
 }
 
-if(typeof module!=='undefined') module.exports={operationsSnapshot,operationsHistory};
+if(typeof module!=='undefined') module.exports={operationsSnapshot,operationsHistory,operationsSectionCells};

@@ -5967,9 +5967,10 @@ function operationsFacilities(){
     freeBuild:G.mode==='sandbox',
   };
 }
-function currentOperationsSnapshot(includeFacilities=false,includeGeology=true){
+function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,sectionAxis=null){
+  const section = new Set(operationsSectionCells(blocks,selectedBlock,sectionAxis).map(cell=>cell.id));
   const snapshot = operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c),
-    includeGeology ? operationsGeology : undefined);
+    includeGeology ? (block,selected)=>operationsGeology(block,selected || section.has(block.id)) : undefined);
   if(includeFacilities) snapshot.facilities = operationsFacilities();
   return snapshot;
 }
@@ -20478,6 +20479,22 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         </div>
         <div data-ops-label="depthLegend"></div>
       </div>
+      <details class="operations-section" hidden>
+        <summary data-ops-label="section"></summary>
+        <div class="operations-control">
+          <label for="operationsSectionAxis" data-ops-label="sectionAxis"></label>
+          <select id="operationsSectionAxis">
+            <option value="x" data-ops-label="sectionEW"></option>
+            <option value="y" data-ops-label="sectionNS"></option>
+          </select>
+        </div>
+        <p data-ops-section-caption></p>
+        <canvas aria-hidden="true"></canvas>
+        <details class="operations-section-values">
+          <summary data-ops-label="sectionValues"></summary>
+          <div data-ops-section-table></div>
+        </details>
+      </details>
     </div>
     <section class="operations-detail">
       <h3 data-ops-heading></h3>

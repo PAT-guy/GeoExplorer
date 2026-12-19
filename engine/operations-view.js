@@ -8,6 +8,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const mode = dialog.querySelector('#operationsMode');
   const depthLegend = dialog.querySelector('.operations-depth-legend');
   const fieldLegend = dialog.querySelector('.operations-legend');
+  const sectionPanel = dialog.querySelector('.operations-section');
+  const sectionAxis = sectionPanel.querySelector('select');
+  const sectionCanvas = sectionPanel.querySelector('canvas');
+  let sectionCells = [];
+  let sectionSignature = '';
   const facilityPanel = dialog.querySelector('.operations-facilities');
   const dashboardPanel = dialog.querySelector('.operations-dashboard');
   const dashboard = createOperationsDashboard(dashboardPanel,{
@@ -61,6 +66,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     mode:translate('Vue','View'),
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
+    section:translate('Coupe des études acquises','Acquired survey section'),
+    sectionAxis:translate('Orientation','Orientation'),
+    sectionEW:translate('Ouest–est','West–east'),
+    sectionNS:translate('Nord–sud','North–south'),
+    sectionValues:translate('Voir les horizons par bloc','Show horizons by block'),
     facilities:translate('Installations','Facilities'),
     dashboard:translate('Tableau de bord','Dashboard'),
     dashboardTitle:translate('Production et trésorerie','Production and cash'),
@@ -323,6 +333,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       return {id:cell.id,u,v,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
     }).sort((u,v)=>u.base-v.base);
     const grid = new Map(tiles.map(tile=>[`${tile.u},${tile.v}`,tile]));
+    const sectionIds = new Set(sectionCells.map(cell=>cell.id));
     for(const tile of tiles){
       const {x,y,id} = tile;
       if(!showDepth){
@@ -357,6 +368,10 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       ctx.stroke();
       ctx.setLineDash([]);
       hitAreas.push(tile);
+      if(sectionIds.has(id)){
+        ctx.fillStyle = '#d7ecf743';
+        ctx.fill();
+      }
       if(id===state.selectedBlockId){
         ctx.strokeStyle = '#f3d09c';
         ctx.lineWidth = 2;
@@ -461,6 +476,106 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   })[source];
   const depthText = depth=>`${format(depth)} m`;
   const phaseLabel = phase=>phase==='oil' ? translate('Huile','Oil') : translate('Gaz','Gas');
+
+  function sectionLayers(cell){
+    const layers = cell.geology?.layers ?? [];
+    const roof = cell.geology?.roof;
+    return [
+      ...layers.map(layer=>({...layer,isRoof:false})),
+      ...(roof ? [{...roof,isRoof:true,name:labels.structure}] : []),
+    ];
+  }
+
+  function paintSection(){
+    if(!sectionCells.length || !sectionCanvas.clientWidth) return;
+    const w = sectionCanvas.clientWidth, h = sectionCanvas.clientHeight;
+    const ratio = window.devicePixelRatio || 1;
+    sectionCanvas.width = Math.round(w*ratio);
+    sectionCanvas.height = Math.round(h*ratio);
+    const chart = sectionCanvas.getContext('2d');
+    chart.setTransform(ratio,0,0,ratio,0,0);
+    const plotTop = 13, plotBottom = h-29, left = 64;
+    const columns = sectionCells.map(sectionLayers);
+    const maxDepth = Math.max(100,...columns.flatMap(layers=>layers.map(layer=>
+      layer.depth+Math.max(layer.error??0,layer.thickness??0))));
+    const tick = maxDepth<=400 ? 100 : maxDepth<=2000 ? 500 : 1000;
+    const limit = Math.ceil(maxDepth/tick)*tick;
+    const y = depth=>plotTop+(plotBottom-plotTop)*depth/limit;
+    const first = sectionCells[0][sectionAxis.value];
+    const spacing = (w-left-12)/(sectionCells.at(-1)[sectionAxis.value]-first+1);
+    chart.fillStyle = '#192c35';
+    chart.fillRect(0,0,w,h);
+    chart.font = '11px system-ui';
+    chart.textBaseline = 'middle';
+    chart.textAlign = 'right';
+    for(let depth=0;depth<=limit;depth+=tick){
+      chart.fillStyle = '#bbd1d8';
+      chart.fillText(depthText(depth),left-6,y(depth));
+      chart.fillStyle = '#38525b';
+      chart.fillRect(left,y(depth),w-left-12,1);
+    }
+    for(const [index,cell] of sectionCells.entries()){
+      const x = left+(cell[sectionAxis.value]-first)*spacing;
+      const layers = columns[index];
+      const width = Math.max(1,spacing-4);
+      chart.fillStyle = layers.length ? '#b5cddb0b' : '#090f1955';
+      chart.fillRect(x+2,plotTop,width,plotBottom-plotTop);
+      for(const layer of layers){
+        const measured = layer.source==='welllog';
+        const low = measured ? layer.depth : Math.max(0,layer.depth-(layer.error??0));
+        const high = layer.depth+(measured ? (layer.thickness??0) : (layer.error??0));
+        chart.fillStyle = measured ? '#7dd6b038' : layer.isRoof ? '#f0ce8152' : '#93bad335';
+        chart.fillRect(x+2,y(low),width,y(high)-y(low));
+        chart.strokeStyle = layer.isRoof ? '#f4cf85' : measured ? '#8dd8b8' : '#99bdd3';
+        chart.lineWidth = layer.isRoof ? 2 : 1;
+        chart.setLineDash(measured ? [] : [3,2]);
+        chart.beginPath(); chart.moveTo(x+2,y(layer.depth)); chart.lineTo(x+width+2,y(layer.depth)); chart.stroke();
+      }
+      if(spacing>=13 && (spacing>=27 || (cell[sectionAxis.value]-first)%2===0)){
+        chart.textAlign = 'center';
+        chart.fillStyle = '#bbd1d8';
+        chart.fillText(String(cell[sectionAxis.value]),x+spacing/2,plotBottom+13);
+      }
+    }
+  }
+
+  function renderSection(){
+    const signature = JSON.stringify([sectionAxis.value,sectionCells]);
+    if(signature===sectionSignature || !sectionCells.length) return;
+    sectionSignature = signature;
+    const caption = sectionPanel.querySelector('[data-ops-section-caption]');
+    const fixed = sectionAxis.value==='x' ? 'Y' : 'X';
+    const coord = sectionCells[0][fixed.toLowerCase()];
+    const count = sectionCells.filter(cell=>sectionLayers(cell).length).length;
+    caption.textContent = translate(
+      `Axe ${fixed} = ${coord} · ${count}/${sectionCells.length} blocs documentés. Or pour le toit du réservoir, trait plein pour une mesure, pointillés pour une estimation.`,
+      `Axis ${fixed} = ${coord} · ${count}/${sectionCells.length} surveyed blocks. Gold marks the reservoir top, solid lines mark measurements and dashed lines mark estimates.`);
+    const table = document.createElement('table');
+    const body = table.createTBody();
+    for(const cell of sectionCells){
+      const row = body.insertRow();
+      const label = document.createElement('th');
+      label.scope = 'row';
+      label.textContent = `${translate('Bloc','Block')} (${cell.x}, ${cell.y})`;
+      const result = row.insertCell();
+      const entries = sectionLayers(cell).map(layer=>[
+        layer.name,depthText(layer.depth)+(layer.error>0 ? ` ± ${depthText(layer.error)}` : ''),
+        sourceLabel(layer.source),
+      ].join(' · '));
+      if(entries.length){
+        const list = document.createElement('ul');
+        for(const entry of entries){
+          const item = document.createElement('li');
+          item.textContent = entry;
+          list.append(item);
+        }
+        result.append(list);
+      } else result.textContent = translate('Sans étude de profondeur','No depth survey');
+      row.prepend(label);
+    }
+    sectionPanel.querySelector('[data-ops-section-table]').replaceChildren(table);
+    paintSection();
+  }
 
   function renderLayers(layers){
     layersPanel.replaceChildren();
@@ -661,7 +776,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const installations = mode.value==='facilities';
     const showDashboard = mode.value==='dashboard';
     const structure = mode.value==='structure';
-    const state = read(installations,structure);
+    sectionPanel.hidden = !structure;
+    const axis = structure && sectionPanel.open ? sectionAxis.value : null;
+    const state = read(installations,structure,axis);
+    sectionCells = operationsSectionCells(state.cells,state.selectedBlockId,axis);
+    renderSection();
     dialog.classList.toggle('operations-installations',installations);
     dashboardPanel.hidden = !showDashboard;
     scene.hidden = showDashboard;
@@ -859,6 +978,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   };
   dialog.addEventListener('close',()=>cancelAnimationFrame(animation));
   reduceMotion.addEventListener('change',()=>redrawMap());
+  sectionAxis.onchange = render;
+  sectionPanel.addEventListener('toggle',render);
+  new ResizeObserver(paintSection).observe(sectionCanvas);
   new ResizeObserver(render).observe(scene);
   return {open:()=>{
     if(!dialog.open) dialog.showModal();
