@@ -5953,6 +5953,10 @@ function operationsFacilities(){
       upgradeProcessing:INFRA.procCapex[st.proc+1]??null,
       upgradeRoute:INFRA.pipeCapex[st.pipe+1]??null,
       upgradeDehyd:INFRA.dehyd.capex[dehydLevel+1]??null,
+      nextProcessingFactor:INFRA.procCap[st.proc+1]==null ? null :
+        infraCapacityFactor({...load,procCap:INFRA.procCap[st.proc+1]}),
+      nextRouteFactor:INFRA.pipeCap[st.pipe+1]==null ? null :
+        infraCapacityFactor({...load,routeCap:INFRA.pipeCap[st.pipe+1]}),
     };
   }
   return {
@@ -7782,7 +7786,7 @@ function monthTick(){
   G.lastRevenue = revenue;
   G.lastOpex = opex;
   G.lastLoanPayment = loanPayments;
-  G.history.push({month:G.month, budget:G.budget, price:G.price, cf:net});
+  G.history.push({month:G.month, budget:G.budget, price:G.price, cf:net, revenue, opex, loanPayments});
   if(G.history.length>120) G.history.shift();
 
   updateHud();
@@ -20400,6 +20404,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
     <button class="btn" type="button" data-ops-label="rotation"></button>
     <button class="btn" type="button" data-ops-label="zoomOut"></button>
     <button class="btn" type="button" data-ops-label="zoomIn"></button>
+    <button class="btn" type="button" data-ops-label="reset"></button>
     <div class="operations-control">
       <label for="operationsMode" data-ops-label="mode"></label>
       <select id="operationsMode">
@@ -20416,11 +20421,14 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
   </div>
   <div class="operations-grid">
     <div class="operations-map">
-      <canvas aria-hidden="true"></canvas>
+      <canvas tabindex="0"></canvas>
       <ul class="operations-legend">
         <li data-ops-label="producing"></li>
         <li data-ops-label="drilling"></li>
-        <li data-ops-label="inactive"></li>
+        <li data-ops-label="blowout" data-ops-status="blowout" hidden></li>
+        <li data-ops-label="shut" data-ops-status="shut" hidden></li>
+        <li data-ops-label="closed" data-ops-status="closed" hidden></li>
+        <li data-ops-label="depleted" data-ops-status="depleted" hidden></li>
         <li data-ops-label="pad" hidden></li>
         <li data-ops-label="satellite" hidden></li>
       </ul>
@@ -20446,16 +20454,21 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
           <select id="operationsCompletion"></select>
         </div>
         <p data-ops-period></p>
+        <section class="operations-watch" aria-labelledby="operationsWatchTitle">
+          <h4 id="operationsWatchTitle" data-ops-label="watch"></h4>
+          <ul class="operations-alerts"></ul>
+        </section>
         <div class="operations-charts"></div>
+        <p data-ops-finance-breakdown hidden></p>
+        <details class="operations-history-data" data-ops-compare hidden>
+          <summary data-ops-label="compare"></summary>
+          <div data-ops-comparison-table></div>
+        </details>
         <p data-ops-label="historyNote"></p>
         <details class="operations-history-data">
           <summary data-ops-label="historyValues"></summary>
           <div data-ops-history-table></div>
         </details>
-        <section class="operations-watch" aria-labelledby="operationsWatchTitle">
-          <h4 id="operationsWatchTitle" data-ops-label="watch"></h4>
-          <ul class="operations-alerts"></ul>
-        </section>
       </section>
       <div class="operations-depth-legend" hidden>
         <div class="operations-depth-ramp">
@@ -20469,6 +20482,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
       <dl data-ops-details></dl>
       <div data-ops-layers class="operations-layers" hidden></div>
       <div data-ops-completions class="operations-completions" hidden></div>
+      <button class="btn operations-open-well" type="button" data-ops-label="openWell" hidden></button>
     </section>
   </div>
 </dialog>
@@ -20480,6 +20494,10 @@ window.addEventListener('DOMContentLoaded',()=>{
   button.textContent = TR('Exploitation','Operations');
   operationsView = createOperationsView(document.getElementById('operationsDialog'),{
     read:currentOperationsSnapshot,
+    openWell:id=>{
+      renderGeoPanel(blocks[id]);
+      if(isMobileLayout()) showMobileScreen('geo'); else switchTab('geo');
+    },
     readHistory:(duration,completionIndex)=>operationsHistory(G,selectedBlock,duration,completionIndex),
     select:id=>{
       if(id===null && selectedBlock!==null) selectBlockFromSection(selectedBlock);

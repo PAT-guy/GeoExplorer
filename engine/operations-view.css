@@ -117,8 +117,48 @@
 .operations-history-data [data-ops-history-table] { overflow: auto; max-height: 270px; margin-top: 6px; }
 .operations-history-data table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
 .operations-history-data :is(th,td) { text-align: end; padding: 5px; border-bottom: 1px solid var(--line); }
-.operations-watch { margin-top: 12px; }
 .operations-alerts { padding: 0; list-style: none; margin: 6px 0; }
 .operations-alerts li { margin: 5px 0; }
 .operations-dashboard [data-ops-completion-picker][hidden] { display: none; }
 .operations-dashboard [data-ops-completion-picker] { margin: 6px 0; }
+
+.operations-map > canvas { touch-action: none; cursor: grab; }
+.operations-map > canvas:active { cursor: grabbing; }
+.operations-map > canvas:focus-visible { outline: 2px solid #f3d09c; outline-offset: -3px; }
+.operations-legend [data-ops-status]::before { width: auto; height: auto; background: none; font-weight: bold; }
+.operations-legend [data-ops-status="blowout"]::before { content: '!'; color: #ffaca0; }
+.operations-legend [data-ops-status="shut"]::before { content: 'Ⅱ'; }
+.operations-legend [data-ops-status="closed"]::before { content: '×'; }
+.operations-legend [data-ops-status="depleted"]::before { content: '↓'; }
+.operations-toolbar select { min-height: 34px; }
+.operations-installations .operations-map > canvas { height: clamp(240px, 42dvh, 400px); }
+.operations-watch { margin-block: 0 12px; }
+@media (max-width: 680px) {
+  .operations-toolbar .operations-control { flex-basis: calc(50% - 4px); flex-wrap: wrap; }
+  .operations-toolbar .operations-control select { width: 100%; }
+}
+.operations-depth-profile {
+  position: relative;
+  height: 130px;
+  margin: 15px 3.9rem 15px 0;
+  border-block: 1px solid var(--line);
+  background: #e7e2d5;
+}
+.operations-depth-profile > span {
+  position: absolute;
+  left: calc(100% + 6px);
+  white-space: nowrap;
+  font-size: .73rem;
+  transform: translateY(-50%);
+}
+.operations-depth-profile > span:nth-child(2) { top: 100%; }
+.operations-depth-profile > :is(i,b) { position: absolute; inset-inline: 8%; }
+.operations-depth-profile > i.measured { border-top: 2px solid #347a65; z-index: 1; }
+.operations-depth-profile > i.estimated { border-top: 2px dashed #396b94; z-index: 1; }
+.operations-depth-profile > b.measured { background: #347a6550; }
+.operations-depth-profile > b.estimated { background: #396b9426; }
+
+.operations-open-well { margin-top: 14px; }
+.operations-open-well[hidden] { display: none; }
+.operations-capacity-scenario,
+[data-ops-finance-breakdown] { font-variant-numeric: tabular-nums; }

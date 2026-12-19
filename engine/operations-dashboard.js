@@ -10,6 +10,9 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
   const alertList = panel.querySelector('.operations-alerts');
   const period = panel.querySelector('[data-ops-period]');
   const summary = panel.querySelector('[data-ops-production-scope]');
+  const compare = panel.querySelector('[data-ops-compare]');
+  const comparisonTable = panel.querySelector('[data-ops-comparison-table]');
+  const breakdown = panel.querySelector('[data-ops-finance-breakdown]');
   const data = panel.querySelector('[data-ops-history-table]');
   const numberM = new Intl.NumberFormat(translate('fr-FR','en-US'),{maximumFractionDigits:2});
   const metrics = [
@@ -122,6 +125,29 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
     data.replaceChildren(table);
   }
 
+  function renderComparison(wells){
+    compare.hidden = wells.length<2;
+    comparisonTable.replaceChildren();
+    if(compare.hidden) return;
+    const table = make('table'), head = table.createTHead().insertRow();
+    for(const text of [translate('Puits','Well'),translate('État','Status'),metrics[0].title,metrics[1].title]){
+      const cell = make('th',text);
+      cell.scope = 'col';
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for(const well of wells){
+      const row = body.insertRow(), label = make('th',well.label);
+      label.scope = 'row';
+      row.append(label,make('td',well.status));
+      for(const metric of metrics.slice(0,2)){
+        const value = well[metric.key];
+        row.append(make('td',Number.isFinite(value) ? display(value,metric) : '—'));
+      }
+    }
+    comparisonTable.append(table);
+  }
+
   function renderAlerts(labelsById){
     const nodes=[];
     const months = n=>`${format(n)} ${translate('mois restants','months remaining')}`;
@@ -142,9 +168,10 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
     alertList.replaceChildren(...nodes);
   }
 
-  let labels = new Map();
-  function render(labelsById=labels){
+  let labels = new Map(), comparison = [];
+  function render(labelsById=labels,wells=comparison){
     labels = labelsById;
+    comparison = wells;
     if(panel.hidden) return;
     const duration = Number(controls.value);
     const chosen = completionPicker.value;
@@ -162,7 +189,7 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
     }
     completionPicker.value=state.completion ? String(state.completion.index) : '';
     const relevantIds = [state.selectedId,...state.alerts.wells.map(well=>well.id)];
-    const key=JSON.stringify([state,controls.value,relevantIds.map(id=>labels.get(id))]);
+    const key=JSON.stringify([state,controls.value,relevantIds.map(id=>labels.get(id)),comparison]);
     if(key===signature) return;
     signature=key;
     current=state;
@@ -170,8 +197,20 @@ function createOperationsDashboard(panel, {translate,format,readHistory,selectWe
     summary.textContent=current.selectedId==null ? translate('Production documentée du champ','Documented field production') :
       [translate('Production documentée','Documented production'),labels.get(current.selectedId),
         current.completion ? completionLabel(current.completion) : null].filter(Boolean).join(' · ');
+    const amounts = current.latestBreakdown;
+    breakdown.hidden = !amounts;
+    if(amounts){
+      const cash = value=>display(value,metrics[3]);
+      breakdown.textContent = [
+        `${translate('Mois','Month')} ${current.month}`,
+        `${translate('Revenus','Revenue')} ${cash(amounts.revenue)}`,
+        `${translate('Charges','Operating costs')} ${cash(amounts.opex)}`,
+        `${translate('Remboursements','Loan payments')} ${cash(amounts.loanPayments)}`,
+      ].join(' · ');
+    }
     draw();
     renderTable();
+    renderComparison(comparison);
     renderAlerts(labels);
   }
   controls.onchange=completionPicker.onchange=()=>render();

@@ -1,4 +1,4 @@
-function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage}){
+function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
   const picker = dialog.querySelector('#operationsPicker');
@@ -13,9 +13,12 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   });
   const layersPanel = dialog.querySelector('[data-ops-layers]');
   const completionsPanel = dialog.querySelector('[data-ops-completions]');
+  const wellButton = dialog.querySelector('[data-ops-label="openWell"]');
   const heading = dialog.querySelector('[data-ops-heading]');
   const details = dialog.querySelector('[data-ops-details]');
   let rotation = 0, zoom = 1, hitAreas = [], markerHits = [];
+  let offsetX = 0, offsetY = 0, centerSelection = false;
+  let activeBlock = null, redrawMap = ()=>{};
   let pickerSignature = '', facilitiesSignature = '';
   const statusText = status => ({
     producing:translate('En production','Producing'),
@@ -25,16 +28,30 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     closed:translate('Fermé','Closed'),
     depleted:translate('Épuisé','Depleted'),
   })[status] ?? status;
+  const symbols = {
+    producing:['#85dfb3','pump'],
+    drilling:['#f6bc73','derrick'],
+    blowout:['#ffaca0','!'],
+    shut:['#d4dcdc','Ⅱ'],
+    closed:['#d4dcdc','×'],
+    depleted:['#d4dcdc','↓'],
+  };
   const labels = {
     heading:translate('Exploitation du champ','Field operations'),
     close:translate('Fermer','Close'),
     rotation:translate('Tourner de 90°','Rotate by 90°'),
     zoomIn:translate('Agrandir','Zoom in'),
     zoomOut:translate('Réduire','Zoom out'),
+    reset:translate('Vue générale','Fit field'),
+    camera:translate('Carte du champ. Flèches pour déplacer, plus et moins pour zoomer, 0 pour recadrer.',
+      'Field map. Arrow keys pan, plus and minus zoom, 0 fits the field.'),
+    blowout:statusText('blowout'),
+    shut:statusText('shut'),
+    closed:statusText('closed'),
+    depleted:statusText('depleted'),
     picker:translate('Puits et forages','Wells and drilling'),
     producing:statusText('producing'),
     drilling:statusText('drilling'),
-    inactive:translate('Autre état','Other status'),
     mode:translate('Vue','View'),
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
@@ -50,6 +67,8 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     completionScope:translate('Production affichée','Production scope'),
     historyNote:translate('Les volumes proviennent des registres disponibles. Une lacune indique une valeur non enregistrée. Les courbes financières concernent tout le champ.',
       'Volumes come from available ledgers. A gap indicates an unrecorded value. The financial charts cover the entire field.'),
+    compare:translate('Comparer les puits du mois','Compare wells this month'),
+    openWell:translate('Ouvrir la fiche de gestion','Open well management'),
     watch:translate('Arrêts et incidents constatés','Recorded active stoppages and incidents'),
     pad:translate('Appareil de forage','Drilling pad'),
     satellite:translate('Liaison de puits satellite','Satellite well link'),
@@ -59,6 +78,43 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   for(const [key,value] of Object.entries(labels)){
     const el = dialog.querySelector(`[data-ops-label="${key}"]`);
     if(el) el.textContent = value;
+  }
+
+  scene.setAttribute('aria-label',labels.camera);
+  wellButton.onclick = ()=>{
+    if(activeBlock==null) return;
+    dialog.close();
+    openWell(activeBlock);
+  };
+
+  function drawSymbol(x,y,size,status){
+    const [color,glyph] = symbols[status] ?? ['#c0c6c6','·'];
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1,size*.17);
+    if(glyph==='pump' || glyph==='derrick'){
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.scale(size,size);
+      ctx.lineWidth = .16;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      if(glyph==='pump'){
+        ctx.moveTo(-.8,.58); ctx.lineTo(.8,.58);
+        ctx.moveTo(-.32,.58); ctx.lineTo(.04,-.48); ctx.lineTo(.45,.58);
+        ctx.moveTo(-.8,-.25); ctx.lineTo(.57,-.61); ctx.lineTo(.83,-.2); ctx.lineTo(.83,.58);
+      } else {
+        ctx.moveTo(-.65,.65); ctx.lineTo(-.15,-.72); ctx.lineTo(.15,-.72); ctx.lineTo(.65,.65);
+        ctx.moveTo(-.65,.65); ctx.lineTo(.42,.65); ctx.lineTo(-.34,-.16); ctx.lineTo(.34,-.16);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.font = 'bold '+Math.round(size*1.65)+'px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(glyph,x,y);
+    }
   }
 
   function draw(state, sites, depthRange, showFacilities){
@@ -88,15 +144,20 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       return [a*(x-y),b*(x+y)];
     };
     const anchor = state.cells.find(cell=>cell.id===state.selectedBlockId);
-    const [panX,panY] = zoom>1 && anchor ? position(anchor) : [0,0];
+    if(centerSelection && anchor){
+      const [x,y] = position(anchor);
+      offsetX = -x;
+      offsetY = -y;
+    }
+    centerSelection = false;
     const tiles = state.cells.map(cell=>{
       const [x,y] = position(cell);
       const roof = showDepth ? cell.geology?.roof : null;
       const t = roof && depthRange.max>depthRange.min ?
         (roof.depth-depthRange.min)/(depthRange.max-depthRange.min) : 0.5;
       const height = roof ? (1-t)*relief : 0;
-      const base = y-panY+(h+relief)/2;
-      return {id:cell.id,x:x-panX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
+      const base = y+offsetY+(h+relief)/2;
+      return {id:cell.id,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
     }).sort((u,v)=>u.base-v.base);
     for(const tile of tiles){
       const {x,y,id} = tile;
@@ -155,18 +216,22 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         ctx.strokeRect(tile.x-8,tile.y-5,16,11);
       }
     }
+    const visibleStatuses = new Set([...sites.values()].map(site=>site.status));
+    for(const item of fieldLegend.querySelectorAll('[data-ops-status]')){
+      item.hidden = !visibleStatuses.has(item.dataset.opsStatus);
+    }
     for(const tile of tiles){
       const site = sites.get(tile.id);
       if(!site) continue;
       const {x,y,id} = tile;
-      const radius = Math.max(4,Math.min(10,a*.32));
+      const radius = Math.max(7,Math.min(13,a*.41));
       markerHits.push({id,x,y:y-10,radius:radius+3});
-      const color = site.status==='producing' ? '#85dfb3' : site.status==='drilling' ? '#f6bc73' : '#c0c6c6';
       ctx.strokeStyle = '#15272c';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y-10); ctx.stroke();
       ctx.beginPath(); ctx.arc(x,y-10,radius,0,Math.PI*2);
-      ctx.fillStyle = color; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#18292d'; ctx.fill(); ctx.stroke();
+      drawSymbol(x,y-10,radius,site.status);
       if(id===state.selectedBlockId){
         ctx.strokeStyle = '#ffe1a3';
         ctx.lineWidth = 2;
@@ -190,6 +255,16 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const title = document.createElement('h4');
     title.textContent = translate('Horizons étudiés','Surveyed horizons');
     const list = document.createElement('ul');
+    const chart = document.createElement('div');
+    chart.className = 'operations-depth-profile';
+    chart.setAttribute('aria-hidden','true');
+    const limit = Math.max(100,Math.ceil(Math.max(...layers.map(layer=>layer.depth+
+      Math.max(layer.error??0,layer.thickness??0)))/100)*100);
+    const scale = depth => `${100*depth/limit}%`;
+    const surface = document.createElement('span'), bottom = document.createElement('span');
+    surface.textContent = depthText(0);
+    bottom.textContent = depthText(limit);
+    chart.append(surface,bottom);
     for(const layer of layers){
       const row = document.createElement('li');
       const name = document.createElement('strong');
@@ -201,8 +276,23 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         .filter(Boolean).join(' · ');
       row.append(name,data);
       list.append(row);
+
+      const top = document.createElement('i');
+      top.className = layer.source==='welllog' ? 'measured' : 'estimated';
+      top.style.top = scale(layer.depth);
+      const size = layer.thickness ?? layer.error ?? 0;
+      if(size>0){
+        const band = document.createElement('b');
+        const uncertainty = layer.source!=='welllog';
+        const start = uncertainty ? Math.max(0,layer.depth-size) : layer.depth;
+        band.className = top.className;
+        band.style.top = scale(start);
+        band.style.height = scale(layer.depth+size-start);
+        chart.append(band);
+      }
+      chart.append(top);
     }
-    layersPanel.append(title,list);
+    layersPanel.append(title,chart,list);
   }
 
   function renderCompletions(completions){
@@ -292,11 +382,20 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         `Limiting capacity · ${stage}. Throughput: ${percent(oil.factor)} of onshore demand.`) :
         translate('Le traitement et l’export couvrent la demande à terre.','Processing and export cover onshore demand.');
       facilityPanel.append(element('p','operations-facility-status',status));
-      action(load(translate('Séparation et traitement','Separation and processing'),oil.liquid,oil.procCap,
-        translate('bbl de liquide/mois','bbl liquid/month')),
-        'processing',translate('Agrandir','Expand'),oil.upgradeProcessing);
+      const scenario = (node,next)=>{
+        if(next==null || oil.factor>=1) return;
+        const extra = Math.max(0,oil.oil*(next-oil.factor));
+        node.append(element('p','operations-capacity-scenario',translate(
+          `À demande égale · +${quantity(extra,volumeRate)} de brut acheminable`,
+          `At current demand · +${quantity(extra,volumeRate)} crude throughput`)));
+      };
+      const processingCard = load(translate('Séparation et traitement','Separation and processing'),oil.liquid,oil.procCap,
+        translate('bbl de liquide/mois','bbl liquid/month'));
+      scenario(processingCard,oil.nextProcessingFactor);
+      action(processingCard,'processing',translate('Agrandir','Expand'),oil.upgradeProcessing);
       const routeCard = load(route,oil.oil,oil.routeCap,translate('bbl de brut/mois','bbl crude/month'));
       routeCard.append(element('p',null,`${formatDecimal(oil.routeCost)} $/bbl`));
+      scenario(routeCard,oil.nextRouteFactor);
       action(routeCard,'route',oil.route==='pipeline' ? translate('Agrandir','Expand') : translate('Construire le pipeline','Build pipeline'),oil.upgradeRoute);
       const dehydration = card(translate('Déshydratation','Dehydration'),oil.dehydName);
       if(oil.liquid>0){
@@ -352,7 +451,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     dialog.classList.toggle('operations-installations',installations);
     dashboardPanel.hidden = !showDashboard;
     scene.hidden = showDashboard;
-    for(const action of ['rotation','zoomIn','zoomOut']){
+    for(const action of ['rotation','zoomIn','zoomOut','reset']){
       dialog.querySelector(`[data-ops-label="${action}"]`).hidden = showDashboard;
     }
     fieldLegend.querySelector('[data-ops-label="pad"]').hidden = !installations;
@@ -366,18 +465,23 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const range = structure ? (depths.length ? {min:Math.min(...depths),max:Math.max(...depths)} : {}) : null;
     const ramp = depthLegend.querySelector('.operations-depth-ramp');
     depthLegend.hidden = !structure;
-    fieldLegend.hidden = structure || showDashboard;
+    fieldLegend.hidden = showDashboard;
     ramp.hidden = !depths.length;
     if(depths.length){
       ramp.querySelector('[data-ops-depth-min]').textContent = depthText(range.min);
       ramp.querySelector('[data-ops-depth-max]').textContent = depthText(range.max);
     }
-    if(!showDashboard) draw(state,sites,range,installations);
+    redrawMap = showDashboard ? ()=>{} : ()=>draw(state,sites,range,installations);
+    redrawMap();
     const cell = state.cells.find(c=>c.id===state.selectedBlockId);
     const selected = sites.get(state.selectedBlockId);
+    activeBlock = state.selectedBlockId;
+    wellButton.hidden = !selected || selected.status==='drilling';
     const name = c => translate(`Bloc (${c.x}, ${c.y})`,`Block (${c.x}, ${c.y})`);
     const labelsById = new Map(state.cells.map(c=>[c.id,name(c)]));
-    if(showDashboard) dashboard.render(labelsById);
+    if(showDashboard) dashboard.render(labelsById,state.wells.map(well=>({
+      label:labelsById.get(well.blockId),status:statusText(well.status),oil:well.monthOilBbl,gas:well.monthGasMcf,
+    })));
     const signature = JSON.stringify([...sites].map(([id,site])=>[id,labelsById.get(id),site.status]));
     if(signature!==pickerSignature){
       pickerSignature = signature;
@@ -437,12 +541,89 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   }
 
   dialog.querySelector('[data-ops-label="close"]').onclick = () => dialog.close();
-  dialog.querySelector('[data-ops-label="rotation"]').onclick = () => { rotation = (rotation+1)%4; render(); };
-  dialog.querySelector('[data-ops-label="zoomIn"]').onclick = () => { zoom = Math.min(2.5,zoom*1.25); render(); };
-  dialog.querySelector('[data-ops-label="zoomOut"]').onclick = () => { zoom = Math.max(1,zoom/1.25); render(); };
+  function setZoom(value, x = 0, y = 0){
+    const next = Math.max(1,Math.min(3,value));
+    const scale = next/zoom;
+    offsetX = x+(offsetX-x)*scale;
+    offsetY = y+(offsetY-y)*scale;
+    zoom = next;
+  }
+  function fit(){
+    zoom = 1;
+    offsetX = offsetY = 0;
+    redrawMap();
+  }
+  dialog.querySelector('[data-ops-label="rotation"]').onclick = () => {
+    rotation = (rotation+1)%4;
+    if(activeBlock!=null && zoom>1) centerSelection = true;
+    else offsetX = offsetY = 0;
+    redrawMap();
+  };
+  dialog.querySelector('[data-ops-label="zoomIn"]').onclick = () => { setZoom(zoom*1.25); redrawMap(); };
+  dialog.querySelector('[data-ops-label="zoomOut"]').onclick = () => { setZoom(zoom/1.25); redrawMap(); };
+  dialog.querySelector('[data-ops-label="reset"]').onclick = fit;
   mode.onchange = render;
-  picker.onchange = () => { select(picker.value==='' ? null : Number(picker.value)); render(); };
+  picker.onchange = () => {
+    const id = picker.value==='' ? null : Number(picker.value);
+    select(id);
+    if(id==null){ fit(); render(); }
+    else {
+      centerSelection = mode.value!=='dashboard' && zoom>1;
+      render();
+    }
+  };
+  scene.addEventListener('wheel',event=>{
+    event.preventDefault();
+    const rect = scene.getBoundingClientRect();
+    const delta = event.deltaMode ? Math.sign(event.deltaY)*60 : event.deltaY;
+    setZoom(zoom*Math.exp(-delta*.002),event.clientX-rect.left-rect.width/2,event.clientY-rect.top-rect.height/2);
+    redrawMap();
+  },{passive:false});
+  scene.addEventListener('keydown',event=>{
+    switch(event.key){
+      case 'ArrowLeft': offsetX += 30; break;
+      case 'ArrowRight': offsetX -= 30; break;
+      case 'ArrowUp': offsetY += 30; break;
+      case 'ArrowDown': offsetY -= 30; break;
+      case '+': case '=': setZoom(zoom*1.25); break;
+      case '-': setZoom(zoom/1.25); break;
+      case '0': event.preventDefault(); fit(); return;
+      default: return;
+    }
+    event.preventDefault();
+    redrawMap();
+  });
+
+  const pointers = new Map();
+  let dragged = false;
+  scene.addEventListener('pointerdown',event=>{
+    if(event.button!==0) return;
+    if(!pointers.size) dragged = false;
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    scene.setPointerCapture(event.pointerId);
+  });
+  scene.addEventListener('pointermove',event=>{
+    const from = pointers.get(event.pointerId);
+    if(!from) return;
+    const dx = event.clientX-from.x, dy = event.clientY-from.y;
+    const other = [...pointers].find(([id])=>id!==event.pointerId)?.[1];
+    if(!other && !dragged && Math.hypot(dx,dy)<5) return;
+    if(other){
+      const before = Math.hypot(from.x-other.x,from.y-other.y);
+      const after = Math.hypot(event.clientX-other.x,event.clientY-other.y);
+      const rect = scene.getBoundingClientRect();
+      if(before>0) setZoom(zoom*after/before,(from.x+other.x-rect.width)/2-rect.left,
+        (from.y+other.y-rect.height)/2-rect.top);
+    }
+    offsetX += other ? dx/2 : dx;
+    offsetY += other ? dy/2 : dy;
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    dragged = true;
+    redrawMap();
+  });
+  scene.addEventListener('lostpointercapture',event=>pointers.delete(event.pointerId));
   scene.onclick = event => {
+    if(dragged) return;
     const rect = scene.getBoundingClientRect();
     const x = event.clientX-rect.left, y = event.clientY-rect.top;
     const marker = markerHits.slice().reverse().find(m=>Math.hypot(x-m.x,y-m.y)<=m.radius);

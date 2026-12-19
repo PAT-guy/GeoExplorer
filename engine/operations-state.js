@@ -9,7 +9,9 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
   const knownIds = new Set(cells.map(cell=>cell.id));
   const wells = (game.wells ?? []).filter(well=>knownIds.has(well.blockId)).map(well=>{
     const ledger = well.material;
-    const flow = ledger?.last?.month===month ? ledger.last : null;
+    const recorded = ledger?.series?.findLast(row=>row[0]===month);
+    const flow = recorded ? {oilBbl:recorded[1],gasMcf:recorded[2]} :
+      ledger?.last?.month===month ? ledger.last : null;
     const completions = (well.comps ?? []).filter(c=>c.phase==='oil'||c.phase==='gas').map(c=>{
       const pressure = pressureForCompletion?.(well.blockId,c);
       return {
@@ -101,6 +103,9 @@ function operationsHistory(game, selectedId, duration, completionIndex=null){
   return {
     month, selectedId:selected?.blockId ?? null, completions, completion,
     production:[...production.values()].sort((a,b)=>a.month-b.month),
+    latestBreakdown:(game.history ?? []).filter(row=>row.month===month &&
+      [row.revenue,row.opex,row.loanPayments].every(Number.isFinite))
+      .map(row=>({revenue:row.revenue,opex:row.opex,loanPayments:row.loanPayments})).at(-1) ?? null,
     finance:[...finance.values()].sort((a,b)=>a.month-b.month),
     alerts:{
       strike: Math.max(0,game.strikeMonthsLeft ?? 0),
