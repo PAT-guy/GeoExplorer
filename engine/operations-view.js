@@ -890,6 +890,104 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     }
   }
 
+  const forecastSettings = {open:false,months:36,decline:.15,priceFactor:1,investment:''};
+
+  function renderCapacityForecast(facilities,budget){
+    const oil = facilities.oil;
+    const options = [];
+    if(oil.nextProcessingCapacity!=null) options.push({
+      key:'processing', label:translate('Agrandir le traitement','Expand processing'),
+      procCap:oil.nextProcessingCapacity,routeCap:oil.routeCap,routeCost:oil.routeCost,capex:oil.upgradeProcessing,
+    });
+    if(oil.nextRouteCapacity!=null) options.push({
+      key:'route', label:translate('Agrandir la capacité d’export','Expand export capacity'),
+      procCap:oil.procCap,routeCap:oil.nextRouteCapacity,routeCost:oil.nextRouteCost,capex:oil.upgradeRoute,
+    });
+    if(!options.length || !(oil.oil>0) || !Number.isFinite(facilities.oilPrice)) return null;
+
+    const panel = document.createElement('details');
+    panel.className = 'operations-capacity-forecast';
+    panel.open = forecastSettings.open;
+    const summary = document.createElement('summary');
+    summary.textContent = translate('Comparer la capacité sur plusieurs années','Compare capacity over several years');
+    panel.append(summary);
+    panel.addEventListener('toggle',()=>{ forecastSettings.open=panel.open; });
+
+    const controls = document.createElement('div'), results = document.createElement('div');
+    controls.className='operations-forecast-controls';
+    function choice(label,key,values){
+      const wrapper=document.createElement('label');
+      const select=document.createElement('select');
+      select.dataset.opsForecastKey=key;
+      select.replaceChildren(...values.map(([value,name])=>new Option(name,String(value))));
+      select.value=String(forecastSettings[key]);
+      select.onchange=()=>{
+        forecastSettings[key]=key==='investment' ? select.value : Number(select.value);
+        compare();
+      };
+      wrapper.append(label,select);
+      controls.append(wrapper);
+      return select;
+    }
+    const investment = choice(translate('Investissement','Investment'),'investment',options.map(o=>[o.key,o.label]));
+    if(!investment.value) forecastSettings.investment=investment.value=options[0].key;
+    choice(translate('Horizon','Horizon'),'months',[12,36,60,120].map(months=>
+      [months,translate(`${months/12} an${months>12 ? 's' : ''}`,`${months/12} year${months>12 ? 's' : ''}`)]));
+    choice(translate('Déclin annuel supposé','Assumed annual decline'),'decline',[0,.05,.15,.30].map(n=>[n,percent(n)]));
+    choice(translate('Prix du brut','Crude price'),'priceFactor',[
+      [.8,translate('Prix actuel − 20 %','Current price − 20%')],
+      [1,translate('Prix actuel','Current price')],
+      [1.2,translate('Prix actuel + 20 %','Current price + 20%')],
+    ]);
+    const note = document.createElement('p');
+    note.textContent=translate(
+      'Projection de capacité à demande déclinante et à part d’eau constante. Elle mesure la valeur brute du débit après transport et investissement, actualisée à 7 % par an. Les réserves, les charges de production et le stock différé sont hors calcul.',
+      'Capacity projection with declining demand and constant water share. It shows gross throughput value after transport and investment, discounted at 7% per year. Reserves, operating costs and deferred stock are outside the calculation.');
+    panel.append(controls,note,results);
+    function compare(){
+      const scenario=options.find(option=>option.key===investment.value);
+      const price=facilities.oilPrice*forecastSettings.priceFactor;
+      const assumptions={months:forecastSettings.months,annualDecline:forecastSettings.decline,price,annualDiscount:.07};
+      const current=operationsCapacityForecast(oil,{...oil,capex:0},assumptions,infraCapacityFactor);
+      const variant=operationsCapacityForecast(oil,{...scenario,capex:facilities.freeBuild ? 0 : scenario.capex},assumptions,infraCapacityFactor);
+      if(!current || !variant) return;
+      const intro = document.createElement('p');
+      const afterPurchase = Number.isFinite(budget) ? budget-(facilities.freeBuild ? 0 : scenario.capex) : null;
+      intro.textContent=translate(
+        `Prix retenu ${quantity(price,'$/bbl')} · écart de valeur brute actualisée ${quantity(variant.value-current.value,'$')} · trésorerie après achat ${quantity(afterPurchase,'$')}.`,
+        `Assumed price ${quantity(price,'$/bbl')} · difference in discounted gross value ${quantity(variant.value-current.value,'$')} · cash after purchase ${quantity(afterPurchase,'$')}.`);
+      const scroll=document.createElement('div');
+      scroll.className='operations-forecast-table';
+      scroll.tabIndex=0;
+      const table=document.createElement('table');
+      const head=table.createTHead().insertRow();
+      for(const label of [
+        translate('Mois','Month'),translate('Brut acheminable · actuel','Crude throughput · current'),
+        translate('Brut acheminable · projet','Crude throughput · project'),
+        translate('Brut hors capacité · projet','Crude above capacity · project'),
+        translate('Écart de transport','Transport cost difference'),translate('Écart brut actualisé','Discounted gross difference'),
+      ]){
+        const header=document.createElement('th');
+        header.scope='col';
+        header.textContent=label;
+        head.append(header);
+      }
+      const caption=table.createCaption();
+      caption.textContent=translate('Cumuls à la fin de chaque année','Cumulative totals at the end of each year');
+      const body=table.createTBody();
+      for(const [index,year] of current.years.entries()){
+        const projected=variant.years[index];
+        const row=body.insertRow();
+        for(const value of [format(year.month),quantity(year.handled,'bbl'),quantity(projected.handled,'bbl'),
+          quantity(projected.deferred,'bbl'),quantity(projected.transport-year.transport,'$'),quantity(projected.value-year.value,'$')]) row.insertCell().textContent=value;
+      }
+      scroll.append(table);
+      results.replaceChildren(intro,scroll);
+    }
+    compare();
+    return panel;
+  }
+
   function renderFacilities(state){
     const f = state.facilities;
     facilityPanel.hidden = !f;
@@ -898,6 +996,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     if(facilitiesSignature===signature) return;
     facilitiesSignature = signature;
     const existing = document.activeElement?.dataset.opsAction;
+    const activeForecastControl = document.activeElement?.dataset.opsForecastKey;
     facilityPanel.replaceChildren();
     facilityPanel.setAttribute('aria-label',labels.facilities);
     function element(tag,name,content){
@@ -1075,6 +1174,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       facilityPanel.append(recorded);
     }
     facilityPanel.append(grid);
+    const forecast = f.oil ? renderCapacityForecast(f,state.budget) : null;
+    if(forecast){
+      facilityPanel.append(forecast);
+      if(activeForecastControl) forecast.querySelector(`[data-ops-forecast-key="${activeForecastControl}"]`)?.focus({preventScroll:true});
+    }
     if(f.oil || f.water || f.gas){
       const btn = element('button','btn',translate('Ouvrir la gestion des gisements','Open field management'));
       btn.type = 'button';

@@ -5953,6 +5953,8 @@ function operationsFacilities(){
       upgradeProcessing:INFRA.procCapex[st.proc+1]??null,
       upgradeRoute:INFRA.pipeCapex[st.pipe+1]??null, nextRouteCost:INFRA.pipeCost,
       upgradeDehyd:INFRA.dehyd.capex[dehydLevel+1]??null,
+      nextProcessingCapacity:INFRA.procCap[st.proc+1]??null,
+      nextRouteCapacity:INFRA.pipeCap[st.pipe+1]??null,
       nextProcessingFactor:INFRA.procCap[st.proc+1]==null ? null :
         infraCapacityFactor({...load,procCap:INFRA.procCap[st.proc+1]}),
       nextRouteFactor:INFRA.pipeCap[st.pipe+1]==null ? null :

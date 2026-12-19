@@ -155,4 +155,30 @@ function operationsHistory(game, selectedId, duration, completionIndex=null){
   };
 }
 
-if(typeof module!=='undefined') module.exports={operationsSnapshot,operationsHistory,operationsSectionCells};
+// Projection conditionnelle d'une demande de traitement. Les réserves réelles
+// et les événements de la partie ne sont pas des entrées de ce calcul.
+function operationsCapacityForecast(load, scenario, assumptions, capacityFactor){
+  const {months,annualDecline,price,annualDiscount} = assumptions;
+  const {procCap,routeCap,routeCost,capex} = scenario;
+  if(![load.oil,load.liquid,procCap,routeCap,routeCost,capex,price].every(n=>Number.isFinite(n) && n>=0) ||
+    load.liquid<load.oil || !Number.isInteger(months) || months<1 || months>120 ||
+    !(annualDecline>=0 && annualDecline<1) || !(annualDiscount>=0 && annualDiscount<=1)) return null;
+  let handled=0, deferred=0, transport=0, value=-capex;
+  const years=[];
+  for(let month=1;month<=months;month++){
+    const scale=(1-annualDecline)**((month-1)/12);
+    const oil=load.oil*scale;
+    const liquid=load.liquid*scale;
+    const throughput=oil*capacityFactor({oil,liquid,procCap,routeCap});
+    handled+=throughput;
+    deferred+=oil-throughput;
+    transport+=throughput*routeCost;
+    value+=throughput*(price-routeCost)/(1+annualDiscount)**(month/12);
+    if(month%12===0 || month===months){
+      years.push({month,handled,deferred,transport,value,gross:handled*price-transport-capex});
+    }
+  }
+  return {years,...years.at(-1)};
+}
+
+if(typeof module!=='undefined') module.exports={operationsSnapshot,operationsHistory,operationsSectionCells,operationsCapacityForecast};

@@ -245,3 +245,29 @@
 .operations-section-controls .operations-control { margin: 0; }
 .operations-section-controls label { display: inline-flex; gap: 5px; align-items: center; }
 .operations-section-controls :is(select,input) { accent-color: #537877; }
+.operations-map { min-width: 0; }
+.operations-capacity-forecast {
+  padding: 12px;
+  margin-block: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.operations-capacity-forecast summary { cursor: pointer; font-weight: 600; }
+.operations-capacity-forecast p { margin: 8px 0; font-size: .85rem; }
+.operations-forecast-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.operations-forecast-controls label { display: grid; gap: 3px; font-size: .82rem; }
+.operations-forecast-controls select { min-width: 0; min-height: 34px; }
+.operations-forecast-table { overflow-x: auto; }
+.operations-forecast-table table { width: 100%; border-collapse: collapse; font-size: .83rem; }
+.operations-forecast-table :is(th,td) {
+  text-align: end;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.operations-forecast-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
