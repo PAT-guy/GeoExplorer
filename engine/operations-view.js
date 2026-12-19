@@ -1,4 +1,4 @@
-function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell, service, interventions, openVolume}){
+function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell, service, interventions, openVolume, equipment}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
   const terrain = document.createElement('canvas');
@@ -41,6 +41,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     awaiting:translate('En attente d’appareil','Waiting for rig'),
     blowout:translate('Incident','Incident'),
     shut:translate('À l’arrêt','Shut in'),
+    maintenance:translate('En remplacement','Under replacement'),
     closed:translate('Fermé','Closed'),
     depleted:translate('Épuisé','Depleted'),
   })[status] ?? status;
@@ -50,6 +51,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     awaiting:['#f6bc73','…'],
     blowout:['#ffaca0','!'],
     shut:['#d4dcdc','Ⅱ'],
+    maintenance:['#e8bf82','Ⅱ'],
     closed:['#d4dcdc','×'],
     depleted:['#d4dcdc','↓'],
   };
@@ -65,6 +67,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       'Field map. Arrow keys pan, plus and minus zoom, 0 fits the field.'),
     blowout:statusText('blowout'),
     shut:statusText('shut'),
+    maintenance:statusText('maintenance'),
     closed:statusText('closed'),
     depleted:statusText('depleted'),
     picker:translate('Puits et forages','Wells and drilling'),
@@ -191,7 +194,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       ctx.translate(.11,-1.12);
       ctx.rotate(activity*.25);
       polygon([[-.92,-.13],[.58,-.18],[.81,-.03],[.72,.23],[-.9,.05]],'#99d7ba');
-    } else if(site?.status==='producing' || site?.status==='shut'){
+    } else if(site?.status==='producing' || site?.status==='shut' || site?.status==='maintenance'){
       polygon([[-.48,-.4],[-.34,-.88],[.48,-.57],[.45,-.22]],'#5b8b8b');
       polygon([[-.34,-.88],[.03,-1.08],[.64,-.77],[.48,-.57]],'#93c3bd');
       polygon([[.48,-.57],[.64,-.77],[.61,-.42],[.45,-.22]],'#476c77');
@@ -836,7 +839,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const formatDecimal = new Intl.NumberFormat(translate('fr-FR','en-US'),{maximumFractionDigits:2}).format;
 
   function renderDiagnostic(well){
-    const signature = JSON.stringify([well?.blockId,well?.diagnostic,well?.service]);
+    const signature = JSON.stringify([well?.blockId,well?.diagnostic,well?.service,well?.equipment]);
     diagnostic.hidden = !well?.diagnostic;
     if(signature===diagnosticSignature) return;
     diagnosticSignature=signature;
@@ -854,6 +857,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       button.type='button';
       button.className='btn';
       button.onclick=run;
+      return button;
     };
     const messages = [];
     if(detail.incident>0) messages.push(translate(`Éruption · ${detail.incident} mois restants`,`Blowout · ${detail.incident} months remaining`));
@@ -877,10 +881,39 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       dialog.close();
       interventions(well.blockId);
     });
+    if(well.equipment){
+      const condition=well.equipment;
+      if(!condition.enabled){
+        append('p',translate(
+          'Suivi d’usure facultatif en mode Finance. L’activation concerne tous les puits à partir de ce mois.',
+          'Optional equipment wear in Finance mode. Enabling it applies to all wells from this month onward.'));
+        action(translate('Activer le suivi d’usure','Enable equipment wear'),()=>{ equipment('enable',well.blockId); render(); });
+      } else {
+        const conditionLabel=append('p',translate(
+          `Équipement · ${percent(condition.factor)} du débit primaire potentiel · ${formatDecimal(condition.age)} mois d’usage équivalent.`,
+          `Equipment · ${percent(condition.factor)} of potential primary flow · ${formatDecimal(condition.age)} equivalent months of use.`));
+        conditionLabel.dataset.opsEquipmentCondition='';
+        if(condition.offline) append('p',translate('Arrêt de production pour remplacement ce mois.','Production stopped for replacement this month.'));
+        else if(condition.scheduled!=null) append('p',translate(
+          `Remplacement réglé, arrêt prévu au mois ${format(condition.scheduled)}.`,
+          `Replacement paid, shutdown scheduled for month ${format(condition.scheduled)}.`));
+        else if(condition.factor<1){
+          const button=action(translate(
+            `Planifier le remplacement · ${quantity(condition.cost,'$')}`,
+            `Schedule replacement · ${quantity(condition.cost,'$')}`),()=>{ equipment('replace',well.blockId); render(); });
+          button.disabled=!condition.affordable;
+          append('p',translate('Le remplacement remet l’équipement à neuf après un mois d’arrêt.',
+            'Replacement resets equipment condition after one month of downtime.'));
+        }
+        if(condition.spent>0) append('p',translate(
+          `Remplacements payés · ${quantity(condition.spent,'$')}.`,
+          `Replacement spending · ${quantity(condition.spent,'$')}.`));
+      }
+    }
     if(well.service){
       append('p',translate(
-        `Entretien préventif · ${quantity(well.service.cost,'$/mois actif')} · risque d’éruption divisé par deux.`,
-        `Preventive service · ${quantity(well.service.cost,'$/active month')} · half the blowout risk.`));
+        `Entretien préventif · ${quantity(well.service.cost,'$/mois actif')} · risque d’éruption divisé par deux. Avec le suivi d’usure, l’âge équivalent progresse deux fois moins vite.`,
+        `Preventive service · ${quantity(well.service.cost,'$/active month')} · half the blowout risk. With equipment wear enabled, equivalent age progresses at half speed.`));
       action(well.service.enabled ? translate('Désactiver l’entretien','Turn off service') :
         translate('Activer l’entretien','Enable service'),()=>{
         service(well.blockId);
@@ -1213,7 +1246,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     fieldLegend.querySelector('[data-ops-label="pad"]').hidden = structure || !state.pads.length;
     fieldLegend.querySelector('[data-ops-label="satellite"]').hidden = !installations;
     renderFacilities(state);
-    const sites = new Map(state.wells.map(w=>[w.blockId,w]));
+    const sites = new Map(state.wells.map(w=>[w.blockId,w.equipmentOffline ? {...w,status:'maintenance'} : w]));
     const jobs = new Map(state.drilling.map(job=>[job.blockId,job]));
     for(const job of jobs.values()){
       const well = sites.get(job.blockId);
@@ -1249,7 +1282,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const name = c => translate(`Bloc (${c.x}, ${c.y})`,`Block (${c.x}, ${c.y})`);
     const labelsById = new Map(state.cells.map(c=>[c.id,name(c)]));
     if(showDashboard) dashboard.render(labelsById,state.wells.map(well=>({
-      label:labelsById.get(well.blockId),status:statusText(well.status),oil:well.monthOilBbl,gas:well.monthGasMcf,
+      label:labelsById.get(well.blockId),status:statusText(well.equipmentOffline ? 'maintenance' : well.status),oil:well.monthOilBbl,gas:well.monthGasMcf,
       oilChange:well.oilChange,gasChange:well.gasChange,water:well.flow?.waterBbl,cost:well.cost,opex:well.flow?.attributedOpex,
     })));
     const signature = JSON.stringify([...sites].map(([id,site])=>[id,labelsById.get(id),site.status]));

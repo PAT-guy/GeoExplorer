@@ -5994,7 +5994,8 @@ function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,s
     if(includeFacilities) snapshot.facilities = facilities;
     if(currentWell){
       const live = G.wells.find(well=>well.blockId===selectedBlock);
-      const effective = currentWell.status==='producing' && !(G.strikeMonthsLeft>0 || live.offshore && G.stormMonthsLeft>0);
+      const effective = currentWell.status==='producing' && !equipmentWorkActive(live) &&
+        !(G.strikeMonthsLeft>0 || live.offshore && G.stormMonthsLeft>0);
       currentWell.diagnostic = {
         strike:currentWell.status==='producing' ? (G.strikeMonthsLeft ?? 0) : 0,
         storm:currentWell.status==='producing' && live.offshore ? (G.stormMonthsLeft ?? 0) : 0,
@@ -6018,6 +6019,18 @@ function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,s
             afterPurchase:snapshot.budget==null ? null : snapshot.budget-capex,
           };
         }
+      }
+      if(G.financeMode && live.status==='producing'){
+        currentWell.equipment={
+          enabled:!!G.equipmentWear,
+          age:live.equipmentAge ?? 0,
+          factor:equipmentFactor(live),
+          cost:equipmentReplacementCost(live),
+          affordable:G.mode==='sandbox' || G.budget>=equipmentReplacementCost(live),
+          scheduled:live.equipmentReplacementMonth ?? null,
+          offline:live.equipmentOfflineMonth===G.month,
+          spent:live.equipmentSpend ?? 0,
+        };
       }
       currentWell.service = G.financeMode && live.status==='producing' ?
         {enabled:!!live.preventiveService,cost:PREVENTIVE_SERVICE.monthly,age:live.monthsActive ?? 0} : null;
@@ -7586,8 +7599,38 @@ function logFluidCardHtml(b){
   return h + '</div>';
 }
 
+function equipmentFactor(w){
+  if(!G.equipmentWear || !G.financeMode) return 1;
+  return 1-clamp(((w.equipmentAge ?? 0)-EQUIPMENT_WEAR.grace)*EQUIPMENT_WEAR.lossPerMonth,0,EQUIPMENT_WEAR.maxLoss);
+}
+
+function equipmentReplacementCost(w){
+  return G.mode==='sandbox' ? 0 :
+    (w.offshore ? EQUIPMENT_WEAR.offshoreCost : EQUIPMENT_WEAR.onshoreCost)*(w.wi ?? 1);
+}
+
+function operationsEquipment(action,id){
+  const well=G.wells.find(candidate=>candidate.blockId===id);
+  if(!G.financeMode || well?.status!=='producing') return;
+  if(action==='enable'){
+    G.equipmentWear=true;
+    return;
+  }
+  if(action!=='replace' || !G.equipmentWear || equipmentFactor(well)>=1 ||
+    well.equipmentReplacementMonth!=null || well.equipmentOfflineMonth===G.month) return;
+  const cost=equipmentReplacementCost(well);
+  if(G.mode!=='sandbox' && G.budget<cost) return;
+  G.budget-=cost;
+  well.equipmentSpend=(well.equipmentSpend ?? 0)+cost;
+  well.equipmentReplacementMonth=G.month+1;
+  const block=blocks[well.blockId];
+  addLog(TR(`🔧 Remplacement programmé au puits (${block.x}, ${block.y}) pour le mois ${well.equipmentReplacementMonth}.`,
+    `🔧 Replacement scheduled at well (${block.x}, ${block.y}) for month ${well.equipmentReplacementMonth}.`),'ev');
+  updateHud();
+}
+
 function wellEconomicsRaw(w, services){
-  const eorB = eorBoost(w), prodEffective = w.production * (w.eorActive ? 1.35 : 1.0) * maintBoost(w) * co2Boost(w) * gasInjBoost(w) * eorB;
+  const eorB = eorBoost(w), prodEffective = w.production * (w.eorActive ? 1.35 : 1.0) * maintBoost(w) * co2Boost(w) * gasInjBoost(w) * eorB * equipmentFactor(w);
   const priceWell = w.isGas ? (w.res ? resUnitPx(G.price, w.purity) : G.price*.18*gasIdxNow()) : (G.financeMode && G.hedgeContract?.monthsLeft>0 ? G.hedgeContract.lockedPrice : G.price);
   const fixedOp = (w.offshore ? (w.rigId!=null ? RIG.satOpexOff : OFFSHORE_OPEX) : 8000) * (1 + DEV.fixedExtra*(w.devN||0));
   const varOp   = w.res ? RESOURCES[w.res].varOp : (w.offshore?14:4) + 6;
@@ -7596,8 +7639,8 @@ function wellEconomicsRaw(w, services){
   let gasRev = 0, assocMcf = 0, fluidCost = 0;
   if(w.fp && w.fp.kind==='oil'){ assocMcf = prodEffective*gorNow(w)/1000; if(w.gasInj) fluidCost = assocMcf*GASINJ.compress; else if(st.mode==='sell' && st.plant) gasRev = assocMcf*gasNetPrice(); else fluidCost = assocMcf*FLUID.flareFee; }
   else if(w.fp && w.fp.kind==='gas'){ gasRev = prodEffective/1000*w.fp.cgr*G.price*FLUID.condPremium; if(w.fp.sour) fluidCost = prodEffective*FLUID.sweeten; }
-  if(w.eor && eorB>1) fluidCost += w.production*(w.eorActive?1.35:1)*maintBoost(w)*co2Boost(w)*gasInjBoost(w)*(eorB-1)*eorUnitCost(w, w.eor.type);   // coût par baril supplémentaire (vapeur, eau traitée ou polymère)
-  { const cs = co2State(w); if(cs) fluidCost += w.production*(cs.boost-1)*maintBoost(w)*(w.eorActive?1.35:1)*gasInjBoost(w)*cs.util*co2Price(); }   // CO2 acheté par baril supplémentaire
+  if(w.eor && eorB>1) fluidCost += w.production*(w.eorActive?1.35:1)*maintBoost(w)*co2Boost(w)*gasInjBoost(w)*(eorB-1)*equipmentFactor(w)*eorUnitCost(w, w.eor.type);   // coût par baril supplémentaire (vapeur, eau traitée ou polymère)
+  { const cs = co2State(w); if(cs) fluidCost += w.production*(cs.boost-1)*maintBoost(w)*(w.eorActive?1.35:1)*gasInjBoost(w)*equipmentFactor(w)*cs.util*co2Price(); }   // CO2 acheté par baril supplémentaire
   const revenue = oilRev + gasRev;
   const bsw = w.wp ? wellBsw(w) : 0, waterBbl = prodEffective*bswToWor(bsw, w.isGas), waterCost = waterBbl*waterUnit(w,services?.water);
   const opex    = fixedOp + prodEffective*varOp + waterCost + fluidCost;
@@ -7619,10 +7662,13 @@ const defaultInfraState = () => ({proc:0,pipe:-1,dehyd:0,spent:0,backlog:0,lostB
 function infraState(){ if(!G.infraOn) return null; if(!G.infra) G.infra = defaultInfraState(); if(G.infra.dehyd===undefined) G.infra.dehyd = 0; return G.infra; }
 const infraRoute = st => st.pipe>=0 ? { cap:INFRA.pipeCap[st.pipe], cost:INFRA.pipeCost, name:TR('Pipeline','Pipeline') } : { cap:INFRA.truckCap, cost:INFRA.truckCost, name:TR('Camion','Trucking') };
 const infraCounts = w => w.status==='producing' && !w.offshore && !w.isGas;
+function equipmentWorkActive(w){
+  return !!G.equipmentWear && !!G.financeMode && w.equipmentOfflineMonth===G.month;
+}
 function infraLoad(st=infraState(),services){   // charge actuelle des puits bridables, sans bridage
   let liquid=0, oil=0;
   for(const w of G.wells){
-    if(w.status!=='producing' || w.offshore || G.strikeMonthsLeft>0) continue;
+    if(w.status!=='producing' || w.offshore || G.strikeMonthsLeft>0 || equipmentWorkActive(w)) continue;
     if(infraCounts(w)){
       const e=wellEconomicsRaw(w,services);
       liquid+=e.prodEffective+e.waterBbl;
@@ -7774,6 +7820,16 @@ function monthTick(){
   let waterAll = 0, waterOn = 0, defOil = 0, soldOil = 0, soldLiquid = 0, pfNum = 0;
   let gasSold = 0, gasFlared = 0, gasReinjected = 0;
   const waterByRoute = {truck:0,swd:0,recycle:0,offshore:0,pressure:0};
+  if(G.financeMode && G.equipmentWear){
+    for(const well of G.wells){
+      if(well.equipmentReplacementMonth==null || well.equipmentReplacementMonth>G.month) continue;
+      if(well.status==='blowout') continue;
+      delete well.equipmentReplacementMonth;
+      if(well.status!=='producing') continue;
+      well.equipmentAge = 0;
+      well.equipmentOfflineMonth = G.month;
+    }
+  }
   G._infraLock = null; G._infraDpLock = null; if(infraState()){ G._infraLock = infraFactor(); G._infraDpLock = G._infraF ? G._infraF.dp : 0; }
   G.wells.forEach(w=>{
     // Blowout : puits à l'arrêt pendant blowoutMonthsLeft mois (pas de
@@ -7790,7 +7846,7 @@ function monthTick(){
       return;
     }
     if(w.status!=='producing') return;
-    if(strikeActive || (stormActive && w.offshore)){
+    if(equipmentWorkActive(w) || strikeActive || (stormActive && w.offshore)){
       opex += wellEconomics(w).fixedOp*(w.wi ?? 1);
       return; // le débit potentiel est conservé jusqu’à la reprise
     }
@@ -7868,6 +7924,9 @@ function monthTick(){
     }
 
     if(w.rd) w.cum = (w.cum||0) + extracted;
+    if(G.financeMode && G.equipmentWear){
+      w.equipmentAge=(w.equipmentAge ?? 0)+(w.preventiveService ? .5 : 1);
+    }
     w.production = wellRate(w);
     if(capHit) w.production=0;
     const secondaryActive=w.comps.some(c=>c.phase && completionRate(bl,c,w.monthsActive)>=5);
@@ -7875,6 +7934,7 @@ function monthTick(){
   });
 
   G._infraLock = null;
+  if(G.equipmentWear && G.financeMode) G._infraF = null;
   let deferredStock = null;
   const ist = infraState();
   if(ist){
@@ -7925,7 +7985,7 @@ function monthTick(){
 
   // Accidents rares (uniquement en mode finance, ~0.4% par mois par puits actif)
   if(G.financeMode){
-    G.wells.filter(w=>w.status==='producing').forEach(w=>{
+    G.wells.filter(w=>w.status==='producing' && !equipmentWorkActive(w)).forEach(w=>{
       const ri = SR('inc', `${G.month}|${w.blockId}`);
       if(ri()<0.004){
         const types = ['blowout','greve','incident_env'];
@@ -7978,6 +8038,7 @@ document.getElementById('alertOkBtn')?.addEventListener('click', ()=>{
 });
 
 const PREVENTIVE_SERVICE = {monthly:750,avoidedShare:.5};
+const EQUIPMENT_WEAR = {grace:36,lossPerMonth:.005,maxLoss:.15,onshoreCost:180000,offshoreCost:450000};
 function operationsService(id){
   const well=G.wells.find(candidate=>candidate.blockId===id);
   if(!G.financeMode || well?.status!=='producing') return;
@@ -20603,6 +20664,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         <li data-ops-label="awaiting" data-ops-status="awaiting" hidden></li>
         <li data-ops-label="blowout" data-ops-status="blowout" hidden></li>
         <li data-ops-label="shut" data-ops-status="shut" hidden></li>
+        <li data-ops-label="maintenance" data-ops-status="maintenance" hidden></li>
         <li data-ops-label="closed" data-ops-status="closed" hidden></li>
         <li data-ops-label="depleted" data-ops-status="depleted" hidden></li>
         <li data-ops-label="pad" hidden></li>
@@ -20700,6 +20762,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   operationsView = createOperationsView(document.getElementById('operationsDialog'),{
     read:currentOperationsSnapshot,
     service:operationsService,
+    equipment:operationsEquipment,
     openVolume:zone=>window.z3dOpenZone(zone,'vol'),
     interventions:id=>eorOpen(id),
     openWell:id=>{

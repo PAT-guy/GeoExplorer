@@ -43,8 +43,10 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
       method:well.method,
       isGas:!!well.isGas,
       reinjectsGas:!!well.gasInj,
+      equipmentOffline:!!game.equipmentWear && !!game.financeMode && well.equipmentOfflineMonth===month,
       moving:well.status==='producing' && (well.production>0 || flow?.oilBbl>0 || flow?.gasMcf>0) &&
-        !(game.strikeMonthsLeft>0 || (well.offshore && game.stormMonthsLeft>0)),
+        !(game.strikeMonthsLeft>0 || (well.offshore && game.stormMonthsLeft>0) ||
+          (game.equipmentWear && game.financeMode && well.equipmentOfflineMonth===month)),
       rigId:well.rigId ?? null,
       drilledMonth:finite(well.month),
       monthsActive:finite(well.monthsActive),

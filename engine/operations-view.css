@@ -271,3 +271,4 @@
   border-bottom: 1px solid var(--line);
 }
 .operations-forecast-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.operations-legend [data-ops-status="maintenance"]::before { content: 'Ⅱ'; color: #e8bf82; }
