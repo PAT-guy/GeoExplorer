@@ -33,8 +33,9 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   const b = await pg.evaluate(async()=>{ document.getElementById('continueSavedBtn').click(); for(let i=0;i<40 && !document.getElementById('menu').classList.contains('hidden');i++) await new Promise(r=>setTimeout(r,100)); return {budget:G.budget, studies:blocks.reduce((n,b)=>n+b.studies.length,0), hz:JSON.stringify(blocks.map(b=>b.horizons),(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(x=>[x,v[x]])):v), month:G.month, n:blocks.length}; });
   ok(b.budget===a.keep.budget && b.studies===a.keep.studies && b.month===a.keep.month,'budget, études et mois retrouvés');
   ok(b.hz===a.keep.hz,'les horizons de 900 blocs sont identiques après compactage et rechargement');
-  const c = await pg.evaluate(async()=>{ G.budget=7e6; saveGame(); const m=JSON.parse(localStorage.getItem('geoexplorer_save')).G.budget; G.budget=9e6; autoSave(true); for(let i=0;i<100 && !localStorage.getItem('geoexplorer_autosave');i++) await new Promise(r=>setTimeout(r,100)); await new Promise(r=>setTimeout(r,300)); const au=JSON.parse(await gunzipB64(localStorage.getItem('geoexplorer_autosave').replace(/^gz1:\d+:/,''))).G.budget; const man2=JSON.parse(localStorage.getItem('geoexplorer_save')).G.budget; return {m,au,man2}; });
-  ok(c.m===7e6 && c.au===9e6 && c.man2===7e6,'la sauvegarde automatique ne touche pas la sauvegarde manuelle');
+  await pg.waitForFunction(()=>!_autoBusy);
+  const c = await pg.evaluate(async()=>{ G.budget=7e6; saveGame(); const m=JSON.parse(localStorage.getItem('geoexplorer_save')).G.budget; G.budget=9e6; const written=await autoSave(true); const au=JSON.parse(await gunzipB64(localStorage.getItem('geoexplorer_autosave').replace(/^gz1:\d+:/,''))).G.budget; const man2=JSON.parse(localStorage.getItem('geoexplorer_save')).G.budget; return {m,au,man2,written}; });
+  ok(c.written && c.m===7e6 && c.au===9e6 && c.man2===7e6,'la sauvegarde automatique ne touche pas la sauvegarde manuelle');
   const d = await pg.evaluate(async()=>{ showEnd('quit'); return !!localStorage.getItem('geoexplorer_autosave'); });
   ok(d===false,'partie terminée : plus de sauvegarde automatique à reprendre');
   ok(errs.length===0,'aucune erreur JS '+errs.join('|'));

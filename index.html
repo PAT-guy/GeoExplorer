@@ -14039,11 +14039,13 @@ async function gunzipB64(b64){
   const bin = atob(b64), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
   return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
-let _autoBusy = false;
+let _autoBusy = false, autoSaveGeneration = 0;
 async function autoSaveNow(){
   if(_autoBusy || !blocks.length) return false; _autoBusy = true;
+  const generation = autoSaveGeneration;
   try {
     const at = Date.now(), txt = await gzipB64(JSON.stringify(buildPayload()));
+    if(generation !== autoSaveGeneration) return false;
     localStorage.setItem(AUTO_KEY, 'gz1:' + at + ':' + txt);  // date et données dans une seule écriture : une fermeture en plein milieu ne laisse pas un état à moitié écrit
     return true;
   } catch(e){ if(!autoSaveNow._warned){ autoSaveNow._warned = true; addLog(TR('Sauvegarde automatique impossible (','Autosave impossible (') + e.message + ').', 'bad'); } return false; }
@@ -14059,10 +14061,14 @@ function autoSave(force){
     if(document.getElementById('endScreen').style.display==='flex') return;
     if(!document.getElementById('menu').classList.contains('hidden')) return;
     const now = Date.now(); if(!force && now - _autoLast < 10000) return;
-    _autoLast = now; autoSaveNow();
+    _autoLast = now; return autoSaveNow();
   } catch(e){}
 }
-function deleteAutoSave(){ try { localStorage.removeItem(AUTO_KEY); } catch(e){} }
+function deleteAutoSave(){
+  // Une compression lancée avant la suppression ne peut plus recréer la copie.
+  autoSaveGeneration++;
+  try { localStorage.removeItem(AUTO_KEY); } catch(e){}
+}
 function savedInfo(key){ try { const raw = localStorage.getItem(key); if(!raw) return null; const m = key===AUTO_KEY ? /^gz1:(\d+):/.exec(raw.slice(0,40)) : /"savedAt":(\d+)/.exec(raw.slice(0,400)); return { key, at: m ? +m[1] : 0 }; } catch(e){ return null; } }
 setInterval(()=>autoSave(false), 10000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') autoSave(true); });
