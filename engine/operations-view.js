@@ -1,16 +1,17 @@
-function createOperationsView(dialog, {read, select, translate, format}){
+function createOperationsView(dialog, {read, select, translate, format, operate, manage}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
   const picker = dialog.querySelector('#operationsPicker');
   const mode = dialog.querySelector('#operationsMode');
   const depthLegend = dialog.querySelector('.operations-depth-legend');
   const fieldLegend = dialog.querySelector('.operations-legend');
+  const facilityPanel = dialog.querySelector('.operations-facilities');
   const layersPanel = dialog.querySelector('[data-ops-layers]');
   const completionsPanel = dialog.querySelector('[data-ops-completions]');
   const heading = dialog.querySelector('[data-ops-heading]');
   const details = dialog.querySelector('[data-ops-details]');
   let rotation = 0, zoom = 1, hitAreas = [], markerHits = [];
-  let pickerSignature = '';
+  let pickerSignature = '', facilitiesSignature = '';
   const statusText = status => ({
     producing:translate('En production','Producing'),
     drilling:translate('En forage','Drilling'),
@@ -32,6 +33,9 @@ function createOperationsView(dialog, {read, select, translate, format}){
     mode:translate('Vue','View'),
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
+    facilities:translate('Installations','Facilities'),
+    pad:translate('Appareil de forage','Drilling pad'),
+    satellite:translate('Liaison de puits satellite','Satellite well link'),
     depthLegend:translate('Relief relatif amplifié · trait plein diagraphie · pointillés estimation · gris sans étude',
       'Exaggerated relative relief · solid outline well log · dashed estimate · grey unsurveyed'),
   };
@@ -40,7 +44,7 @@ function createOperationsView(dialog, {read, select, translate, format}){
     if(el) el.textContent = value;
   }
 
-  function draw(state, sites, depthRange){
+  function draw(state, sites, depthRange, showFacilities){
     const showDepth = !!depthRange;
     const w = scene.clientWidth, h = scene.clientHeight, dpr = window.devicePixelRatio || 1;
     if(!w || !h) return;
@@ -107,6 +111,31 @@ function createOperationsView(dialog, {read, select, translate, format}){
         ctx.strokeStyle = '#f3d09c';
         ctx.lineWidth = 2;
         ctx.stroke();
+      }
+    }
+    if(showFacilities){
+      const locations = new Map(tiles.map(tile=>[tile.id,tile]));
+      const pads = new Map(state.pads.map(pad=>[pad.id,pad]));
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#d9ac72';
+      ctx.setLineDash([5,4]);
+      for(const site of sites.values()){
+        const pad = pads.get(site.rigId);
+        const from = locations.get(pad?.blockId), to = locations.get(site.blockId);
+        if(!from || !to || from===to) continue;
+        ctx.beginPath();
+        ctx.moveTo(from.x,from.y);
+        ctx.lineTo(to.x,to.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      for(const pad of pads.values()){
+        const tile = locations.get(pad.blockId);
+        if(!tile) continue;
+        ctx.fillStyle = pad.readyMonth!=null && pad.readyMonth<=state.month ? '#d9ac72' : '#9d8a76';
+        ctx.strokeStyle = '#15272c';
+        ctx.fillRect(tile.x-8,tile.y-5,16,11);
+        ctx.strokeRect(tile.x-8,tile.y-5,16,11);
       }
     }
     for(const tile of tiles){
@@ -183,9 +212,128 @@ function createOperationsView(dialog, {read, select, translate, format}){
     completionsPanel.append(title,list);
   }
 
+  const quantity = (n,unit)=>Number.isFinite(n) ? `${format(n)} ${unit}` : '—';
+  const percent = n=>`${format(n*100)} %`;
+  const volumeRate = translate('bbl/mois','bbl/month');
+  const formatDecimal = new Intl.NumberFormat(translate('fr-FR','en-US'),{maximumFractionDigits:2}).format;
+
+  function renderFacilities(state){
+    const f = state.facilities;
+    facilityPanel.hidden = !f;
+    if(!f) return;
+    const signature = JSON.stringify([f,state.budget]);
+    if(facilitiesSignature===signature) return;
+    facilitiesSignature = signature;
+    const existing = document.activeElement?.dataset.opsAction;
+    facilityPanel.replaceChildren();
+    facilityPanel.setAttribute('aria-label',labels.facilities);
+    function element(tag,name,content){
+      const el = document.createElement(tag);
+      if(name) el.className = name;
+      if(content) el.textContent = content;
+      return el;
+    }
+    const grid = element('div','operations-facility-grid');
+    const card = (title,readout,capacity)=>{
+      const section = element('section','operations-facility-card');
+      section.append(element('h4',null,title),element('p',null,readout));
+      if(Number.isFinite(capacity)){
+        const meter = element('meter');
+        meter.max = 1;
+        meter.value = Math.max(0,Math.min(1,capacity));
+        meter.setAttribute('aria-label',`${title} · ${percent(capacity)}`);
+        section.classList.toggle('overloaded',capacity>1);
+        section.append(meter);
+      }
+      grid.append(section);
+      return section;
+    };
+    const action = (node,key,label,cost)=>{
+      if(cost==null) return;
+      const btn = element('button','btn',`${label} · ${quantity(f.freeBuild ? 0 : cost,'$')}`);
+      btn.type = 'button';
+      btn.dataset.opsAction = key;
+      btn.disabled = !f.freeBuild && (state.budget==null || state.budget<cost);
+      if(btn.disabled) btn.title = translate('Budget insuffisant','Insufficient budget');
+      btn.onclick = ()=>{ operate(key); render(); };
+      node.append(btn);
+    };
+    const load = (title,demand,limit,unit)=>{
+      if(!Number.isFinite(demand) || !(limit>0)) return card(title,'—');
+      const ratio = demand/limit;
+      return card(title,`${format(demand)} / ${quantity(limit,unit)} · ${percent(ratio)}`,ratio);
+    };
+    const oil = f.oil;
+    if(oil){
+      const route = oil.route==='pipeline' ? translate('Export par pipeline','Pipeline export') : translate('Export par camion','Truck export');
+      const processing = oil.liquid/oil.procCap, transport = oil.oil/oil.routeCap;
+      const stage = Math.abs(processing-transport)<1e-8 ?
+        translate('traitement et export','processing and export') :
+        processing>transport ? translate('traitement','processing') : translate('export','export');
+      const status = oil.factor<1 ? translate(
+        `Capacité limitante · ${stage}. Part acheminable : ${percent(oil.factor)} de la demande à terre.`,
+        `Limiting capacity · ${stage}. Throughput: ${percent(oil.factor)} of onshore demand.`) :
+        translate('Le traitement et l’export couvrent la demande à terre.','Processing and export cover onshore demand.');
+      facilityPanel.append(element('p','operations-facility-status',status));
+      action(load(translate('Séparation et traitement','Separation and processing'),oil.liquid,oil.procCap,
+        translate('bbl de liquide/mois','bbl liquid/month')),
+        'processing',translate('Agrandir','Expand'),oil.upgradeProcessing);
+      const routeCard = load(route,oil.oil,oil.routeCap,translate('bbl de brut/mois','bbl crude/month'));
+      routeCard.append(element('p',null,`${formatDecimal(oil.routeCost)} $/bbl`));
+      action(routeCard,'route',oil.route==='pipeline' ? translate('Agrandir','Expand') : translate('Construire le pipeline','Build pipeline'),oil.upgradeRoute);
+      const dehydration = card(translate('Déshydratation','Dehydration'),oil.dehydName);
+      if(oil.liquid>0){
+        dehydration.append(element('p',null,translate(
+          `BSW résiduel estimé · ${formatDecimal(oil.resid)} %`,
+          `Estimated residual BSW · ${formatDecimal(oil.resid)} %`)));
+        if(oil.dp>0) dehydration.append(element('p',null,translate(
+          `Décote · ${formatDecimal(oil.dp*100)} %`,`Discount · ${formatDecimal(oil.dp*100)} %`)));
+      }
+      action(dehydration,'dehyd',translate('Améliorer','Upgrade'),oil.upgradeDehyd);
+      load(translate('File d’export différé','Deferred export queue'),oil.backlog,oil.backlogCap,'bbl');
+    } else {
+      facilityPanel.append(element('p','operations-facility-status',translate(
+        'Les capacités de traitement et d’export sont désactivées dans cette partie.',
+        'Processing and export capacity limits are disabled in this game.')));
+    }
+    if(f.stock) load(translate('Stock commercial','Commercial stock'),f.stock.volume,f.stock.capacity,'bbl');
+    if(f.water){
+      const waterMode = ({swd:translate('Injection des eaux usées','Disposal injection'),
+        recycle:translate('Recyclage','Recycling')})[f.water.mode] ?? translate('Évacuation par camion','Trucking');
+      const cardWater = card(translate('Eau produite','Produced water'),`${waterMode} · ${quantity(f.water.month,volumeRate)}`);
+      if(f.water.mode==='recycle') cardWater.append(element('p',null,
+        `${translate('Stock recyclé','Recycled stock')} · ${format(f.water.pool)} / ${quantity(f.water.poolCap,'bbl')}`));
+    }
+    if(f.gas){
+      const route = f.gas.plant && f.gas.mode==='sell' ? translate('Vente après traitement','Sale after processing') :
+        translate('Torchage','Flaring');
+      const cardGas = card(translate('Gaz associé','Associated gas'),route);
+      cardGas.append(element('p',null,translate(
+        `Cumuls · ${quantity(f.gas.soldMcf,'Mcf')} vendus · ${quantity(f.gas.flaredMcf,'Mcf')} brûlés`,
+        `Totals · ${quantity(f.gas.soldMcf,'Mcf')} sold · ${quantity(f.gas.flaredMcf,'Mcf')} flared`)));
+    }
+    facilityPanel.append(grid);
+    if(f.oil || f.water || f.gas){
+      const btn = element('button','btn',translate('Ouvrir la gestion des gisements','Open field management'));
+      btn.type = 'button';
+      btn.dataset.opsAction = 'manage';
+      btn.onclick = ()=>{ dialog.close(); manage(); };
+      facilityPanel.append(btn);
+    }
+    if(existing){
+      const target = facilityPanel.querySelector(`[data-ops-action="${existing}"]`);
+      (target && !target.disabled ? target : mode).focus({preventScroll:true});
+    }
+  }
+
   function render(){
     if(!dialog.open) return;
-    const state = read();
+    const installations = mode.value==='facilities';
+    const state = read(installations);
+    dialog.classList.toggle('operations-installations',installations);
+    fieldLegend.querySelector('[data-ops-label="pad"]').hidden = !installations;
+    fieldLegend.querySelector('[data-ops-label="satellite"]').hidden = !installations;
+    renderFacilities(state);
     const sites = new Map(state.wells.map(w=>[w.blockId,w]));
     for(const job of state.drilling){
       if(!sites.has(job.blockId)) sites.set(job.blockId,{...job,status:'drilling'});
@@ -201,7 +349,7 @@ function createOperationsView(dialog, {read, select, translate, format}){
       ramp.querySelector('[data-ops-depth-min]').textContent = depthText(range.min);
       ramp.querySelector('[data-ops-depth-max]').textContent = depthText(range.max);
     }
-    draw(state,sites,range);
+    draw(state,sites,range,installations);
     const cell = state.cells.find(c=>c.id===state.selectedBlockId);
     const selected = sites.get(state.selectedBlockId);
     const name = c => translate(`Bloc (${c.x}, ${c.y})`,`Block (${c.x}, ${c.y})`);
@@ -229,6 +377,16 @@ function createOperationsView(dialog, {read, select, translate, format}){
       [translate('Puits','Wells'),format(state.wells.length)],
       [translate('Forages en cours','Active drilling'),format(state.drilling.length)],
     ];
+    if(installations && state.budget!=null) data.push([translate('Trésorerie','Cash'),quantity(state.budget,'$')]);
+    if(installations && cell){
+      const pad = state.pads.find(p=>p.blockId===cell.id);
+      if(pad){
+        const availability = pad.readyMonth==null ? '—' :
+          pad.readyMonth<=state.month ? translate('Prêt','Ready') :
+          translate(`Disponible au mois ${format(pad.readyMonth)}`,`Ready in month ${format(pad.readyMonth)}`);
+        data.unshift([labels.pad,availability]);
+      }
+    }
     const roof = cell?.geology?.roof;
     if(structure && cell){
       const value = roof ? [depthText(roof.depth),

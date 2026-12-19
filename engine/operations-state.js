@@ -24,6 +24,7 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
       blockId:well.blockId,
       status:well.status,
       method:well.method,
+      rigId:well.rigId ?? null,
       drilledMonth:finite(well.month),
       monthsActive:finite(well.monthsActive),
       horizon:well.deepSystem ?? null,
@@ -38,10 +39,13 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
     };
   });
   const drilling = (game.drilling ?? []).filter(job=>knownIds.has(job.blockId)).map(job=>({
-    blockId:job.blockId, method:job.method, endsMonth:finite(job.endMonth),
+    blockId:job.blockId, method:job.method, endsMonth:finite(job.endMonth), rigId:job.rig?.id ?? null,
+  }));
+  const pads = (game.pads ?? []).filter(pad=>knownIds.has(pad.blockId)).map(pad=>({
+    id:pad.id, blockId:pad.blockId, readyMonth:finite(pad.ready), offshore:!!pad.offshore,
   }));
   return {
-    month, cells, wells, drilling, budget:finite(game.budget),
+    month, cells, wells, drilling, pads, budget:finite(game.budget),
     selectedBlockId:knownIds.has(selectedId) ? selectedId : null,
   };
 }

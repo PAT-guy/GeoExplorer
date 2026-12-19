@@ -89,3 +89,16 @@
 .operations-control { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .operations-control label { flex: 0 0 auto; }
 .operations-control select { min-width: 0; }
+.operations-legend li[hidden] { display: none; }
+.operations-legend [data-ops-label="pad"]::before { background: #d9ac72; border-radius: 2px; }
+.operations-legend [data-ops-label="satellite"]::before { background: transparent; border-bottom: 2px dashed #d9ac72; border-radius: 0; height: .33rem; }
+.operations-installations .operations-grid canvas { height: clamp(200px, 30dvh, 300px); }
+.operations-facilities { padding: 12px; }
+.operations-facility-status { margin: 0 0 10px; font-weight: 600; }
+.operations-facility-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; margin-bottom: 10px; }
+.operations-facility-card { border: 1px solid var(--line); border-radius: 7px; background: var(--bg); padding: 8px; }
+.operations-facility-card.overloaded { border-color: var(--red); }
+.operations-facility-card h4 { margin: 0 0 5px; font-size: .88rem; }
+.operations-facility-card p { margin: 4px 0; font-size: .83rem; color: var(--muted); }
+.operations-facility-card meter { width: 100%; }
+.operations-facility-card .btn { margin-top: 6px; white-space: normal; }
