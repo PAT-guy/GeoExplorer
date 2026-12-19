@@ -6459,7 +6459,14 @@ function resolveDrillingCore(d){
   let geoOk  = isFrac ? (rd(), sh.ok) : rd() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
   const firstSure = !isFrac && b.trueProbability > 0 && !d.reentry && G.simple && G.firstPickId === b.id && !blocks.some(o=>o!==b && (o.well || o.dryHole));   // V5.266 : premier puits guidé de la Découverte, réussi à coup sûr (géologie et matériel)
   if(firstSure) geoOk = true;
-  if(d.reentry) geoOk = d.priorTechFail ? (isFrac || b.trueProbability > 0) : (SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95));
+  if(d.reentry){
+    if(d.priorTechFail && !b.wrongTarget){
+      // Les anciennes sauvegardes n’enregistraient que la panne technique.
+      geoOk = b.dryHoleInfo?.geoConfirmed ?? true;
+    } else {
+      geoOk = SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
+    }
+  }
   if(d.wsg && !isFrac) addLog(TR(`🪨 Suivi par le géologue de sonde : chances ×${d.wsg.p.toFixed(2).replace('.',',')}, risque d'éruption ×${d.wsg.bo.toFixed(1).replace('.',',')}.`,`🪨 Wellsite geologist follow-up: chances ×${d.wsg.p.toFixed(2)}, blowout risk ×${d.wsg.bo.toFixed(1)}.`), d.wsg.p>=1?'ev':'bad');
   const labResIdx = STRAT.findIndex(l=>isMainRes(l));
   const labMissed = !isFrac && G.labPick!=null && G.labPick!==labResIdx;
@@ -6534,7 +6541,7 @@ function resolveDrillingCore(d){
     b.dryHole = true;
     b.wrongTarget = !!labMissed;
     b.dryHoleInfo = {estProb:d.estProb, pick: G.labPick, reentry: !!d.reentry, method:d.method, cost:d.cost, studyLevelAtDrill:b.studyLevel, limitingFactor, factors, month:G.month, techFail: (progRes && progRes.lost) ? true : (!geoOk ? false : true),
-      techDetail: (!geoOk ? null : {equip:d.equip, depth:Math.round(trueDepth), rel:techRel, tooDeep})};
+      geoConfirmed:geoOk, techDetail: (!geoOk ? null : {equip:d.equip, depth:Math.round(trueDepth), rel:techRel, tooDeep})};
     b.el?.classList.add('dry-hole');
     if(!G.simple && !isFrac){ const hk = (progRes && progRes.lost) || !techOk ? ['forage', TR('incident ou échec technique du matériel','technical incident or equipment failure'), 'technical incident or equipment failure'] : labMissed ? ['logs', TR('mauvais horizon visé','wrong horizon targeted'), 'wrong horizon targeted'] : ({ 'piège':['cards', TR('piège absent ou trop petit','missing or too small trap'), 'missing or too small trap'], 'couverture':['faille', TR('couverture qui fuit','leaking seal'), 'leaking seal'], 'réservoir':['lames', TR('roche trop fermée pour couler','rock too tight to flow'), 'rock too tight to flow'], 'charge':['rockeval', TR('charge insuffisante en hydrocarbures','insufficient hydrocarbon charge'), 'insufficient hydrocarbon charge'] })[limitingFactor]; if(hk) G.mgHint = { key:hk[0], cause:hk[1], causeEn:hk[2], x:b.x, y:b.y }; }
     const why = (progRes && progRes.lost) ? TR('incident de forage','drilling incident') : !geoOk ? (isFrac ? FRAC_WHY()[sh.why] : TR('aucun HC (puits sec)','no HC (dry hole)')) : TR('échec technique','technical failure');
