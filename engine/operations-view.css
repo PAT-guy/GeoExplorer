@@ -272,3 +272,17 @@
 }
 .operations-forecast-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .operations-legend [data-ops-status="maintenance"]::before { content: 'Ⅱ'; color: #e8bf82; }
+.operations-lesson {
+  margin-block: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #587b76;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: .85rem;
+}
+.operations-lesson summary { cursor: pointer; font-weight: 600; }
+.operations-lesson dl { display: block; margin: 8px 0 0; }
+.operations-lesson dt { margin-top: 6px; font-weight: 600; text-align: start; color: var(--text); }
+.operations-lesson dd { margin: 2px 0 0; text-align: start; }
+.operations-lesson .btn { margin-top: 8px; }

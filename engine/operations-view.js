@@ -759,6 +759,15 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       row.prepend(label);
     }
     sectionPanel.querySelector('[data-ops-section-table]').replaceChildren(table);
+    const guidance=sectionPanel.querySelector('[data-ops-section-guidance]');
+    guidance.replaceChildren(lesson('section',translate('Lire les preuves sur la coupe','Read the evidence on the section'),[
+      [observation,translate('Les diagraphies documentent la colonne traversée. La sismique estime la profondeur des horizons.',
+        'Well logs document the drilled column. Seismic surveys estimate horizon depths.')],
+      [cause,translate('Un saut de profondeur peut signaler une faille. Le diagnostic utilise le saut et la précision des mesures voisines.',
+        'A depth step can indicate a fault. Interpretation uses the size of the step and the precision of neighbouring measurements.')],
+      [check,translate('Affiche les bandes d’incertitude, puis consulte la source de chaque pointé dans les valeurs par bloc.',
+        'Show the uncertainty bands, then check the source of each pick in the block values.')],
+    ]));
     paintSection();
   }
 
@@ -838,8 +847,111 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const volumeRate = translate('bbl/mois','bbl/month');
   const formatDecimal = new Intl.NumberFormat(translate('fr-FR','en-US'),{maximumFractionDigits:2}).format;
 
+  const openLessons = new Set();
+
+  function lesson(key,topic,rows,actions=[]){
+    const panel=document.createElement('details');
+    panel.className='operations-lesson';
+    panel.dataset.opsLesson=key;
+    panel.open=openLessons.has(key);
+    panel.addEventListener('toggle',()=>{
+      if(!panel.isConnected) return;
+      if(panel.open) openLessons.add(key);
+      else openLessons.delete(key);
+    });
+    const title=document.createElement('summary');
+    title.textContent=translate(`Comprendre · ${topic}`,`Understand · ${topic}`);
+    const explanations=document.createElement('dl');
+    for(const [label,text] of rows){
+      const term=document.createElement('dt'), definition=document.createElement('dd');
+      term.textContent=label;
+      definition.textContent=text;
+      explanations.append(term,definition);
+    }
+    panel.append(title,explanations);
+    for(const [label,run] of actions){
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='btn';
+      button.textContent=label;
+      button.onclick=run;
+      panel.append(button);
+    }
+    return panel;
+  }
+
+  const observation = translate('Constat','Observation');
+  const cause = translate('Cause ou interprétation','Cause or interpretation');
+  const impact = translate('Conséquence','Effect');
+  const check = translate('À vérifier','What to check');
+
+  function showMode(value){
+    mode.value=value;
+    render();
+    mode.focus({preventScroll:true});
+  }
+
+  function wellLesson(well){
+    const detail=well.diagnostic;
+    if(detail.incident>0 || detail.strike>0 || detail.storm>0 || well.equipment?.offline){
+      const reason=detail.incident>0 ? translate('Une éruption met le puits à l’arrêt.',
+        'A blowout has shut down the well.') : detail.strike>0 ? translate('Une grève interrompt la production du champ.',
+        'A strike has stopped field production.') : detail.storm>0 ? translate('Une tempête interrompt le travail en mer.',
+        'A storm has stopped offshore operations.') : translate('Un remplacement d’équipement est en cours.',
+        'Equipment replacement is in progress.');
+      return lesson('outage',translate('Arrêt de production','Production shutdown'),[
+        [observation,reason],
+        [impact,translate('Pendant l’arrêt, le débit du puits est nul et les charges fixes restent dues.',
+          'During the shutdown the well has zero flow and fixed costs still apply.')],
+        [check,translate('Le tableau de bord permet de rapprocher l’arrêt des volumes enregistrés.',
+          'Use the dashboard to compare the interruption with recorded volumes.')],
+      ],[[labels.dashboard,()=>showMode('dashboard')]]);
+    }
+    const flow=well.flow;
+    const waterShare=flow?.waterBbl!=null && flow.handledBbl>0 ?
+      flow.waterBbl/(flow.waterBbl+flow.handledBbl) : null;
+    if(waterShare!=null && flow.previousWaterShare!=null && waterShare-flow.previousWaterShare>=.05){
+      return lesson('water',translate('Part d’eau en hausse','Rising water share'),[
+        [observation,translate(
+          `La part d’eau du liquide traité passe de ${percent(flow.previousWaterShare)} à ${percent(waterShare)} sur deux mois consécutifs renseignés.`,
+          `Water share in handled liquids rose from ${percent(flow.previousWaterShare)} to ${percent(waterShare)} over two consecutive recorded months.`)],
+        [cause,translate('Une percée d’eau ou un recul du débit de brut peuvent augmenter cette part. Compare les volumes avant d’attribuer la hausse à un mécanisme.',
+          'Water breakthrough or a drop in crude rate can raise this share. Compare volumes before attributing the rise to a mechanism.')],
+        [impact,translate('À débit de brut égal, plus d’eau mobilise davantage de capacité de traitement.',
+          'At the same crude rate, more water takes up more processing capacity.')],
+        [check,translate('Vérifie la charge des installations et la filière facturée pour l’eau.',
+          'Check facility load and the billed route for produced water.')],
+      ],[[labels.facilities,()=>showMode('facilities')]]);
+    }
+    if(detail.curtailed>0){
+      return lesson('capacity',translate('Débit bridé','Curtailment'),[
+        [observation,translate(`${percent(detail.curtailed)} du débit primaire est différé par les limites à terre.`,
+          `Onshore capacity limits defer ${percent(detail.curtailed)} of primary flow.`)],
+        [cause,translate('Le traitement reçoit du brut et de l’eau. La capacité d’export porte sur le brut.',
+          'Processing handles both crude and water. Export capacity applies to crude.')],
+        [impact,translate('Le brut différé entre en stock. Une partie peut être reprise si de la capacité se libère.',
+          'Deferred crude enters storage. Some can be released when capacity becomes available.')],
+        [check,translate('Compare les deux plafonds et le coût d’un agrandissement dans Installations.',
+          'Compare both limits and the cost of expansion in Facilities.')],
+      ]);
+    }
+    if(well.equipment?.factor<1){
+      return lesson('wear',translate('Usure de l’équipement','Equipment wear'),[
+        [observation,translate('L’équipement réduit le débit primaire disponible.',
+          'Equipment condition limits available primary flow.')],
+        [cause,translate('Le facteur d’usure suit les mois de production. L’entretien ralentit son évolution.',
+          'Wear follows producing months. Preventive service slows its progression.')],
+        [impact,translate('Un remplacement rétablit le facteur de débit et immobilise le puits pendant un mois.',
+          'Replacement restores the flow factor and takes the well offline for one month.')],
+        [check,translate('Compare la perte de débit, le coût de remplacement et le mois d’arrêt avant de programmer le chantier.',
+          'Compare lost throughput, replacement cost and downtime before scheduling the work.')],
+      ]);
+    }
+    return null;
+  }
+
   function renderDiagnostic(well){
-    const signature = JSON.stringify([well?.blockId,well?.diagnostic,well?.service,well?.equipment]);
+    const signature = JSON.stringify([well?.blockId,well?.diagnostic,well?.service,well?.equipment,well?.flow]);
     diagnostic.hidden = !well?.diagnostic;
     if(signature===diagnosticSignature) return;
     diagnosticSignature=signature;
@@ -870,7 +982,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       append('h4',translate('Diagnostic et interventions','Diagnostics and interventions'));
     }
     for(const text of messages) append('p',text);
-    if(detail.curtailed>0) action(labels.facilities,()=>{ mode.value='facilities'; render(); });
+    const explanation = wellLesson(well);
+    if(explanation) diagnostic.append(explanation);
+    if(detail.curtailed>0) action(labels.facilities,()=>showMode('facilities'));
     if(detail.pressureScenario){
       const scenario=detail.pressureScenario;
       append('p',translate(
@@ -1103,6 +1217,15 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
             `Gross change after transport · ${quantity(grossAfterTransport,'$/month')}. Cash after purchase · ${quantity(afterPurchase,'$')}.`)));
         }
       };
+      if(oil.factor<1){
+        facilityPanel.append(lesson('field-capacity',translate('Goulot d’étranglement','Bottleneck'),[
+          [observation,status],
+          [cause,translate('Le premier plafond atteint limite toute la chaîne de brut à terre.',
+            'The first limit reached constrains the whole onshore crude chain.')],
+          [check,translate('Compare le débit supplémentaire de chaque projet. Si les deux étapes saturent, une seule extension peut laisser l’autre saturée.',
+            'Compare each project’s extra throughput. If both stages are saturated, expanding just one can leave the other saturated.')],
+        ]));
+      }
       const processingCard = load(translate('Séparation et traitement','Separation and processing'),oil.liquid,oil.procCap,
         translate('bbl de liquide/mois','bbl liquid/month'));
       scenario(processingCard,oil.nextProcessingFactor,oil.upgradeProcessing,oil.routeCost);

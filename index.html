@@ -6140,6 +6140,10 @@ function recordFlows(w,econ,b,oilRoute){
   }
   ledger.oilBbl+=flow.oilBbl;
   ledger.gasMcf+=flow.gasMcf;
+  const prior=ledger.last;
+  if(prior?.month===G.month-1 && Number.isFinite(prior.waterBbl) && prior.crudeHandledBbl>0){
+    flow.previousWaterShare=prior.waterBbl/(prior.waterBbl+prior.crudeHandledBbl);
+  }
   ledger.last=flow;
   if(flow.oilBbl>0 || flow.gasMcf>0){
     (ledger.series ??= []).push([G.month,flow.oilBbl,flow.gasMcf]);
@@ -20735,6 +20739,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         </div>
         <p data-ops-section-caption></p>
         <p data-ops-section-features hidden></p>
+        <div data-ops-section-guidance></div>
         <canvas aria-hidden="true"></canvas>
         <details class="operations-section-values">
           <summary data-ops-label="sectionValues"></summary>

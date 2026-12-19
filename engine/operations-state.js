@@ -34,7 +34,8 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
         depth:well.drain.depth,azimuth:finite(well.drain.azimuth),length:finite(well.drain.length),
       } : null,
       flow:detail ? {
-        waterBbl:finite(detail.waterBbl),associatedGasMcf:finite(detail.associatedGasMcf),
+        waterBbl:finite(detail.waterBbl),previousWaterShare:finite(detail.previousWaterShare),
+        associatedGasMcf:finite(detail.associatedGasMcf),
         handledBbl:finite(detail.crudeHandledBbl),deferredBbl:finite(detail.crudeDeferredBbl),
         attributedOpex:finite(detail.attributedOpex),
       } : null,
