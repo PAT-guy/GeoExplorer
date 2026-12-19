@@ -75,7 +75,7 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
     id:pad.id, blockId:pad.blockId, readyMonth:finite(pad.ready), offshore:!!pad.offshore,
   }));
   return {
-    month, running:game.speed>0 && !game.paused, cells, wells, drilling, pads, budget:finite(game.budget),
+    month, basin:game.basinType, running:game.speed>0 && !game.paused, cells, wells, drilling, pads, budget:finite(game.budget),
     selectedBlockId:knownIds.has(selectedId) ? selectedId : null,
   };
 }

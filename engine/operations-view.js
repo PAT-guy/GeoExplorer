@@ -9,6 +9,8 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const depthLegend = dialog.querySelector('.operations-depth-legend');
   const volumeButton = depthLegend.querySelector('[data-ops-label="volume"]');
   const fieldLegend = dialog.querySelector('.operations-legend');
+  const gridButton = fieldLegend.querySelector('[data-ops-label="grid"]');
+  let showGrid = true;
   const sectionPanel = dialog.querySelector('.operations-section');
   const sectionAxis = sectionPanel.querySelector('select');
   const sectionCanvas = sectionPanel.querySelector('canvas');
@@ -55,6 +57,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     zoomIn:translate('Agrandir','Zoom in'),
     zoomOut:translate('Réduire','Zoom out'),
     reset:translate('Vue générale','Fit field'),
+    grid:translate('Grille','Grid'),
     camera:translate('Carte du champ. Flèches pour déplacer, plus et moins pour zoomer, 0 pour recadrer.',
       'Field map. Arrow keys pan, plus and minus zoom, 0 fits the field.'),
     blowout:statusText('blowout'),
@@ -202,8 +205,21 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     ctx.restore();
   }
 
-  const surfaceColors = ['#7a8965','#758462','#798763','#71825f','#768963'];
-  const waterColors = ['#326170','#315e6e','#305d6b','#336372'];
+  const temperate = {
+    land:['#7a8965','#758462','#798763','#71825f','#768963'],
+    sea:['#326170','#315e6e','#305d6b','#336372'],
+    shore:'#ceba81', soil:'#50513d', detail:'#d5d7983b',
+  };
+  const landscapes = {
+    paris:{...temperate, land:['#788664','#81895f','#87946b','#78855c','#929269']},
+    permian:{...temperate, land:['#a68b66','#a18e66','#af946b','#a08861'],
+      shore:'#ddbd8b',soil:'#6e5743',detail:'#d7b38466'},
+    aquitaine:{...temperate, land:['#657d59','#72825d','#7a8b61','#6b7c55'],soil:'#454e3b'},
+    north_sea:{...temperate, land:['#718477','#748679','#768475','#687e71'],
+      sea:['#365663','#345767','#375b69','#335864'],shore:'#bab493',soil:'#45534b'},
+    gulf_coast:{...temperate, land:['#7c9065','#81916b','#6d875e','#738863'],
+      sea:['#33696e','#306571','#316571','#347075'],shore:'#d5c49b',soil:'#4b5541'},
+  };
   const tileCorners = [[0,-1],[1,0],[0,1],[-1,0]];
   const edgeNeighbors = [[0,-1],[1,0],[0,1],[-1,0]];
 
@@ -217,7 +233,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     return {points,neighbors};
   }
 
-  function drawSurface(tile,grid){
+  function drawSurface(tile,grid,landscape){
     const {x,y,a,b,offshore,id} = tile;
     const {points,neighbors} = surfaceEdges(tile,grid);
     const thickness = Math.min(13,a*.29);
@@ -225,13 +241,13 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       if(neighbors[i]) continue;
       const p = points[i], q = points[i+1];
       polygon([p,q,[q[0],q[1]+thickness],[p[0],p[1]+thickness]],
-        offshore ? (i===1 ? '#234552' : '#1f3a46') : (i===1 ? '#53533e' : '#414b3a'));
+        offshore ? (i===1 ? '#234552' : '#1f3a46') : landscape.soil);
       if(!offshore){
         const depth = thickness*.28;
         polygon([p,q,[q[0],q[1]+depth],[p[0],p[1]+depth]],i===1 ? '#697454' : '#59664d');
       }
     }
-    const palette = offshore ? waterColors : surfaceColors;
+    const palette = offshore ? landscape.sea : landscape.land;
     polygon(points,palette[(id*37+Math.floor(id/3))%palette.length]);
     ctx.save();
     ctx.clip();
@@ -248,7 +264,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         ctx.ellipse(px,py,a*(.10+i*.019),b*.037,0,.2,2.8);
         ctx.stroke();
       } else {
-        ctx.fillStyle = ['#c5c58a26','#405b431f','#8d805732','#dde4ae16','#425f4226'][i];
+        ctx.fillStyle = [landscape.detail,'#405b431f','#8d805732','#dde4ae16','#425f4226'][i];
         ctx.beginPath();
         ctx.ellipse(px,py,a*size,b*(.07+size*.36),-.18+u*.36,0,Math.PI*2);
         ctx.fill();
@@ -261,8 +277,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       if(coast){
         const inset = offshore ? .19 : .26;
         polygon([[x0,y0],[x1,y1],[x1+(x-x1)*inset,y1+(y-y1)*inset],
-          [x0+(x-x0)*inset,y0+(y-y0)*inset]],offshore ? '#66aaaa7a' : '#ceba81');
+          [x0+(x-x0)*inset,y0+(y-y0)*inset]],offshore ? '#66aaaa7a' : landscape.shore);
       }
+      if(!coast && neighbors[i] && !showGrid) continue;
       ctx.strokeStyle = coast ? '#d3c99e' : offshore ? '#9bdddb20' : '#e1e9be34';
       ctx.lineWidth = coast ? 1 : .65;
       ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
@@ -336,11 +353,12 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       return {id:cell.id,u,v,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
     }).sort((u,v)=>u.base-v.base);
     const grid = new Map(tiles.map(tile=>[`${tile.u},${tile.v}`,tile]));
+    const landscape = Object.hasOwn(landscapes,state.basin) ? landscapes[state.basin] : temperate;
     const sectionIds = new Set(sectionCells.map(cell=>cell.id));
     for(const tile of tiles){
       const {x,y,id} = tile;
       if(!showDepth){
-        drawSurface(tile,grid);
+        drawSurface(tile,grid,landscape);
         if(id===state.selectedBlockId){
           polygon(surfaceCorners(tile),'#f3d09c26');
           ctx.strokeStyle = '#ffe0a6';
@@ -959,23 +977,66 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     }
     if(f.lastFlows){
       const flow=f.lastFlows;
-      const measured=[
-        [translate('Brut traité à terre','Onshore crude handled'),flow.handledBbl,'bbl'],
-        [translate('Brut différé à terre','Onshore crude deferred'),flow.deferredBbl,'bbl'],
-        [translate('Eau produite','Produced water'),flow.waterBbl,'bbl'],
-        [translate('Gaz associé vendu','Associated gas sold'),flow.gasSold,'Mcf'],
-        [translate('Gaz associé brûlé','Associated gas flared'),flow.gasFlared,'Mcf'],
-        [translate('Gaz associé réinjecté','Associated gas reinjected'),flow.gasReinjected,'Mcf'],
-      ];
-      const recorded=element('section','operations-facility-card');
+      const recorded=element('section','operations-flow-network');
       recorded.append(element('h4',null,translate(
-        `Flux enregistrés au mois ${format(flow.month)}`,`Recorded flows in month ${format(flow.month)}`)));
-      const list=element('dl','operations-flow-values');
-      for(const [name,value,unit] of measured){
-        if(!Number.isFinite(value)) continue;
-        list.append(element('dt',null,name),element('dd',null,quantity(value,unit)));
+        `Circulation au mois ${format(flow.month)}`,`Flow in month ${format(flow.month)}`)),
+        element('p',null,translate('Schéma des flux enregistrés à l’échelle du champ.',
+          'Schematic of recorded field-level flows.')));
+      const fluids=element('div','operations-flow-lanes');
+      function lane(theme,title,origin,unit,branches){
+        const known=branches.filter(([,volume])=>Number.isFinite(volume));
+        if(!known.length) return;
+        const section=element('section','operations-flow-lane '+theme);
+        section.append(element('h5',null,title),element('p','operations-flow-origin',origin));
+        const values=element('dl','operations-flow-values');
+        const total=known.reduce((sum,[,volume])=>sum+volume,0);
+        for(const [name,volume] of known){
+          const label=element('dt',null,name), amount=element('dd',null,quantity(volume,unit));
+          label.style.setProperty('--flow-share',total>0 ? `${100*volume/total}%` : '0%');
+          values.append(label,amount);
+        }
+        section.append(values);
+        fluids.append(section);
+        return section;
       }
-      recorded.append(list);
+      const crude=lane('crude',translate('Brut','Crude'),translate('Production à terre','Onshore production'),'bbl',[
+        [translate('Vers le traitement','To processing'),flow.handledBbl],
+        [translate('Vers le stock différé','To deferred stock'),flow.deferredBbl],
+      ]);
+      if(crude && flow.deferredStock){
+        const {opening,released,lost,closing}=flow.deferredStock;
+        const reconciliation=element('details','operations-flow-reconciliation');
+        reconciliation.append(element('summary',null,translate('Bilan du stock différé','Deferred stock balance')));
+        const values=element('dl','operations-flow-values');
+        for(const [label,value] of [
+          [translate('À l’ouverture','Opening stock'),opening],
+          [translate('Nouvel apport','New inflow'),flow.deferredBbl],
+          [translate('Repris et vendu','Released and sold'),released],
+          [translate('Perdu au-delà de la capacité','Lost above capacity'),lost],
+          [translate('En fin de mois','Closing stock'),closing],
+        ]) values.append(element('dt',null,label),element('dd',null,quantity(value,'bbl')));
+        reconciliation.append(values);
+        crude.append(reconciliation);
+      }
+      const routes=flow.waterByRoute;
+      const waterBranches=routes ? [
+        [translate('Évacuation par camion','Truck disposal'),routes.truck],
+        [translate('Injection des eaux usées','Disposal injection'),routes.swd],
+        [translate('Recyclage','Recycling'),routes.recycle],
+        [translate('Traitement en mer','Offshore treatment'),routes.offshore],
+        [translate('Maintien de pression','Pressure support'),routes.pressure],
+      ].filter(([,volume])=>volume>0) : [];
+      lane('water',translate('Eau','Water'),waterBranches.length ?
+        translate(`Filières facturées · ${quantity(flow.waterBbl,'bbl')}`,
+          `Billed routes · ${quantity(flow.waterBbl,'bbl')}`) :
+        translate('Puits producteurs','Producing wells'),'bbl',waterBranches.length ? waterBranches :
+        [[translate('Eau produite','Produced water'),flow.waterBbl]]);
+      lane('gas',translate('Gaz','Gas'),translate('Gaz associé','Associated gas'),'Mcf',[
+        [translate('Vers la vente','To sales'),flow.gasSold],
+        [translate('Vers la torchère','To flare'),flow.gasFlared],
+        [translate('Vers la réinjection','To reinjection'),flow.gasReinjected],
+      ]);
+      recorded.append(fluids);
       facilityPanel.append(recorded);
     }
     facilityPanel.append(grid);
@@ -1034,6 +1095,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       openVolume(state.volumeZone);
     } : null;
     fieldLegend.hidden = showDashboard;
+    gridButton.parentElement.hidden = structure;
     ramp.hidden = !depths.length;
     if(depths.length){
       ramp.querySelector('[data-ops-depth-min]').textContent = depthText(range.min);
@@ -1154,6 +1216,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   dialog.querySelector('[data-ops-label="zoomIn"]').onclick = () => { setZoom(zoom*1.25); redrawMap(); };
   dialog.querySelector('[data-ops-label="zoomOut"]').onclick = () => { setZoom(zoom/1.25); redrawMap(); };
   dialog.querySelector('[data-ops-label="reset"]').onclick = fit;
+  gridButton.onclick = ()=>{
+    showGrid = !showGrid;
+    gridButton.setAttribute('aria-pressed',String(showGrid));
+    redrawMap();
+  };
   mode.onchange = render;
   picker.onchange = () => {
     const id = picker.value==='' ? null : Number(picker.value);

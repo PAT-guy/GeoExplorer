@@ -5966,7 +5966,11 @@ function operationsFacilities(){
     stock:G.financeMode ? {volume:G.stock,capacity:G.stockMax} : null,
     freeBuild:G.mode==='sandbox',
     oilPrice:G.price,
-    lastFlows:G.lastOperationsFlows?.month===G.month ? {...G.lastOperationsFlows} : null,
+    lastFlows:G.lastOperationsFlows?.month===G.month ? {
+      ...G.lastOperationsFlows,
+      deferredStock:G.lastOperationsFlows.deferredStock ? {...G.lastOperationsFlows.deferredStock} : null,
+      waterByRoute:G.lastOperationsFlows.waterByRoute ? {...G.lastOperationsFlows.waterByRoute} : null,
+    } : null,
   };
 }
 function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,sectionAxis=null){
@@ -7092,10 +7096,15 @@ function wellBsw(w){
   return base + (bswAt({ ...w.wp, tb: w.wp.tb*MAINT_BSW.tbShrink, bmax: Math.min(0.95, w.wp.bmax + MAINT_BSW.bmaxAdd) }, t) - base)*k;
 }
 const bswToWor = (f, gas) => f<=0 ? 0 : f/(1-f) * (gas ? WATER.gasBblPerMcf : 1);
+function waterRoute(w, state){
+  if(w.offshore) return 'offshore';
+  if(w.maint) return 'pressure';
+  const st = state ?? waterState();
+  return st.mode==='swd' && st.swd ? 'swd' : st.mode==='recycle' && st.plant ? 'recycle' : 'truck';
+}
 function waterUnit(w, state){
-  if(w.maint && !w.offshore) return MAINT.inject;
-  if(w.offshore) return WATER.offshore; const st = state ?? waterState();
-  return st.mode==='swd' && st.swd ? WATER.swd : st.mode==='recycle' && st.plant ? WATER.recycle : WATER.truck;
+  const route=waterRoute(w,state);
+  return route==='pressure' ? MAINT.inject : WATER[route];
 }
 // Ce que le joueur peut prévoir d'un puits à forer : a priori régional, affiné par les puits déjà forés à moins de 3,5 blocs (leur BSW et leur percée sont connus)
 function waterPrior(b, isFrac){
@@ -7762,6 +7771,7 @@ function monthTick(){
 
   let waterAll = 0, waterOn = 0, defOil = 0, soldOil = 0, soldLiquid = 0, pfNum = 0;
   let gasSold = 0, gasFlared = 0, gasReinjected = 0;
+  const waterByRoute = {truck:0,swd:0,recycle:0,offshore:0,pressure:0};
   G._infraLock = null; G._infraDpLock = null; if(infraState()){ G._infraLock = infraFactor(); G._infraDpLock = G._infraF ? G._infraF.dp : 0; }
   G.wells.forEach(w=>{
     // Blowout : puits à l'arrêt pendant blowoutMonthsLeft mois (pas de
@@ -7830,7 +7840,11 @@ function monthTick(){
       revenue+=econ.revenue*taxMult*wi;
     }
     opex += econ.opex * (w.wi ?? 1);
-    if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
+    if(econ.waterBbl>0){
+      waterAll += econ.waterBbl;
+      if(!w.offshore) waterOn += econ.waterBbl;
+      waterByRoute[waterRoute(w)] += econ.waterBbl;
+    }
     if(G.advOn){ const os = G.ops || (G.ops = { water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water += econ.waterCost||0; os.transport += econ.transport||0; os.flare += econ.fluidCost||0; os.gasRev += econ.gasRev||0; }
     if(econ.curt!==undefined && econ.transport!==undefined && infraCounts(w)){ defOil += econ.deferred||0; soldOil += econ.prodEffective; soldLiquid += econ.prodEffective + econ.waterBbl; pfNum += (econ.pf||1)*econ.prodEffective; }
     if(econ.assocMcf>0){
@@ -7859,11 +7873,31 @@ function monthTick(){
   });
 
   G._infraLock = null;
-  { const ist = infraState();   // la production bridée est différée, pas perdue : stock plafonné, vendu quand la capacité se libère, avec un coût de stockage
-    if(ist){ const r = infraRoute(ist), cap = INFRA.backlogMonths*r.cap; ist.backlog = (ist.backlog||0) + defOil; if(ist.backlog > cap){ ist.lostBbl = (ist.lostBbl||0) + ist.backlog - cap; ist.backlog = cap; }
-      if(!strikeActive){ const spare = Math.max(0, Math.min(r.cap - soldOil, INFRA.procCap[ist.proc] - soldLiquid)), rel = Math.min(ist.backlog, spare);
-        if(rel > 0){ ist.backlog -= rel; ist.releasedBbl = (ist.releasedBbl||0) + rel; revenue += rel*G.price*(soldOil>0 ? pfNum/soldOil : 1)*(1-infraDp())*taxMult; opex += rel*r.cost; } }
-      opex += ist.backlog*INFRA.holdCost; if(G.ops) G.ops.hold += ist.backlog*INFRA.holdCost; } }
+  let deferredStock = null;
+  const ist = infraState();
+  if(ist){
+    const route = infraRoute(ist);
+    const capacity = INFRA.backlogMonths*route.cap;
+    const opening = ist.backlog || 0;
+    const incoming = opening+defOil;
+    const lost = Math.max(0,incoming-capacity);
+    ist.backlog = Math.min(incoming,capacity);
+    if(lost>0) ist.lostBbl = (ist.lostBbl || 0)+lost;
+    let released = 0;
+    if(!strikeActive){
+      const spare = Math.max(0,Math.min(route.cap-soldOil,INFRA.procCap[ist.proc]-soldLiquid));
+      released = Math.min(ist.backlog,spare);
+      if(released>0){
+        ist.backlog -= released;
+        ist.releasedBbl = (ist.releasedBbl || 0)+released;
+        revenue += released*G.price*(soldOil>0 ? pfNum/soldOil : 1)*(1-infraDp())*taxMult;
+        opex += released*route.cost;
+      }
+    }
+    opex += ist.backlog*INFRA.holdCost;
+    if(G.ops) G.ops.hold += ist.backlog*INFRA.holdCost;
+    deferredStock = {opening,released,lost,closing:ist.backlog};
+  }
   { const st = waterState(); st.total += waterAll; st.month = waterAll;
     if(st.mode==='recycle' && st.plant && waterOn>0){ st.pool += waterOn; if(st.pool > WATER.poolCap){ const ex = st.pool - WATER.poolCap; st.pool = WATER.poolCap; opex += ex*(WATER.truck - WATER.recycle); } } }
   if(strikeActive){
@@ -7911,8 +7945,8 @@ function monthTick(){
   G.lastOpex = opex;
   G.lastLoanPayment = loanPayments;
   if(G.infraOn || G.advOn){
-    G.lastOperationsFlows={month:G.month,waterBbl:waterAll,gasSold,gasFlared,gasReinjected,
-      handledBbl:G.infraOn ? soldOil : null,deferredBbl:G.infraOn ? defOil : null};
+    G.lastOperationsFlows={month:G.month,waterBbl:waterAll,waterByRoute,gasSold,gasFlared,gasReinjected,
+      handledBbl:G.infraOn ? soldOil : null,deferredBbl:G.infraOn ? defOil : null,deferredStock};
   }
   G.history.push({month:G.month, budget:G.budget, price:G.price, cf:net, revenue, opex, loanPayments, serviceCost});
   if(G.history.length>120) G.history.shift();
@@ -20571,6 +20605,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         <li data-ops-label="depleted" data-ops-status="depleted" hidden></li>
         <li data-ops-label="pad" hidden></li>
         <li data-ops-label="satellite" hidden></li>
+        <li class="operations-grid-option"><button type="button" class="btn" aria-pressed="true" data-ops-label="grid"></button></li>
       </ul>
       <section class="operations-facilities" aria-label="Installations" hidden></section>
       <section class="operations-dashboard" aria-labelledby="operationsDashboardTitle" hidden>
