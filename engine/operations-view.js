@@ -1,6 +1,9 @@
 function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage, openWell}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
+  const terrain = document.createElement('canvas');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let animation = 0;
   const picker = dialog.querySelector('#operationsPicker');
   const mode = dialog.querySelector('#operationsMode');
   const depthLegend = dialog.querySelector('.operations-depth-legend');
@@ -23,6 +26,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const statusText = status => ({
     producing:translate('En production','Producing'),
     drilling:translate('En forage','Drilling'),
+    awaiting:translate('En attente d’appareil','Waiting for rig'),
     blowout:translate('Incident','Incident'),
     shut:translate('À l’arrêt','Shut in'),
     closed:translate('Fermé','Closed'),
@@ -31,6 +35,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const symbols = {
     producing:['#85dfb3','pump'],
     drilling:['#f6bc73','derrick'],
+    awaiting:['#f6bc73','…'],
     blowout:['#ffaca0','!'],
     shut:['#d4dcdc','Ⅱ'],
     closed:['#d4dcdc','×'],
@@ -52,6 +57,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     picker:translate('Puits et forages','Wells and drilling'),
     producing:statusText('producing'),
     drilling:statusText('drilling'),
+    awaiting:statusText('awaiting'),
     mode:translate('Vue','View'),
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
@@ -117,7 +123,75 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     }
   }
 
+  function polygon(points,color){
+    ctx.beginPath();
+    points.forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function deck(offshore,ready){
+    if(offshore){
+      polygon([[-.8,-.25],[-.65,-.25],[-.65,.42],[-.8,.49]],'#74868d');
+      polygon([[.58,-.2],[.73,-.28],[.73,.35],[.58,.44]],'#74868d');
+      polygon([[-.08,.22],[.08,.22],[.08,.84],[-.08,.76]],'#a1aeb0');
+    }
+    const tone = ready ? '#ab8d62' : '#817c70';
+    polygon([[-1,-.25],[0,.25],[0,.51],[-1,.01]],tone);
+    polygon([[0,.25],[1,-.25],[1,.01],[0,.51]],'#625e52');
+    polygon([[-1,-.25],[0,-.75],[1,-.25],[0,.25]],ready ? '#d9ac72' : '#aca497');
+  }
+
+  function drawEquipment(tile,site,pad,radius,time){
+    const drilling = site?.status==='drilling';
+    const ready = pad ? pad.ready : site && !['awaiting','closed','depleted'].includes(site.status);
+    const offshore = tile.offshore;
+    const activity = time && site?.moving ? Math.sin(time/240) : 0;
+    ctx.save();
+    ctx.translate(tile.x,tile.y);
+    ctx.scale(radius,radius);
+    deck(offshore,ready);
+    if(drilling){
+      ctx.strokeStyle = '#f6bc73';
+      ctx.lineWidth = .13;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-.62,-.28); ctx.lineTo(-.16,-2.16); ctx.lineTo(.13,-2.16); ctx.lineTo(.62,-.28);
+      ctx.moveTo(-.62,-.28); ctx.lineTo(.4,-1.11); ctx.lineTo(-.39,-1.11); ctx.lineTo(.62,-.28);
+      ctx.stroke();
+      ctx.strokeStyle = '#edf0df';
+      ctx.beginPath();
+      ctx.moveTo(0,-2.12); ctx.lineTo(0,-.42-.35*(time ? Math.sin(time/210)**2 : 0));
+      ctx.stroke();
+    } else if(site?.status==='producing' && !site.isGas && !offshore){
+      polygon([[-.4,-.23],[-.05,-1.1],[.24,-1.1],[.52,-.23]],'#719e9c');
+      ctx.translate(.11,-1.12);
+      ctx.rotate(activity*.25);
+      polygon([[-.92,-.13],[.58,-.18],[.81,-.03],[.72,.23],[-.9,.05]],'#99d7ba');
+    } else if(site?.status==='producing' || site?.status==='shut'){
+      polygon([[-.48,-.4],[-.34,-.88],[.48,-.57],[.45,-.22]],'#5b8b8b');
+      polygon([[-.34,-.88],[.03,-1.08],[.64,-.77],[.48,-.57]],'#93c3bd');
+      polygon([[.48,-.57],[.64,-.77],[.61,-.42],[.45,-.22]],'#476c77');
+      if(site.reinjectsGas){
+        ctx.strokeStyle = '#8ed6ff';
+        ctx.lineWidth = .15;
+        ctx.beginPath();
+        ctx.moveTo(-.62,-.3); ctx.lineTo(-.62,-.87); ctx.lineTo(-.34,-1.02);
+        ctx.stroke();
+      }
+      if(site.moving){
+        ctx.fillStyle = '#b2ecbd';
+        ctx.globalAlpha = .68+activity*.28;
+        ctx.fillRect(.31,-.57,.14,.12);
+      }
+    }
+    ctx.restore();
+  }
+
   function draw(state, sites, depthRange, showFacilities){
+    cancelAnimationFrame(animation);
+    if(!dialog.open) return;
     const showDepth = !!depthRange;
     const w = scene.clientWidth, h = scene.clientHeight, dpr = window.devicePixelRatio || 1;
     if(!w || !h) return;
@@ -191,6 +265,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         ctx.stroke();
       }
     }
+    const padsByBlock = new Map(state.pads.map(pad=>[pad.blockId,{
+      ready:pad.readyMonth!=null && pad.readyMonth<=state.month,
+    }]));
     if(showFacilities){
       const locations = new Map(tiles.map(tile=>[tile.id,tile]));
       const pads = new Map(state.pads.map(pad=>[pad.id,pad]));
@@ -207,37 +284,64 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      for(const pad of pads.values()){
-        const tile = locations.get(pad.blockId);
-        if(!tile) continue;
-        ctx.fillStyle = pad.readyMonth!=null && pad.readyMonth<=state.month ? '#d9ac72' : '#9d8a76';
-        ctx.strokeStyle = '#15272c';
-        ctx.fillRect(tile.x-8,tile.y-5,16,11);
-        ctx.strokeRect(tile.x-8,tile.y-5,16,11);
-      }
     }
-    const visibleStatuses = new Set([...sites.values()].map(site=>site.status));
-    for(const item of fieldLegend.querySelectorAll('[data-ops-status]')){
-      item.hidden = !visibleStatuses.has(item.dataset.opsStatus);
-    }
+    const assets = [];
     for(const tile of tiles){
       const site = sites.get(tile.id);
-      if(!site) continue;
-      const {x,y,id} = tile;
-      const radius = Math.max(7,Math.min(13,a*.41));
-      markerHits.push({id,x,y:y-10,radius:radius+3});
-      ctx.strokeStyle = '#15272c';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y-10); ctx.stroke();
-      ctx.beginPath(); ctx.arc(x,y-10,radius,0,Math.PI*2);
-      ctx.fillStyle = '#18292d'; ctx.fill(); ctx.stroke();
-      drawSymbol(x,y-10,radius,site.status);
-      if(id===state.selectedBlockId){
-        ctx.strokeStyle = '#ffe1a3';
+      const pad = padsByBlock.get(tile.id);
+      if(!site && (!pad || showDepth)) continue;
+      const radius = Math.max(7,Math.min(18,tile.a*.39));
+      if(site){
+        markerHits.push({id:tile.id,x:tile.x,y:tile.y-10,radius:radius+5});
+        if(!showDepth){
+          markerHits.push({id:tile.id,x:tile.x+radius*.85,
+            y:tile.y-radius*(site.status==='blowout' ? 1 : .65),radius:9});
+        }
+        if(!showDepth && site.status==='drilling'){
+          markerHits.push({id:tile.id,x:tile.x,y:tile.y-radius*1.65,radius});
+        }
+      }
+      assets.push({tile,site,pad,radius});
+    }
+    function paintAssets(time){
+      for(const {tile,site,pad,radius} of assets){
+        const {x,y,id} = tile;
+        if(!showDepth) drawEquipment(tile,site,pad,radius,time);
+        if(!site) continue;
+        const badge = showDepth ? Math.min(13,radius) : 7;
+        const alert = site.status==='blowout';
+        const badgeX = showDepth ? x : x+radius*.85;
+        const badgeY = showDepth ? y-10 : y-radius*(alert ? 1 : .65);
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x,y-10,radius+4,0,Math.PI*2); ctx.stroke();
+        ctx.strokeStyle = alert ? '#ffaca0' : '#15272c';
+        ctx.fillStyle = alert ? '#6d322e' : '#18292d';
+        ctx.beginPath(); ctx.arc(badgeX,badgeY,badge,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        drawSymbol(badgeX,badgeY,badge,site.status);
+        if(id===state.selectedBlockId){
+          ctx.strokeStyle = '#ffe1a3';
+          ctx.beginPath(); ctx.arc(badgeX,badgeY,badge+3,0,Math.PI*2); ctx.stroke();
+        }
       }
     }
+    const canAnimate = ()=>dialog.open && !scene.hidden && !reduceMotion.matches;
+    const moving = assets.some(({site})=>site?.moving || site?.status==='drilling');
+    if(!showDepth && state.running && moving && canAnimate()){
+      terrain.width = scene.width;
+      terrain.height = scene.height;
+      terrain.getContext('2d').drawImage(scene,0,0);
+      let lastPaint = 0;
+      const animate = now=>{
+        if(!canAnimate()) return;
+        if(now-lastPaint>=90){
+          ctx.drawImage(terrain,0,0,terrain.width,terrain.height,0,0,w,h);
+          paintAssets(now);
+          lastPaint = now;
+        }
+        animation = requestAnimationFrame(animate);
+      };
+      animation = requestAnimationFrame(animate);
+    }
+    paintAssets(0);
   }
 
   const sourceLabel = source=>({
@@ -454,12 +558,19 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     for(const action of ['rotation','zoomIn','zoomOut','reset']){
       dialog.querySelector(`[data-ops-label="${action}"]`).hidden = showDashboard;
     }
-    fieldLegend.querySelector('[data-ops-label="pad"]').hidden = !installations;
+    fieldLegend.querySelector('[data-ops-label="pad"]').hidden = structure || !state.pads.length;
     fieldLegend.querySelector('[data-ops-label="satellite"]').hidden = !installations;
     renderFacilities(state);
     const sites = new Map(state.wells.map(w=>[w.blockId,w]));
-    for(const job of state.drilling){
-      if(!sites.has(job.blockId)) sites.set(job.blockId,{...job,status:'drilling'});
+    const jobs = new Map(state.drilling.map(job=>[job.blockId,job]));
+    for(const job of jobs.values()){
+      const well = sites.get(job.blockId);
+      const status = well?.status==='blowout' ? 'blowout' : job.waiting ? 'awaiting' : 'drilling';
+      sites.set(job.blockId,{...well,...job,rigId:job.rigId ?? well?.rigId,status,moving:false});
+    }
+    const visibleStatuses = new Set([...sites.values()].map(site=>site.status));
+    for(const item of fieldLegend.querySelectorAll('[data-ops-status]')){
+      item.hidden = !visibleStatuses.has(item.dataset.opsStatus);
     }
     const depths = structure ? state.cells.flatMap(c=>c.geology?.roof ? [c.geology.roof.depth] : []) : [];
     const range = structure ? (depths.length ? {min:Math.min(...depths),max:Math.max(...depths)} : {}) : null;
@@ -476,7 +587,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const cell = state.cells.find(c=>c.id===state.selectedBlockId);
     const selected = sites.get(state.selectedBlockId);
     activeBlock = state.selectedBlockId;
-    wellButton.hidden = !selected || selected.status==='drilling';
+    wellButton.hidden = !selected || jobs.has(selected.blockId);
     const name = c => translate(`Bloc (${c.x}, ${c.y})`,`Block (${c.x}, ${c.y})`);
     const labelsById = new Map(state.cells.map(c=>[c.id,name(c)]));
     if(showDashboard) dashboard.render(labelsById,state.wells.map(well=>({
@@ -525,6 +636,11 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       data.unshift([translate('Toit du réservoir','Reservoir top'),translate('Aucune étude de profondeur','No depth surveys yet')]);
     }
     if(selected?.drilledMonth!=null) data.push([translate('Mois du forage','Drilling month'),format(selected.drilledMonth)]);
+    if(selected?.waiting && selected.readyMonth!=null){
+      data.push([translate('Appareil disponible au mois','Rig available in month'),format(selected.readyMonth)]);
+    } else if(selected?.progress!=null){
+      data.push([translate('Avancement selon le calendrier','Scheduled progress'),percent(selected.progress)]);
+    }
     if(selected?.endsMonth!=null) data.push([translate('Fin du forage','Drilling ends'),format(selected.endsMonth)]);
     if(selected?.monthsActive!=null) data.push([translate('Mois actifs','Active months'),format(selected.monthsActive)]);
     if(selected?.cost!=null) data.push([translate('Coût du forage','Drilling cost'),`${format(selected.cost)} $`]);
@@ -631,6 +747,8 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const hit = marker ?? tile;
     if(hit){ select(hit.id); render(); }
   };
+  dialog.addEventListener('close',()=>cancelAnimationFrame(animation));
+  reduceMotion.addEventListener('change',()=>redrawMap());
   new ResizeObserver(render).observe(scene);
   return {open:()=>{
     if(!dialog.open) dialog.showModal();

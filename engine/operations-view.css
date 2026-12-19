@@ -166,3 +166,6 @@
 .operations-open-well[hidden] { display: none; }
 .operations-capacity-scenario,
 [data-ops-finance-breakdown] { font-variant-numeric: tabular-nums; }
+.operations-legend [data-ops-status="producing"]::before { content: '●'; color: #85dfb3; }
+.operations-legend [data-ops-status="drilling"]::before { content: '▲'; color: #f6bc73; }
+.operations-legend [data-ops-status="awaiting"]::before { content: '…'; color: #f6bc73; }

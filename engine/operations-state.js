@@ -26,6 +26,10 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
       blockId:well.blockId,
       status:well.status,
       method:well.method,
+      isGas:!!well.isGas,
+      reinjectsGas:!!well.gasInj,
+      moving:well.status==='producing' && (well.production>0 || flow?.oilBbl>0 || flow?.gasMcf>0) &&
+        !(game.strikeMonthsLeft>0 || (well.offshore && game.stormMonthsLeft>0)),
       rigId:well.rigId ?? null,
       drilledMonth:finite(well.month),
       monthsActive:finite(well.monthsActive),
@@ -40,14 +44,23 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
       completions,
     };
   });
-  const drilling = (game.drilling ?? []).filter(job=>knownIds.has(job.blockId)).map(job=>({
-    blockId:job.blockId, method:job.method, endsMonth:finite(job.endMonth), rigId:job.rig?.id ?? null,
-  }));
+  const drilling = (game.drilling ?? []).filter(job=>knownIds.has(job.blockId)).map(job=>{
+    const startsMonth = finite(job.startMonth);
+    const endsMonth = finite(job.endMonth);
+    const readyMonth = startsMonth==null ? null : startsMonth+Math.max(0,finite(job.rigWait) ?? 0);
+    const waiting = readyMonth!=null && month<readyMonth;
+    return {
+      blockId:job.blockId, method:job.method, endsMonth, readyMonth, waiting,
+      rigId:job.rig?.id ?? null,
+      progress:readyMonth!=null && endsMonth>readyMonth ?
+        Math.max(0,Math.min(1,(month-readyMonth)/(endsMonth-readyMonth))) : null,
+    };
+  });
   const pads = (game.pads ?? []).filter(pad=>knownIds.has(pad.blockId)).map(pad=>({
     id:pad.id, blockId:pad.blockId, readyMonth:finite(pad.ready), offshore:!!pad.offshore,
   }));
   return {
-    month, cells, wells, drilling, pads, budget:finite(game.budget),
+    month, running:game.speed>0 && !game.paused, cells, wells, drilling, pads, budget:finite(game.budget),
     selectedBlockId:knownIds.has(selectedId) ? selectedId : null,
   };
 }

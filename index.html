@@ -13332,6 +13332,7 @@ function setSpeed(s){
   });
   clearInterval(gameLoopId); gameLoopId=null;
   if(!G.paused) gameLoopId=setInterval(monthTick, TICK_MS[s]||4000);
+  window.operationsView?.render();
 }
 document.getElementById('btnSpeedCycle').addEventListener('click',()=>{ const next={0:1,1:2,2:4,4:0}; setSpeed(next[G.speed] ?? 1); });
 document.getElementById('btnPause').addEventListener('click',()=>setSpeed(0));
@@ -20423,8 +20424,9 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
     <div class="operations-map">
       <canvas tabindex="0"></canvas>
       <ul class="operations-legend">
-        <li data-ops-label="producing"></li>
-        <li data-ops-label="drilling"></li>
+        <li data-ops-label="producing" data-ops-status="producing"></li>
+        <li data-ops-label="drilling" data-ops-status="drilling"></li>
+        <li data-ops-label="awaiting" data-ops-status="awaiting" hidden></li>
         <li data-ops-label="blowout" data-ops-status="blowout" hidden></li>
         <li data-ops-label="shut" data-ops-status="shut" hidden></li>
         <li data-ops-label="closed" data-ops-status="closed" hidden></li>
