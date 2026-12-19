@@ -18,7 +18,7 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | GEO-004 | P2 | Seal de faille réduit à un score | Ouvert. Limites du score de faille à relier au modèle. |
 | GEO-005 | P2 | Pétrophysique secondaire échantillonnée par rôle | Ouvert. Documenter les hypothèses par rôle. |
 | GEO-006 | P2 | ETA dépend du côté de la carte | L2 isolé. Compensation de grille déplacée vers le score. |
-| GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | Charge et probabilité nulles sans trajet vers une source. Colonnes synthétiques et systemes_superposes réussis. |
+| GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | L2 en recette. Les pièges conventionnels sans apport modélisé et les systèmes secondaires sans potentiel ont une Pg nulle. Origine et conservation au rechargement testées. |
 | PED-001 | P2 | Gain économique dépendant du preset et de l’information | Ouvert. Comparer les stratégies par preset avec les graines d’audit. |
 | PET-002 | P2 | Type de volume déduit d’une vérité cachée | Intégré après CI 443. Deux scénarios avant identification du fluide. |
 | PET-003 | P2 | Volume en place conditionnel et incertitude paramétrique | Partiel. NTG et récupération expliqués dans le glossaire. |

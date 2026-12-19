@@ -4063,32 +4063,46 @@ function generateGeology(gridSize, basinType, offshore, seed){
     raw.forEach(b=>{
       const chargeFrom = allocation.from[b.id];
       const fill = allocation.fill[b.id]*gridScore*(boost.get(chargeFrom?.id) || 1);
-      let charge = 0.02 + 0.88*(1 - Math.exp(-fill));
+      let charge = fill > 0 ? 0.02 + 0.88*(1 - Math.exp(-fill)) : 0;
       // contact de faille avec la roche-mère superficielle : charge locale, un peu moins efficace qu'une vraie cuisine voisine
       let viaFault = false, cFrom = chargeFrom;
       if(b.faultJuxt && b.upperGen > 0.15){ const cf = b.upperGen*0.7; if(cf > charge){ charge = cf; cFrom = null; viaFault = true; } }
       b.viaFault = viaFault;
-      b.srcFactor = clamp(charge, .02, .9);
+      b.srcFactor = clamp(charge, 0, .9);
       b.chargeFrom = cFrom ? { x:cFrom.x, y:cFrom.y, dist:+Math.hypot(b.x-cFrom.x, b.y-cFrom.y).toFixed(1), self: cFrom.id===b.id } : null;
     });
   };
   assignCharges();
-  // Garantie d'une province productive : au moins un bloc réunit piège, réservoir et couverture corrects ET une charge suffisante. Sinon la richesse de
-  // roche-mère de la zone autour du meilleur candidat est renforcée (un dépocentre plus riche, ce qui existe dans les vrais bassins) jusqu'à ce que
-  // ce bloc soit rempli à plus de 55 %. Les cartes qui satisfont déjà la condition ne sont pas touchées.
-  const prodOk = () => raw.some(o=>!o.inSalt && o.trapFactor>=0.35 && o.resFactor>=0.4 && o.sealFactor>=0.4 && o.srcFactor>=0.55 && (ROSE_V<2 || roseP(o.trapFactor, o.resFactor, o.sealFactor, o.srcFactor)>=0.5)); // V5.86 : un bloc à peine au-dessus des seuils ne faisait que 46 % sur une grande carte ; l'échelle Rose 2 et plus exige 50 %
-  if(!prodOk() && kitchens.length){
-    const sysQ = o => o.trapFactor*o.resFactor*o.sealFactor;
-    const dminC = new Map(); const dmin = o => { let m = dminC.get(o.id); if(m===undefined){ m = Infinity; for(const k of kitchens){ const d = Math.hypot(k.x-o.x, k.y-o.y); if(d<m) m = d; } dminC.set(o.id, m); } return m; };
-    const pool = raw.filter(o=>!o.inSalt && !o.srcAbsent);
-    const sc = new Map(pool.map(o=>[o.id, sysQ(o)*Math.exp(-dmin(o)/migrationRange)])); // bon piège ET proche d'une cuisine : le candidat le plus naturel
-    const byScore = (u,w)=>sc.get(w.id)-sc.get(u.id);
-    const target = pool.filter(o=>o.trapFactor>=0.35 && o.resFactor>=0.4 && o.sealFactor>=0.4).sort(byScore)[0] || [...pool].sort(byScore)[0];
-    for(let it=0; target && !prodOk() && it<30; it++){
-      const rad = Math.max(migrationRange*1.2, dmin(target)+0.1);
-      kitchens.forEach(k=>{ if(Math.hypot(k.x-target.x, k.y-target.y) <= rad) boost.set(k.id, (boost.get(k.id)||1)*1.35); });
+  // Bonus de score pour un prospect alimenté. Le bilan physique est déjà arrêté.
+  const viable = b => !b.inSalt && b.trapFactor>=0.35 && b.resFactor>=0.4 && b.sealFactor>=0.4;
+  const meetsGoal = (b, charge) => charge>=0.55 &&
+    (ROSE_V<2 || roseP(b.trapFactor,b.resFactor,b.sealFactor,charge)>=0.5);
+  if(!raw.some(b=>viable(b) && meetsGoal(b,b.srcFactor))){
+    const step = 1.35;
+    const maxSteps = 30;
+    const candidates = [];
+    for(const b of raw){
+      const k = allocation.from[b.id];
+      if(!k || !viable(b)) continue;
+      const base = allocation.fill[b.id]*gridScore;
+      const chargeAt = steps => 0.02 + 0.88*(1 - Math.exp(-base*step**steps));
+      if(!meetsGoal(b,chargeAt(maxSteps))) continue;
+      const distance = Math.hypot(b.x-k.x,b.y-k.y);
+      candidates.push({b,k,chargeAt,rank:b.trapFactor*b.resFactor*b.sealFactor*Math.exp(-distance/migrationRange)});
+    }
+    candidates.sort((a,b)=>b.rank-a.rank);
+    const target = candidates[0];
+    if(target){
+      const {b,k,chargeAt} = target;
+      let steps = 1;
+      while(steps<maxSteps && !meetsGoal(b,chargeAt(steps))) steps++;
+      const radius = Math.max(migrationRange*1.2,Math.hypot(b.x-k.x,b.y-k.y));
+      for(const kitchen of kitchens){
+        if(Math.hypot(kitchen.x-b.x,kitchen.y-b.y)<=radius) boost.set(kitchen.id,step**steps);
+      }
       assignCharges();
-    } }
+    }
+  }
 
   blocks = raw.map(b=>{
     const combinedRisk    = b.trapFactor*b.resFactor*b.sealFactor*b.srcFactor;
@@ -4108,7 +4122,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
     const sigmoid = 1/(1+Math.exp(-sigK*(systemScore-sigMid)));
     // Probabilité géologique de succès par la méthode de Rose, standard de l'exploration : Pg = P(piège) × P(réservoir) × P(couverture) × P(charge).
     // Chaque facteur est la probabilité que l'élément existe et fonctionne ; la charge vient du bilan de masse. Plus de classement par rang sur la carte.
-    const trueProbability = roseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
+    const trueProbability = b.srcFactor === 0 ? 0 : roseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
     return {
       id:b.id, x:b.x, y:b.y,
       el: null,
@@ -6443,9 +6457,9 @@ function resolveDrillingCore(d){
   const isFrac = d.method==='frac', sh = isFrac ? shaleTrue(b) : null;
   const wsgP = (!isFrac && d.wsg) ? d.wsg.p : 1;   // V5.153 : suivi par le géologue de sonde (même nombre de tirages, seule la chance change)
   let geoOk  = isFrac ? (rd(), sh.ok) : rd() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
-  const firstSure = !isFrac && !d.reentry && G.simple && G.firstPickId === b.id && !blocks.some(o=>o!==b && (o.well || o.dryHole));   // V5.266 : premier puits guidé de la Découverte, réussi à coup sûr (géologie et matériel)
+  const firstSure = !isFrac && b.trueProbability > 0 && !d.reentry && G.simple && G.firstPickId === b.id && !blocks.some(o=>o!==b && (o.well || o.dryHole));   // V5.266 : premier puits guidé de la Découverte, réussi à coup sûr (géologie et matériel)
   if(firstSure) geoOk = true;
-  if(d.reentry) geoOk = d.priorTechFail ? true : (SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95));
+  if(d.reentry) geoOk = d.priorTechFail ? (isFrac || b.trueProbability > 0) : (SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95));
   if(d.wsg && !isFrac) addLog(TR(`🪨 Suivi par le géologue de sonde : chances ×${d.wsg.p.toFixed(2).replace('.',',')}, risque d'éruption ×${d.wsg.bo.toFixed(1).replace('.',',')}.`,`🪨 Wellsite geologist follow-up: chances ×${d.wsg.p.toFixed(2)}, blowout risk ×${d.wsg.bo.toFixed(1)}.`), d.wsg.p>=1?'ev':'bad');
   const labResIdx = STRAT.findIndex(l=>isMainRes(l));
   const labMissed = !isFrac && G.labPick!=null && G.labPick!==labResIdx;
@@ -6807,6 +6821,7 @@ function getSecondReservoirInfo(b){
 function legacySecondReservoirInfo(b){
   const resHorizons = b.horizons.filter(h=>h.role==='reservoir');
   if(resHorizons.length < 2) return null;
+  if(b.srcFactor === 0) return null; // le modèle historique du réservoir secondaire partage la charge principale
   const h2 = resHorizons[1]; // le plus profond
   if(!h2 || h2.thicknessLocal < 3) return null;
 
@@ -9076,7 +9091,7 @@ function blockKnowledgeRaw(b){
       {n:TR('Piège','Trap'),      st:'conf', t:TR(`Testé à cet endroit : piège ${qual(b.trapFactor)} (${f(b.trapFactor)}).`,`Tested at this spot: ${qualEn(b.trapFactor)} trap (${f(b.trapFactor)}).`)},
       {n:TR('Réservoir','Reservoir'),  st:'conf', t:TR(`Mesuré au forage : réservoir ${qual(b.resFactor)} (${f(b.resFactor)}).`,`Measured by the well: ${qualEn(b.resFactor)} reservoir (${f(b.resFactor)}).`)},
       {n:'Couverture', st:'conf', t:TR(`Testée au forage : couverture ${qual(b.sealFactor)} (${f(b.sealFactor)}).`,`Tested by the well: ${qualEn(b.sealFactor)} seal (${f(b.sealFactor)}).`)},
-      {n:isRes() ? TR('Socle (charge)','Basement (charge)') : TR('Roche-mère','Source rock'), st:'conf', t:TR(`Charge mesurée : ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`,`Measured charge: ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`) + (b.srcAbsent ? TR(' Pas de roche-mère profonde dans cette province.',' No deep source rock in this province.') : '') + (b.viaFault ? TR(' Chargé par la roche-mère superficielle, au contact de la faille voisine (juxtaposition avec le réservoir).',' Charged by the shallow source rock, at the contact of the neighbouring fault (juxtaposition with the reservoir).') : b.chargeFrom ? (b.chargeFrom.self ? TR(' Le bloc est sa propre cuisine.',' The block is its own kitchen.') : TR(` Alimenté par la cuisine du bloc (${b.chargeFrom.x},${b.chargeFrom.y}), à ${String(b.chargeFrom.dist).replace('.',DEC)} blocs.`,` Fed by the kitchen of block (${b.chargeFrom.x},${b.chargeFrom.y}), ${String(b.chargeFrom.dist).replace('.',DEC)} blocks away.`)) : TR(' Aucune cuisine à portée : charge de fond seulement.',' No kitchen within reach: background charge only.'))},
+      {n:isRes() ? TR('Socle (charge)','Basement (charge)') : TR('Roche-mère','Source rock'), st:'conf', t:TR(`Charge mesurée : ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`,`Measured charge: ${f(b.srcFactor)}${b.maturityClass ? ', '+matLbl(b.maturityClass).toLowerCase() : ''}.`) + (b.srcAbsent ? TR(' Pas de roche-mère profonde dans cette province.',' No deep source rock in this province.') : '') + (b.viaFault ? TR(' Chargé par la roche-mère superficielle, au contact de la faille voisine (juxtaposition avec le réservoir).',' Charged by the shallow source rock, at the contact of the neighbouring fault (juxtaposition with the reservoir).') : b.chargeFrom ? (b.chargeFrom.self ? TR(' Le bloc est sa propre cuisine.',' The block is its own kitchen.') : TR(` Alimenté par la cuisine du bloc (${b.chargeFrom.x},${b.chargeFrom.y}), à ${String(b.chargeFrom.dist).replace('.',DEC)} blocs.`,` Fed by the kitchen of block (${b.chargeFrom.x},${b.chargeFrom.y}), ${String(b.chargeFrom.dist).replace('.',DEC)} blocks away.`)) : (b.srcFactor === 0 ? TR(' Aucune charge conventionnelle ne parvient au piège.',' No conventional charge reaches the trap.') : TR(' Aucune cuisine à portée : charge de fond seulement.',' No kitchen within reach: background charge only.')))},
     ];
   }
   const out = [];
@@ -12592,7 +12607,7 @@ function guideFirstPick(){
   if(!G.simple || blocks.some(b=>b.well || b.dryHole)) return null;
   if(G.firstPickId != null) return blocks[G.firstPickId] || null;
   const maxD = Math.max(...Object.values(EQUIPMENT).map(e=>e.maxDepth));
-  const ok = blocks.filter(b=>!b.isGas && !b.res && !b.inSalt && !b.isOffshore && b.topOfReservoir <= maxD).map(b=>({ b, q:firstPickProd(b) })).filter(x=>x.q >= 800);
+  const ok = blocks.filter(b=>b.trueProbability > 0 && !b.isGas && !b.res && !b.inSalt && !b.isOffshore && b.topOfReservoir <= maxD).map(b=>({ b, q:firstPickProd(b) })).filter(x=>x.q >= 800);
   const near = arr => arr.sort((u,v)=>Math.abs(Math.log(u.q/FIRST_PICK_PROD)) - Math.abs(Math.log(v.q/FIRST_PICK_PROD)))[0];
   const pick = near(ok.filter(x=>x.b.trueProbability >= 0.5)) || near(ok.filter(x=>x.b.trueProbability >= 0.35)) || ok.sort((u,v)=>v.b.trueProbability - u.b.trueProbability)[0];
   G.firstPickId = pick ? pick.b.id : -1;
