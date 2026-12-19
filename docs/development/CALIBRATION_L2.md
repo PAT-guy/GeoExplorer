@@ -74,3 +74,9 @@ Sur les 60 cartes du test des failles, les pièges de faille reçoivent une char
 Les cinq cartes du test de Paris ont 53 blocs au-dessus de 40 % sur 720 (7,4 %, pour un critère de 13 à 19 %). En appliquant fictivement la charge maximale aux seuls blocs déjà alimentés, 175 blocs pourraient dépasser ce seuil. Cet indicateur borne l'effet du score à géométrie donnée et ne constitue pas un scénario de bilan matière. Les tests de géométrie des plis réussissent.
 
 Le [diagnostic du premier puits à marge positive](DIAGNOSTIC_PREMIER_PUITS.md) sépare l’accès à une première production des coûts engagés et mesure la sensibilité du robot à une autre règle de choix des coupes.
+
+## Contre-épreuve Paris et expérience sur les failles
+
+Sur 60 cartes terrestres de Paris en grille 12, avec les graines `490027 + i × 1153` pour `i` de 0 à 59, les blocs au-dessus de 40 % représentent en moyenne 11,98 % dans la consolidation et 8,65 % dans L2. L'écart apparié vaut −3,33 points (IC bootstrap à 95 % de −4,75 à −1,94). Les valeurs par carte figurent dans `results/L2-paris-graines-reservees.json`. Le test historique garde ses cinq cartes et ses seuils d'origine.
+
+L'expérience de transport autorise les petites fermetures classées pièges de faille à recevoir une charge, et comptabilise la fuite des drains lorsque la faille traverse la couverture. Le contrôle historique des failles passe. Sur la série réservée, le rapport de Pg piège sur hors faille atteint 2,40, et le rapport drain sur hors faille vaut 0,20. La variante conserve la matière par phase avec un résidu absolu inférieur à 3 × 10⁻¹³ dans ces séries. Elle donne 8,56 % dans la série réservée de Paris. La variante et ses résultats détaillés restent sur la branche expérimentale [dev/L2-transport-failles](https://github.com/PAT-guy/GeoExplorer/tree/dev/L2-transport-failles).

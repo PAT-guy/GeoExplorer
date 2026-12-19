@@ -59,3 +59,16 @@ Les observations individuelles figurent dans `results/L2-guide-financable-premie
 | Expert | 18 → 32 | −59,4 mois | +6,0 M$ |
 
 Les 120 paires se terminent. Les intervalles bootstrap à 95 % des écarts de taux de victoire sont de +11,7 à +31,7 points en Junior et de +11,7 à +35,0 points en Expert. Ce test compare les comportements d'exploration sur le même moteur L2. Le robot précédent peut retracer les mêmes profils, alors que le nouveau guide choisit une coupe différente. Le résultat ne mesure donc ni l'effet propre du budget ni les taux de victoire des joueurs humains. Les données brutes et les comparaisons figurent dans `results/L2-guide-financable-*-campagne*.{log,json}`.
+
+### Géologies comparées avec le même guide corrigé
+
+| Mode | Victoires sur 60, consolidation → L2 | Écart de durée, L2 moins consolidation |
+|---|---:|---:|
+| Junior | 43 → 41 | +9,8 mois |
+| Expert | 34 → 32 | +18,6 mois |
+
+L'écart de victoire vaut −3,3 points dans chaque mode. Les intervalles bootstrap couvrent zéro dans les deux séries. L'intervalle de durée couvre zéro en Junior (−7,5 à +28,9 mois). En Expert, il va de +2,2 à +36,4 mois. Le guide résout le blocage de démarrage observé, et l'allongement des parties Expert reste visible à guide identique.
+
+Sur 24 graines réservées par mode, le guide corrigé mène à une première marge positive dans 22 parties Junior sur 24, contre 18 avec le guide précédent. En Expert, la comparaison passe de 17 à 19 sur 24. Chacun des deux groupes avait deux parties sans forage avec le guide précédent, et zéro avec le guide corrigé. Les échantillons réservés utilisent les décalages 1200 et 1212 du simulateur de premier puits.
+
+La référence utilise le fichier de jeu de `20270be` avec le même diff du guide appliqué à `index.html`. Les fichiers `L2-guide-financable-*-reference.log` et `L2-guide-financable-*-guide-constant.json` accompagnent la comparaison à guide identique. Les premières marges sur graines réservées sont dans `L2-guide-financable-graines-reservees.jsonl`.
