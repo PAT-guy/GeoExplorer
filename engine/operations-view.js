@@ -12,7 +12,10 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const gridButton = fieldLegend.querySelector('[data-ops-label="grid"]');
   let showGrid = true;
   const sectionPanel = dialog.querySelector('.operations-section');
-  const sectionAxis = sectionPanel.querySelector('select');
+  const sectionAxis = sectionPanel.querySelector('#operationsSectionAxis');
+  const sectionDepth = sectionPanel.querySelector('#operationsDepthWindow');
+  const sectionUncertainty = sectionPanel.querySelector('#operationsUncertainty');
+  const sectionRoofOnly = sectionPanel.querySelector('#operationsRoofOnly');
   const sectionCanvas = sectionPanel.querySelector('canvas');
   let sectionCells = [], sectionFaults = [], sectionTies = [];
   let sectionSignature = '';
@@ -77,6 +80,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     sectionEW:translate('Ouest–est','West–east'),
     sectionNS:translate('Nord–sud','North–south'),
     sectionValues:translate('Voir les horizons par bloc','Show horizons by block'),
+    sectionDepth:translate('Profondeur affichée','Displayed depth'),
+    sectionUncertainty:translate('Bandes d’incertitude','Uncertainty bands'),
+    sectionRoofOnly:translate('Toit et repères du puits','Roof and well markers'),
     facilities:translate('Installations','Facilities'),
     dashboard:translate('Tableau de bord','Dashboard'),
     dashboardTitle:translate('Production et trésorerie','Production and cash'),
@@ -507,6 +513,36 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     ];
   }
 
+  function sectionDepthLimit(){
+    const markers = sectionCells.flatMap(cell=>[
+      cell.bore?.depth,cell.bore?.drain?.depth,cell.bore?.contact?.depth,
+      ...(cell.bore?.completions ?? []).map(completion=>completion.depth),
+    ]).filter(Number.isFinite);
+    const layers = sectionCells.flatMap(sectionLayers);
+    const bottom = Math.max(100,...markers,...layers.map(layer=>
+      layer.depth+Math.max(layer.error??0,layer.thickness??0)));
+    const step = bottom<=400 ? 100 : bottom<=2000 ? 500 : 1000;
+    return Math.ceil(bottom/step)*step;
+  }
+
+  function updateSectionDepth(){
+    const full = sectionDepthLimit();
+    const slices = [];
+    // Les fenêtres se recouvrent de 500 m pour relire les transitions.
+    for(let top=0;full>2000 && top<full;top+=1500){
+      const bottom = Math.min(full,top+2000);
+      if(bottom-top>=500) slices.push([top,bottom]);
+      if(bottom===full) break;
+    }
+    const selected = sectionDepth.value;
+    sectionDepth.replaceChildren(new Option(translate('Coupe entière','Full section'),''));
+    for(const [top,bottom] of slices){
+      sectionDepth.append(new Option(`${format(top)}–${depthText(bottom)}`,`${top},${bottom}`));
+    }
+    if(slices.some(slice=>slice.join(',')===selected)) sectionDepth.value=selected;
+    sectionDepth.disabled = !slices.length;
+  }
+
   function paintSection(){
     if(!sectionCells.length || !sectionCanvas.clientWidth) return;
     const w = sectionCanvas.clientWidth, h = sectionCanvas.clientHeight;
@@ -517,14 +553,10 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     chart.setTransform(ratio,0,0,ratio,0,0);
     const plotTop = 13, plotBottom = h-29, left = 64;
     const columns = sectionCells.map(sectionLayers);
-    const maxDepth = Math.max(100,...sectionCells.flatMap(cell=>[
-      cell.bore?.depth ?? 0, cell.bore?.drain?.depth ?? 0, cell.bore?.contact?.depth ?? 0,
-      ...(cell.bore?.completions ?? []).map(completion=>completion.depth),
-    ]),...columns.flatMap(layers=>layers.map(layer=>
-      layer.depth+Math.max(layer.error??0,layer.thickness??0))));
-    const tick = maxDepth<=400 ? 100 : maxDepth<=2000 ? 500 : 1000;
-    const limit = Math.ceil(maxDepth/tick)*tick;
-    const y = depth=>plotTop+(plotBottom-plotTop)*depth/limit;
+    const [windowTop,windowBottom] = sectionDepth.value ? sectionDepth.value.split(',').map(Number) : [0,sectionDepthLimit()];
+    const span = windowBottom-windowTop;
+    const tick = span<=400 ? 100 : span<=2000 ? 500 : 1000;
+    const y = depth=>plotTop+(plotBottom-plotTop)*(depth-windowTop)/span;
     const first = sectionCells[0][sectionAxis.value];
     const spacing = (w-left-12)/(sectionCells.at(-1)[sectionAxis.value]-first+1);
     chart.fillStyle = '#192c35';
@@ -532,7 +564,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     chart.font = '11px system-ui';
     chart.textBaseline = 'middle';
     chart.textAlign = 'right';
-    for(let depth=0;depth<=limit;depth+=tick){
+    for(let depth=windowTop;depth<=windowBottom;depth+=tick){
       chart.fillStyle = '#bbd1d8';
       chart.fillText(depthText(depth),left-6,y(depth));
       chart.fillStyle = '#38525b';
@@ -551,11 +583,12 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       chart.fillStyle = layers.length ? '#b5cddb0b' : '#090f1955';
       chart.fillRect(x+2,plotTop,width,plotBottom-plotTop);
       for(const layer of layers){
+        if(sectionRoofOnly.checked && !layer.isRoof) continue;
         const measured = layer.source==='welllog';
         const low = measured ? layer.depth : Math.max(0,layer.depth-(layer.error??0));
         const high = layer.depth+(measured ? (layer.thickness??0) : (layer.error??0));
         chart.fillStyle = measured ? '#7dd6b038' : layer.isRoof ? '#f0ce8152' : '#93bad335';
-        chart.fillRect(x+2,y(low),width,y(high)-y(low));
+        if(measured || sectionUncertainty.checked) chart.fillRect(x+2,y(low),width,y(high)-y(low));
         chart.strokeStyle = layer.isRoof ? '#f4cf85' : measured ? '#8dd8b8' : '#99bdd3';
         chart.lineWidth = layer.isRoof ? 2 : 1;
         chart.setLineDash(measured ? [] : [3,2]);
@@ -607,15 +640,6 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       chart.lineTo(centerOf(byId.get(tie.to)),y(tie.secondDepth));
       chart.stroke();
     }
-    chart.setLineDash([]);
-    chart.restore();
-    for(const cell of sectionCells){
-      if(spacing>=13 && (spacing>=27 || (cell[sectionAxis.value]-first)%2===0)){
-        chart.textAlign = 'center';
-        chart.fillStyle = '#bbd1d8';
-        chart.fillText(String(cell[sectionAxis.value]),centerOf(cell),plotBottom+13);
-      }
-    }
     for(const fault of sectionFaults){
       const coordinate = byId.get(fault.to)[sectionAxis.value];
       const x = left+(coordinate-first)*spacing;
@@ -631,19 +655,30 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       chart.moveTo(x,shallow-5); chart.lineTo(x-3,shallow-1); chart.lineTo(x+3,shallow-1);
       chart.closePath(); chart.fill();
     }
+    chart.setLineDash([]);
+    chart.restore();
+    for(const cell of sectionCells){
+      if(spacing>=13 && (spacing>=27 || (cell[sectionAxis.value]-first)%2===0)){
+        chart.textAlign = 'center';
+        chart.fillStyle = '#bbd1d8';
+        chart.fillText(String(cell[sectionAxis.value]),centerOf(cell),plotBottom+13);
+      }
+    }
   }
 
   function renderSection(){
     const signature = JSON.stringify([sectionAxis.value,sectionCells,sectionFaults,sectionTies]);
     if(signature===sectionSignature || !sectionCells.length) return;
     sectionSignature = signature;
+    updateSectionDepth();
     const caption = sectionPanel.querySelector('[data-ops-section-caption]');
     const fixed = sectionAxis.value==='x' ? 'Y' : 'X';
     const coord = sectionCells[0][fixed.toLowerCase()];
     const count = sectionCells.filter(cell=>sectionLayers(cell).length).length;
+    const measured = sectionCells.filter(cell=>sectionLayers(cell).some(layer=>layer.source==='welllog')).length;
     caption.textContent = translate(
-      `Axe ${fixed} = ${coord} · ${count}/${sectionCells.length} blocs documentés. Or pour le toit du réservoir, trait plein pour une mesure, pointillés pour une estimation.`,
-      `Axis ${fixed} = ${coord} · ${count}/${sectionCells.length} surveyed blocks. Gold marks the reservoir top, solid lines mark measurements and dashed lines mark estimates.`);
+      `Axe ${fixed} = ${coord} · ${count}/${sectionCells.length} blocs documentés, dont ${measured} par diagraphie. Or pour le toit du réservoir, trait plein pour une mesure, pointillés pour une estimation.`,
+      `Axis ${fixed} = ${coord} · ${count}/${sectionCells.length} surveyed blocks, including ${measured} with well logs. Gold marks the reservoir top, solid lines mark measurements and dashed lines mark estimates.`);
     const features = sectionPanel.querySelector('[data-ops-section-features]');
     const hasBores = sectionCells.some(cell=>cell.bore);
     features.hidden = !sectionFaults.length && !hasBores && !sectionTies.length;
@@ -1293,6 +1328,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   dialog.addEventListener('close',()=>cancelAnimationFrame(animation));
   reduceMotion.addEventListener('change',()=>redrawMap());
   sectionAxis.onchange = render;
+  sectionDepth.onchange = sectionUncertainty.onchange = sectionRoofOnly.onchange = paintSection;
   sectionPanel.addEventListener('toggle',render);
   new ResizeObserver(paintSection).observe(sectionCanvas);
   new ResizeObserver(render).observe(scene);

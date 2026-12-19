@@ -20661,6 +20661,14 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
             <option value="y" data-ops-label="sectionNS"></option>
           </select>
         </div>
+        <div class="operations-section-controls">
+          <div class="operations-control">
+            <label for="operationsDepthWindow" data-ops-label="sectionDepth"></label>
+            <select id="operationsDepthWindow"></select>
+          </div>
+          <label><input type="checkbox" id="operationsUncertainty" checked> <span data-ops-label="sectionUncertainty"></span></label>
+          <label><input type="checkbox" id="operationsRoofOnly"> <span data-ops-label="sectionRoofOnly"></span></label>
+        </div>
         <p data-ops-section-caption></p>
         <p data-ops-section-features hidden></p>
         <canvas aria-hidden="true"></canvas>

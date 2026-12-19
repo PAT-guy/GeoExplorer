@@ -234,3 +234,14 @@
   border-color: #75929e;
 }
 .operations-grid-option .btn[aria-pressed="false"] { background: transparent; }
+.operations-section-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-block: 8px;
+  font-size: .86rem;
+}
+.operations-section-controls .operations-control { margin: 0; }
+.operations-section-controls label { display: inline-flex; gap: 5px; align-items: center; }
+.operations-section-controls :is(select,input) { accent-color: #537877; }
