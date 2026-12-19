@@ -1371,6 +1371,7 @@ div[style*="line-height:1.7"]:not([style*="text-align"]):not([style*="display:fl
 div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]){text-align:justify;text-justify:inter-word;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;}
 #sectionInterpret button,#sectionInterpret summary{text-align:left;}
 </style>
+<link rel="stylesheet" href="./engine/operations-view.css">
 </head>
 <body>
 
@@ -2105,6 +2106,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
   </div>
   <button class="btn" id="btnSpeedCycle" aria-label="Changer la vitesse du temps">×1</button>
   <button class="btn" id="btnMenu" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg><span class="mtxt">Menu</span></button>
+  <button class="btn" type="button" id="operationsButton" hidden></button>
   <div class="hbreak"></div>
 </header>
 
@@ -2240,6 +2242,8 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 </main>
 
 <script src="./engine/mud-window.js"></script>
+<script src="./engine/operations-state.js"></script>
+<script src="./engine/operations-view.js"></script>
 <script>
 'use strict';
 
@@ -5897,6 +5901,9 @@ function completionPressure(b,c){
   const scale=Math.max(1,c.q0*MAINT.equivMonths);
   const fraction=clamp(1-drive.k*extracted/scale,0.12,1);
   return {initialBar,currentBar:initialBar*fraction};
+}
+function currentOperationsSnapshot(){
+  return operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c));
 }
 function recordFlows(w,econ,b,oilRoute){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
@@ -12159,6 +12166,7 @@ function applyFirstRunTabs(){
     if(hidden && G.firstRun && !G.frMsg['h'+k] && G.month<=1){ G.frMsg['h'+k] = 1; addLog(TR(`🧭 L'onglet ${names[k]} apparaîtra ${why[k]}.`,`🧭 The ${names[k]} tab will appear ${why[k]}.`)); } }
 }
 function updateHud(){
+  window.operationsView?.render();
   try { applyFirstRunTabs(); } catch(e){}
   if(typeof z3dRefreshTool==='function') z3dRefreshTool();
   updateStressLegend();
@@ -20304,6 +20312,52 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
   $('wsgClose').addEventListener('click', ()=>{ $('wsgModal').classList.remove('open'); if(S) S.running = false; if(link){ if(G.speed===0 && link.speed) setSpeed(link.speed); link = null; } });
   window.__wsg = { follow, build, stepOnce, tick, act, score, wsgEffect, sampleAt, open, start, STEP_MS, get S(){ return S; }, set S(v){ S = v; }, render, cfg };
 })();
+</script>
+<dialog id="operationsDialog" aria-labelledby="operationsTitle">
+  <div class="operations-title">
+    <h2 id="operationsTitle" data-ops-label="heading"></h2>
+    <button class="btn" type="button" data-ops-label="close"></button>
+  </div>
+  <div class="operations-toolbar">
+    <button class="btn" type="button" data-ops-label="rotation"></button>
+    <button class="btn" type="button" data-ops-label="zoomOut"></button>
+    <button class="btn" type="button" data-ops-label="zoomIn"></button>
+    <label for="operationsPicker" data-ops-label="picker"></label>
+    <select id="operationsPicker"></select>
+  </div>
+  <div class="operations-grid">
+    <div class="operations-map">
+      <canvas aria-hidden="true"></canvas>
+      <ul class="operations-legend">
+        <li data-ops-label="producing"></li>
+        <li data-ops-label="drilling"></li>
+        <li data-ops-label="inactive"></li>
+      </ul>
+    </div>
+    <section class="operations-detail">
+      <h3 data-ops-heading></h3>
+      <dl data-ops-details></dl>
+    </section>
+  </div>
+</dialog>
+<script>
+var operationsView;
+window.addEventListener('DOMContentLoaded',()=>{
+  if(new URLSearchParams(location.search).get('exploitation')!=='1') return;
+  const button = document.getElementById('operationsButton');
+  button.textContent = TR('Exploitation','Operations');
+  operationsView = createOperationsView(document.getElementById('operationsDialog'),{
+    read:currentOperationsSnapshot,
+    select:id=>{
+      if(id===null && selectedBlock!==null) selectBlockFromSection(selectedBlock);
+      else if(id!==null && selectedBlock!==id) selectBlockFromSection(id);
+    },
+    translate:TR,
+    format:new Intl.NumberFormat(TR('fr-FR','en-US'),{maximumFractionDigits:0}).format,
+  });
+  button.hidden = false;
+  button.onclick = ()=>operationsView.open();
+});
 </script>
 </body>
 </html>
