@@ -3450,7 +3450,7 @@ function computeSystems(H, ri0, c){
         : 0.55;
     const sealF = clamp((.15 + fSeal*.8)*sealLith, .08, .95), resF = clamp(.2 + .75*(0.6*clamp(h.porosity/30,0,1) + 0.4*fRes), .05, .95), trapF = clamp(c.trapFactor*persist, .02, .97);
     const prob = best.g<=0 ? 0 : systemProb(trapF, resF, sealF, best.g), quality = clamp((h.porosity-2)/0.33, 5, 95), sysKey = h.sk ?? h.oi ?? ri;   // V5.276 : clé stable (sk pour un réservoir secondaire, oi sinon) pour que le tirage ne bouge pas quand l'indice ri glisse
-    out.push({ ri, top:Math.round(h.top), thick:Math.round(th(h)), name:h.name, porosity:+h.porosity.toFixed(1), prob:+prob.toFixed(4), quality:+quality.toFixed(1), gas:best.gas, matClass:best.cls, srcRi:best.si, srcDir:best.dir, oilPotential:best.oilPotential, gasPotential:best.gasPotential,
+    out.push({ ri, top:Math.round(h.top), thick:Math.round(th(h)), name:h.name, porosity:+h.porosity.toFixed(1), prob:+prob.toFixed(4), quality:+quality.toFixed(1), gas:best.gas, matClass:best.cls, srcRi:best.si, srcDir:best.dir, oilPotential:best.oilPotential>0 ? Math.max(0.00001,+best.oilPotential.toFixed(5)) : 0, gasPotential:best.gasPotential>0 ? Math.max(0.00001,+best.gasPotential.toFixed(5)) : 0,
       trap:+trapF.toFixed(3), res:+resF.toFixed(3), seal:+sealF.toFixed(3), src:+best.g.toFixed(3), lower:!!h.lowerSys, secRes:!!h.secRes,
       hc: makeRng(seedToInt(c.seedKey+'|'+sysKey))() < prob, so:+clamp(0.45 + 0.4*(h.porosity/30), .3, .85).toFixed(2), hcFrac:+clamp(0.35 + 0.6*trapF, .35, .95).toFixed(2) });
   });
