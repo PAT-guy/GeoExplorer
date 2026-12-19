@@ -134,8 +134,12 @@
 .operations-installations .operations-map > canvas { height: clamp(240px, 42dvh, 400px); }
 .operations-watch { margin-block: 0 12px; }
 @media (max-width: 680px) {
-  .operations-toolbar .operations-control { flex-basis: calc(50% - 4px); flex-wrap: wrap; }
+  .operations-toolbar { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+  .operations-toolbar > button { padding: 5px 3px; min-height: 36px; line-height: 1.15; }
+  .operations-toolbar .operations-control { grid-column: span 2; display: grid; gap: 2px; }
+  .operations-toolbar .operations-control label { font-size: .78rem; }
   .operations-toolbar .operations-control select { width: 100%; }
+  .operations-map > canvas { height: min(37dvh, 300px); }
 }
 .operations-depth-profile {
   position: relative;
