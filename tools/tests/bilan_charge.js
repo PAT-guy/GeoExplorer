@@ -26,6 +26,11 @@ for(const k of shared.kitchens){
 }
 assert.ok(Math.abs(shared.kitchens[0].accumulated-2/3)<1e-9);
 assert.ok(Math.abs(shared.kitchens[1].accumulated-1/3)<1e-9);
+// Les apports gardent leurs proportions malgré le plafond de capacité.
+const factor=context.weightedChargeFactor(shared.contributors[0], k=>k.id===7 ? 4 : 1);
+assert.ok(Math.abs(factor-2)<1e-9);
+assert.equal(context.weightedChargeFactor([],()=>4),1);
+assert.equal(context.weightedChargeFactor(shared.contributors[0],()=>1),1);
 const modelStart=html.indexOf('function computeSystems(');
 Object.assign(context,{FRN:x=>x,systemProb:()=>0.5,seedToInt:()=>1,makeRng:()=>()=>0});
 require('node:vm').runInNewContext(html.slice(modelStart,html.indexOf('function generateGeology(',modelStart)),context);

@@ -80,3 +80,20 @@ Le [diagnostic du premier puits à marge positive](DIAGNOSTIC_PREMIER_PUITS.md) 
 Sur 60 cartes terrestres de Paris en grille 12, avec les graines `490027 + i × 1153` pour `i` de 0 à 59, les blocs au-dessus de 40 % représentent en moyenne 11,98 % dans la consolidation et 8,65 % dans L2. L'écart apparié vaut −3,33 points (IC bootstrap à 95 % de −4,75 à −1,94). Les valeurs par carte figurent dans `results/L2-paris-graines-reservees.json`. Le test historique garde ses cinq cartes et ses seuils d'origine.
 
 L'expérience de transport autorise les petites fermetures classées pièges de faille à recevoir une charge, et comptabilise la fuite des drains lorsque la faille traverse la couverture. Le contrôle historique des failles passe. Sur la série réservée, le rapport de Pg piège sur hors faille atteint 2,40, et le rapport drain sur hors faille vaut 0,20. La variante conserve la matière par phase avec un résidu absolu inférieur à 3 × 10⁻¹³ dans ces séries. Elle donne 8,56 % dans la série réservée de Paris. La variante et ses résultats détaillés restent sur la branche expérimentale [dev/L2-transport-failles](https://github.com/PAT-guy/GeoExplorer/tree/dev/L2-transport-failles).
+
+## Répartition du bonus de province par cuisine
+
+Avant bonus, 25 blocs sur les 60 cartes réservées dépassent déjà 40 % dans chaque modèle. Après bonus, la consolidation en compte 1 035 et le candidat précédent 747. Le plafond de remplissage ne touche aucun bloc parisien capable d’atteindre 40 % dans cet échantillon. La formule historique affecte par ailleurs, avant les pertes, 1,68 fois en moyenne le volume destiné à la migration dans ces 60 cartes. Elle comptait certains blocs dans la distribution alors qu’ils étaient exclus du dénominateur.
+
+Le nouveau candidat pondère le bonus de score de chaque cuisine par sa part des apports. Cette pondération intervient après le calcul des volumes, des plafonds et des pertes. Le choix du renfort utilise cette même pondération pour estimer le plus petit nombre de pas nécessaire. Il inclut aussi l’expérience sur les fermetures de faille et les pertes des drains.
+
+| Série de Paris | Candidat précédent | Pondération seule | Pondération et failles |
+|---|---:|---:|---:|
+| Cinq cartes historiques | 7,36 % | 15,97 % | 15,83 % |
+| 60 cartes réservées, graines 981 721 + 2 671 × i | 8,00 % | 12,38 % | 12,21 % |
+
+Les valeurs représentent la proportion de blocs avec une probabilité au-dessus de 40 %. Le contrôle historique conserve la plage de 13 à 19 %. Les contrôles ciblés du bilan, des failles, des provinces, des bassins et de la sismique 3D réussissent. Les comparaisons historiques des 33 mondes et des 41 cas de faciès confirment les propriétés géologiques stables. Les signatures composites ont été renouvelées pour la charge et la probabilité.
+
+Les 120 campagnes Junior et Expert à guide constant se terminent. Par rapport au candidat précédent, Junior garde 41 victoires sur 60 et Expert passe de 32 à 30. L’intervalle bootstrap de chacun de ces écarts couvre zéro. Par rapport à la consolidation avec le même guide, les victoires passent de 43 à 41 en Junior et de 34 à 30 en Expert. L’écart Expert vaut −6,7 points, avec un intervalle bootstrap de −13,3 à −1,7. Une série Expert réservée doit établir si ce dernier écart se retrouve en dehors des graines de départ.
+
+Les mesures par série et les essais écartés sont dans `results/L2-diagnostic-bonus-paris.json`. Les fichiers `L2-provinces-*` contiennent les campagnes et leurs comparaisons appariées.

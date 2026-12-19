@@ -3363,6 +3363,7 @@ function allocateCharge(supply,capacity,retention){
   const incomingGas=new Float64Array(capacity.length);
   const best=new Float64Array(capacity.length);
   const from=Array(capacity.length).fill(null);
+  const contributors=Array.from({length:capacity.length},()=>[]);
   const empty=()=>({available:0,accumulated:0,losses:0,remainder:0});
   const gas=empty(), oil=empty();
   const kitchens=[];
@@ -3390,6 +3391,7 @@ function allocateCharge(supply,capacity,retention){
       gas.losses+=(sent-received)*gasShare;
       oil.losses+=(sent-received)*(1-gasShare);
       incoming[id]+=received;
+      if(received>0) contributors[id].push([k,received]);
       incomingGas[id]+=received*gasShare;
       if(received>best[id]){ best[id]=received; from[id]=k; }
     }
@@ -3412,7 +3414,15 @@ function allocateCharge(supply,capacity,retention){
     delete kitchen.deliveries;
   }
   const balance=Object.fromEntries(Object.keys(oil).map(key=>[key,oil[key]+gas[key]]));
-  return {fill,from,kitchens,balance:{...balance,oil,gas}};
+  return {fill,from,contributors,kitchens,balance:{...balance,oil,gas}};
+}
+function weightedChargeFactor(contributors,multiplier){
+  let mass=0, weightedMass=0;
+  for(const [k,q] of contributors){
+    mass+=q;
+    weightedMass+=q*multiplier(k);
+  }
+  return mass>0 ? weightedMass/mass : 1;
 }
 function computeSystems(H, ri0, c){
   const out = [], th = h=>h.thicknessLocal ?? h.thickness, isSrc = j=>H[j].role==='source' && th(H[j])>3;
@@ -4030,7 +4040,9 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const updip = k.topOfReservoir - b.topOfReservoir; // >0 : kitchen plus profonde que le piège (favorable)
       const updipFactor = updip > 0 ? 1 : 0.3;
       const pull = Math.exp(-dist/migrationRange) * updipFactor * faultPathFactor(b, k);
-      if(b.trapFactor >= TRAP_CANDIDATE_MIN) pulls.set(b.id,pull);
+      // Une fermeture reconnue sur une faille peut retenir de la charge même
+      // si sa capacité est petite. Le seuil générique cible les autres pièges.
+      if(b.trapFactor >= TRAP_CANDIDATE_MIN || b.faultRole==='piege') pulls.set(b.id,pull);
     });
     return {k, pulls};
   });
@@ -4055,14 +4067,22 @@ function generateGeology(gridSize, basinType, offshore, seed){
   // gap vertical roche-mère / réservoir, calculé une fois par bloc
   const vertLoss = new Map(raw.map(b=>{ const rH = b.horizons.find(h=>isMainRes(h)), sH = b.horizons.find(h=>h.role==='source' && !h.upperSys); let f = 1;
     // migration verticale : au-delà de ~150 m entre le toit de la roche-mère et la base du réservoir, il faut des drains (×0,7 à 300 m, ×0,4 à 550 m)
-    if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); } return [b.id, f]; }));
+    if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); }
+    // Une faille drain recoupe la couverture : la charge qui s'échappe
+    // entre dans les pertes du bilan avant l'application du plafond.
+    if(b.faultRole==='drain') f *= b.faultInfo.s;
+    return [b.id, f];
+  }));
   const allocation = allocateCharge(kitchenSupply,capacity,vertLoss);
   generateGeology.lastBalance = allocation.balance;
   generateGeology.lastKitchenBalances = allocation.kitchens;
+  // Le bonus de score suit chaque apport retenu. Les volumes, plafonds et
+  // pertes restent ceux du bilan physique calculé ci-dessus.
+  const weighted = (b, multiplier) => weightedChargeFactor(allocation.contributors[b.id],multiplier);
   const assignCharges = () => {
     raw.forEach(b=>{
       const chargeFrom = allocation.from[b.id];
-      const fill = allocation.fill[b.id]*gridScore*(boost.get(chargeFrom?.id) || 1);
+      const fill = allocation.fill[b.id]*gridScore*(boost.size ? weighted(b,k=>boost.get(k.id)||1) : 1);
       let charge = fill > 0 ? 0.02 + 0.88*(1 - Math.exp(-fill)) : 0;
       // contact de faille avec la roche-mère superficielle : charge locale, un peu moins efficace qu'une vraie cuisine voisine
       let viaFault = false, cFrom = chargeFrom;
@@ -4085,9 +4105,11 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const k = allocation.from[b.id];
       if(!k || !viable(b)) continue;
       const base = allocation.fill[b.id]*gridScore;
-      const chargeAt = steps => 0.02 + 0.88*(1 - Math.exp(-base*step**steps));
-      if(!meetsGoal(b,chargeAt(maxSteps))) continue;
       const distance = Math.hypot(b.x-k.x,b.y-k.y);
+      const radius = Math.max(migrationRange*1.2,distance);
+      const fraction = weighted(b,source=>Math.hypot(b.x-source.x,b.y-source.y)<=radius ? 1 : 0);
+      const chargeAt = steps => 0.02 + 0.88*(1 - Math.exp(-base*(1+fraction*(step**steps-1))));
+      if(!meetsGoal(b,chargeAt(maxSteps))) continue;
       candidates.push({b,k,chargeAt,rank:b.trapFactor*b.resFactor*b.sealFactor*Math.exp(-distance/migrationRange)});
     }
     candidates.sort((a,b)=>b.rank-a.rank);
