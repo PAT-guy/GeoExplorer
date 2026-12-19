@@ -4529,7 +4529,8 @@ const STUDIES = {
       const muMap = (G.richness && G.richness.mean>0.01 && G.richness.mean<0.99) ? Math.log(G.richness.mean/(1-G.richness.mean)) - (PCAL_MODE==='rose' ? SP.off : 0.39) : SEIS3D_MU; // le potentiel régional est public : a priori propre à la carte
       const logitShown = muMap + kShr*(logit - muMap);
       const probEst = clamp(1/(1+Math.exp(-logitShown)), 0.005, 0.95);
-      const probErr = clamp(probEst*(1-probEst)*sdPost, 0.01, 0.25);
+      // L2 : rayon validé sur deux séries indépendantes, dont les prospects à Pg >= 20 %.
+      const probErr = 0.8*clamp(probEst*(1-probEst)*sdPost, 0.01, 0.25);
       const amp = probRaw > 0.25 ? TR('forte anomalie d\'amplitude','strong amplitude anomaly') : probRaw > 0.10 ? TR('anomalie d\'amplitude modérée','moderate amplitude anomaly') : TR('pas d\'anomalie d\'amplitude nette','no clear amplitude anomaly');
       return {
         topReservoirEst: clamp(b.topOfReservoir+(rng()-.5)*2*errT, 200, 7500), topErr:errT,

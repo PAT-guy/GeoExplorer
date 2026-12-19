@@ -13,3 +13,9 @@ La comparaison détaillée est disponible dans results/signatures-l2-detaillees.
 La suite locale complète du candidat 3581d5f a produit 240 réussites, 26 observations, 3 mesures, 6 exclusions et 8 échecs. autosave dépasse le budget existant. echelle_blocs et facies_chenaux comparent d’autres signatures historiques. calibration_3d, calibration_bassin, faille_drain_piege, plis_realistes et province_productive relèvent des écarts sur des indicateurs de jeu. La validation géométrique des 33 mondes ne couvre pas ces critères de calibration.
 
 Le correctif de taille conserve cinq décimales pour les potentiels secondaires destinés au registre, avec un minimum de 0,00001 pour préserver la distinction entre un potentiel positif et une absence de potentiel. Le bilan des cuisines reste calculé à pleine précision. autosave et bilan_charge repassent localement. Les sept autres échecs restent ouverts.
+
+Les signatures d’échelle et de faciès mélangent elles aussi la qualité et la probabilité. comparer-facies-L2.js reconstitue les neuf signatures historiques et vérifie l’égalité exacte de la profondeur, des couches, de la qualité et du faciès sur les 41 mondes correspondants. echelle_blocs et facies_chenaux valident séparément la qualité historique et la nouvelle signature composite. Leurs autres assertions sont conservées.
+
+L’incertitude 3D a été mesurée sur deux séries de 60 mondes. Sans changement, la couverture observée était de 86,8 % et 87,1 %. Un facteur de 0,8 sur le rayon donne 79,7 % et 79,6 % sur l’ensemble et 65,0 % et 66,4 % pour les prospects annoncés à 20 % ou plus. La probabilité affichée et les seuils du test sont conservés. calibration_3d passe avec une couverture de 79 %. Les mesures concernent les nouvelles études et ne recalculent pas les études sauvegardées.
+
+Quatre contrôles restent ouverts : calibration_bassin, faille_drain_piege, plis_realistes et province_productive.
