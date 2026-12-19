@@ -4030,7 +4030,9 @@ function generateGeology(gridSize, basinType, offshore, seed){
       const updip = k.topOfReservoir - b.topOfReservoir; // >0 : kitchen plus profonde que le piège (favorable)
       const updipFactor = updip > 0 ? 1 : 0.3;
       const pull = Math.exp(-dist/migrationRange) * updipFactor * faultPathFactor(b, k);
-      if(b.trapFactor >= TRAP_CANDIDATE_MIN) pulls.set(b.id,pull);
+      // Une fermeture reconnue sur une faille peut retenir de la charge même
+      // si sa capacité est petite. Le seuil générique cible les autres pièges.
+      if(b.trapFactor >= TRAP_CANDIDATE_MIN || b.faultRole==='piege') pulls.set(b.id,pull);
     });
     return {k, pulls};
   });
@@ -4055,7 +4057,12 @@ function generateGeology(gridSize, basinType, offshore, seed){
   // gap vertical roche-mère / réservoir, calculé une fois par bloc
   const vertLoss = new Map(raw.map(b=>{ const rH = b.horizons.find(h=>isMainRes(h)), sH = b.horizons.find(h=>h.role==='source' && !h.upperSys); let f = 1;
     // migration verticale : au-delà de ~150 m entre le toit de la roche-mère et la base du réservoir, il faut des drains (×0,7 à 300 m, ×0,4 à 550 m)
-    if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); } return [b.id, f]; }));
+    if(rH && sH && !b.srcAbsent){ const vGap = sH.top - (rH.top + (rH.thicknessLocal ?? rH.thickness)); if(vGap > 150) f = Math.exp(-(vGap-150)/400); }
+    // Une faille drain recoupe la couverture : la charge qui s'échappe
+    // entre dans les pertes du bilan avant l'application du plafond.
+    if(b.faultRole==='drain') f *= b.faultInfo.s;
+    return [b.id, f];
+  }));
   const allocation = allocateCharge(kitchenSupply,capacity,vertLoss);
   generateGeology.lastBalance = allocation.balance;
   generateGeology.lastKitchenBalances = allocation.kitchens;
