@@ -1,0 +1,171 @@
+#operationsButton[hidden] { display: none; }
+#operationsDialog {
+  width: min(1050px, calc(100vw - 24px));
+  max-width: none;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.operations-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+#operationsDialog::backdrop { background: #10191cd0; }
+.operations-title, .operations-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.operations-title h2, .operations-detail h3 { margin: 0; font-size: 1.15rem; }
+.operations-toolbar { justify-content: flex-start; border-bottom: 1px solid var(--line); }
+.operations-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr); }
+.operations-grid canvas { display: block; width: 100%; height: clamp(240px, 52dvh, 500px); touch-action: manipulation; }
+.operations-detail { padding: 14px; max-height: calc(clamp(240px, 52dvh, 500px) + 60px); overflow-y: auto; }
+.operations-detail dl { margin: 12px 0 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 8px 12px; }
+.operations-detail dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.operations-detail dt { color: var(--muted); text-align: start; }
+.operations-toolbar select { max-width: 100%; }
+@media (max-width: 680px) {
+  .operations-grid { grid-template-columns: 1fr; }
+  .operations-grid canvas { height: min(40dvh, 310px); }
+  .operations-toolbar { gap: 4px; padding: 8px; }
+  .operations-detail { max-height: none; overflow: visible; }
+}
+.operations-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  color: #e2ece9;
+  background: #18292d;
+  font-size: .86rem;
+}
+.operations-legend li::before {
+  content: '';
+  display: inline-block;
+  width: .66rem;
+  height: .66rem;
+  border-radius: 50%;
+  margin-inline-end: .38rem;
+  background: #c0c6c6;
+}
+.operations-legend [data-ops-label="producing"]::before { background: #85dfb3; }
+.operations-legend [data-ops-label="drilling"]::before { background: #f6bc73; }
+#operationsDialog { max-height: calc(100dvh - 24px); }
+.operations-detail { min-width: 0; overflow-wrap: anywhere; }
+.operations-depth-legend {
+  padding: 9px 14px;
+  color: #e2ece9;
+  background: #18292d;
+  font-size: .82rem;
+}
+.operations-depth-ramp { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.operations-depth-ramp i {
+  display: block;
+  width: min(40%, 220px);
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, hsl(39 48% 68%), hsl(126 48% 56%), hsl(214 48% 45%));
+}
+.operations-depth-ramp[hidden], .operations-legend[hidden] { display: none; }
+.operations-detail h4 {
+  margin: 14px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: .92rem;
+}
+.operations-detail ul { margin: 0; padding: 0; list-style: none; }
+.operations-detail li { margin: 6px 0; }
+.operations-detail li span { display: block; color: var(--muted); font-size: .84rem; }
+.operations-control { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.operations-control label { flex: 0 0 auto; }
+.operations-control select { min-width: 0; }
+.operations-legend li[hidden] { display: none; }
+.operations-legend [data-ops-label="pad"]::before { background: #d9ac72; border-radius: 2px; }
+.operations-legend [data-ops-label="satellite"]::before { background: transparent; border-bottom: 2px dashed #d9ac72; border-radius: 0; height: .33rem; }
+.operations-installations .operations-grid canvas { height: clamp(200px, 30dvh, 300px); }
+.operations-facilities { padding: 12px; }
+.operations-facility-status { margin: 0 0 10px; font-weight: 600; }
+.operations-facility-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 8px; margin-bottom: 10px; }
+.operations-facility-card { border: 1px solid var(--line); border-radius: 7px; background: var(--bg); padding: 8px; }
+.operations-facility-card.overloaded { border-color: var(--red); }
+.operations-facility-card h4 { margin: 0 0 5px; font-size: .88rem; }
+.operations-facility-card p { margin: 4px 0; font-size: .83rem; color: var(--muted); }
+.operations-facility-card meter { width: 100%; }
+.operations-facility-card .btn { margin-top: 6px; white-space: normal; }
+.operations-toolbar [hidden], .operations-grid canvas[hidden] { display: none; }
+.operations-dashboard { padding: 14px; }
+.operations-dashboard-head { display: flex; justify-content: space-between; gap: 8px; align-items: start; flex-wrap: wrap; }
+.operations-dashboard-head h3 { margin: 0; font-size: 1.15rem; }
+.operations-dashboard p { margin: 5px 0 10px; text-align: start; }
+.operations-dashboard p[data-ops-label="historyNote"], .operations-dashboard [data-ops-period] { color: var(--muted); font-size: .85rem; }
+.operations-charts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,250px),1fr)); gap: 10px; }
+.operations-chart { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 10px; }
+.operations-chart h4, .operations-watch h4 { margin: 0; font-size: .95rem; }
+.operations-chart .operations-chart-latest { font-size: .84rem; color: var(--muted); }
+.operations-grid .operations-chart canvas { height: 140px; width: 100%; }
+.operations-history-data summary { cursor: pointer; }
+.operations-history-data [data-ops-history-table] { overflow: auto; max-height: 270px; margin-top: 6px; }
+.operations-history-data table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.operations-history-data :is(th,td) { text-align: end; padding: 5px; border-bottom: 1px solid var(--line); }
+.operations-alerts { padding: 0; list-style: none; margin: 6px 0; }
+.operations-alerts li { margin: 5px 0; }
+.operations-dashboard [data-ops-completion-picker][hidden] { display: none; }
+.operations-dashboard [data-ops-completion-picker] { margin: 6px 0; }
+
+.operations-map > canvas { touch-action: none; cursor: grab; }
+.operations-map > canvas:active { cursor: grabbing; }
+.operations-map > canvas:focus-visible { outline: 2px solid #f3d09c; outline-offset: -3px; }
+.operations-legend [data-ops-status]::before { width: auto; height: auto; background: none; font-weight: bold; }
+.operations-legend [data-ops-status="blowout"]::before { content: '!'; color: #ffaca0; }
+.operations-legend [data-ops-status="shut"]::before { content: 'Ⅱ'; }
+.operations-legend [data-ops-status="closed"]::before { content: '×'; }
+.operations-legend [data-ops-status="depleted"]::before { content: '↓'; }
+.operations-toolbar select { min-height: 34px; }
+.operations-installations .operations-map > canvas { height: clamp(240px, 42dvh, 400px); }
+.operations-watch { margin-block: 0 12px; }
+@media (max-width: 680px) {
+  .operations-toolbar { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+  .operations-toolbar > button { padding: 5px 3px; min-height: 36px; line-height: 1.15; white-space: normal; }
+  .operations-toolbar .operations-control { grid-column: span 2; display: grid; gap: 2px; }
+  .operations-toolbar .operations-control label { font-size: .78rem; }
+  .operations-toolbar .operations-control select { width: 100%; }
+  .operations-map > canvas { height: min(37dvh, 300px); }
+}
+.operations-depth-profile {
+  position: relative;
+  height: 130px;
+  margin: 15px 3.9rem 15px 0;
+  border-block: 1px solid var(--line);
+  background: #e7e2d5;
+}
+.operations-depth-profile > span {
+  position: absolute;
+  left: calc(100% + 6px);
+  white-space: nowrap;
+  font-size: .73rem;
+  transform: translateY(-50%);
+}
+.operations-depth-profile > span:nth-child(2) { top: 100%; }
+.operations-depth-profile > :is(i,b) { position: absolute; inset-inline: 8%; }
+.operations-depth-profile > i.measured { border-top: 2px solid #347a65; z-index: 1; }
+.operations-depth-profile > i.estimated { border-top: 2px dashed #396b94; z-index: 1; }
+.operations-depth-profile > b.measured { background: #347a6550; }
+.operations-depth-profile > b.estimated { background: #396b9426; }
+
+.operations-open-well { margin-top: 14px; }
+.operations-open-well[hidden] { display: none; }
+.operations-capacity-scenario,
+[data-ops-finance-breakdown] { font-variant-numeric: tabular-nums; }
+.operations-legend [data-ops-status="producing"]::before { content: '●'; color: #85dfb3; }
+.operations-legend [data-ops-status="drilling"]::before { content: '▲'; color: #f6bc73; }
+.operations-legend [data-ops-status="awaiting"]::before { content: '…'; color: #f6bc73; }
