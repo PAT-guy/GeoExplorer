@@ -189,6 +189,88 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     ctx.restore();
   }
 
+  const surfaceColors = ['#7a8965','#758462','#798763','#71825f','#768963'];
+  const waterColors = ['#326170','#315e6e','#305d6b','#336372'];
+  const tileCorners = [[0,-1],[1,0],[0,1],[-1,0]];
+  const edgeNeighbors = [[0,-1],[1,0],[0,1],[-1,0]];
+
+  function surfaceCorners(tile){
+    return tileCorners.map(([u,v])=>[tile.x+u*tile.a,tile.y+v*tile.b]);
+  }
+
+  function surfaceEdges(tile,grid){
+    const points = surfaceCorners(tile);
+    const neighbors = edgeNeighbors.map(([u,v])=>grid.get(`${tile.u+u},${tile.v+v}`));
+    return {points,neighbors};
+  }
+
+  function drawSurface(tile,grid){
+    const {x,y,a,b,offshore,id} = tile;
+    const {points,neighbors} = surfaceEdges(tile,grid);
+    const thickness = Math.min(13,a*.29);
+    for(const i of [1,2]){
+      if(neighbors[i]) continue;
+      const p = points[i], q = points[i+1];
+      polygon([p,q,[q[0],q[1]+thickness],[p[0],p[1]+thickness]],
+        offshore ? (i===1 ? '#234552' : '#1f3a46') : (i===1 ? '#53533e' : '#414b3a'));
+      if(!offshore){
+        const depth = thickness*.28;
+        polygon([p,q,[q[0],q[1]+depth],[p[0],p[1]+depth]],i===1 ? '#697454' : '#59664d');
+      }
+    }
+    const palette = offshore ? waterColors : surfaceColors;
+    polygon(points,palette[(id*37+Math.floor(id/3))%palette.length]);
+    ctx.save();
+    ctx.clip();
+    for(let i=0;i<5;i++){
+      const seed = Math.imul(id+1,0x45d9f3b)^Math.imul(i+1,0x27d4eb2d);
+      const u = (seed&255)/255-.5;
+      const v = ((seed>>>8)&255)/255-.5;
+      const size = .07+((seed>>>16)&15)*.01;
+      const px = x+a*(u+v), py = y+b*(u-v);
+      if(offshore){
+        ctx.strokeStyle = i%2 ? '#9adddc24' : '#163d4b28';
+        ctx.lineWidth = Math.max(.65,a*.019);
+        ctx.beginPath();
+        ctx.ellipse(px,py,a*(.10+i*.019),b*.037,0,.2,2.8);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = ['#c5c58a26','#405b431f','#8d805732','#dde4ae16','#425f4226'][i];
+        ctx.beginPath();
+        ctx.ellipse(px,py,a*size,b*(.07+size*.36),-.18+u*.36,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    for(let i=0;i<4;i++){
+      const coast = neighbors[i] && neighbors[i].offshore!==offshore;
+      const [x0,y0] = points[i], [x1,y1] = points[(i+1)%4];
+      if(coast){
+        const inset = offshore ? .19 : .26;
+        polygon([[x0,y0],[x1,y1],[x1+(x-x1)*inset,y1+(y-y1)*inset],
+          [x0+(x-x0)*inset,y0+(y-y0)*inset]],offshore ? '#66aaaa7a' : '#ceba81');
+      }
+      ctx.strokeStyle = coast ? '#d3c99e' : offshore ? '#9bdddb20' : '#e1e9be34';
+      ctx.lineWidth = coast ? 1 : .65;
+      ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    }
+  }
+
+  function drawEquipmentShadow(tile,radius,tall){
+    const {x,y} = tile;
+    const length = radius*(tall ? 2 : 1.15);
+    ctx.save();
+    ctx.translate(x+length*.34,y+length*.24);
+    ctx.rotate(.26);
+    for(const scale of [1,.77]){
+      ctx.beginPath();
+      ctx.ellipse(0,0,length*.75*scale,radius*.36*scale,0,0,Math.PI*2);
+      ctx.fillStyle = tile.offshore ? '#09293636' : '#1b2c243e';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function draw(state, sites, depthRange, showFacilities){
     cancelAnimationFrame(animation);
     if(!dialog.open) return;
@@ -198,7 +280,13 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     scene.width = Math.round(w*dpr);
     scene.height = Math.round(h*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.fillStyle = '#18292d';
+    if(showDepth) ctx.fillStyle = '#18292d';
+    else {
+      const backdrop = ctx.createLinearGradient(0,0,w*.45,h);
+      backdrop.addColorStop(0,'#1b3037');
+      backdrop.addColorStop(1,'#101d24');
+      ctx.fillStyle = backdrop;
+    }
     ctx.fillRect(0,0,w,h);
     hitAreas = [];
     markerHits = [];
@@ -225,16 +313,29 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     }
     centerSelection = false;
     const tiles = state.cells.map(cell=>{
+      const [u,v] = rotate(cell.x,cell.y);
       const [x,y] = position(cell);
       const roof = showDepth ? cell.geology?.roof : null;
       const t = roof && depthRange.max>depthRange.min ?
         (roof.depth-depthRange.min)/(depthRange.max-depthRange.min) : 0.5;
       const height = roof ? (1-t)*relief : 0;
       const base = y+offsetY+(h+relief)/2;
-      return {id:cell.id,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
+      return {id:cell.id,u,v,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
     }).sort((u,v)=>u.base-v.base);
+    const grid = new Map(tiles.map(tile=>[`${tile.u},${tile.v}`,tile]));
     for(const tile of tiles){
       const {x,y,id} = tile;
+      if(!showDepth){
+        drawSurface(tile,grid);
+        if(id===state.selectedBlockId){
+          polygon(surfaceCorners(tile),'#f3d09c26');
+          ctx.strokeStyle = '#ffe0a6';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        hitAreas.push(tile);
+        continue;
+      }
       if(tile.base-y>1){
         const face = (points,color)=>{
           ctx.beginPath();
@@ -248,12 +349,9 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       }
       ctx.beginPath();
       ctx.moveTo(x,y-b); ctx.lineTo(x+a,y); ctx.lineTo(x,y+b); ctx.lineTo(x-a,y); ctx.closePath();
-      ctx.fillStyle = showDepth ? (tile.roof ?
-        `hsl(${39+175*tile.t} 48% ${68-23*tile.t}%)` : '#3d484b') :
-        (tile.offshore ? '#24434e' : '#506056');
+      ctx.fillStyle = tile.roof ? `hsl(${39+175*tile.t} 48% ${68-23*tile.t}%)` : '#3d484b';
       ctx.fill();
-      ctx.strokeStyle = showDepth ? (tile.roof ? '#dce6e3' : '#667577') :
-        (tile.offshore ? '#3d6170' : '#708175');
+      ctx.strokeStyle = tile.roof ? '#dce6e3' : '#667577';
       ctx.lineWidth = 0.75;
       if(tile.roof && tile.roof.source!=='welllog') ctx.setLineDash([3,3]);
       ctx.stroke();
@@ -286,11 +384,22 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       ctx.setLineDash([]);
     }
     const assets = [];
+    if(!showDepth){
+      ctx.save();
+      ctx.beginPath();
+      for(const tile of tiles){
+        surfaceCorners(tile).forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+        ctx.closePath();
+      }
+      ctx.clip();
+    }
     for(const tile of tiles){
       const site = sites.get(tile.id);
       const pad = padsByBlock.get(tile.id);
       if(!site && (!pad || showDepth)) continue;
-      const radius = Math.max(7,Math.min(18,tile.a*.39));
+      const radius = showDepth ? Math.max(7,Math.min(18,tile.a*.39)) :
+        Math.max(8,Math.min(23,tile.a*(w<500 ? .53 : .48)));
+      if(!showDepth) drawEquipmentShadow(tile,radius,site?.status==='drilling');
       if(site){
         markerHits.push({id:tile.id,x:tile.x,y:tile.y-10,radius:radius+5});
         if(!showDepth){
@@ -303,6 +412,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       }
       assets.push({tile,site,pad,radius});
     }
+    if(!showDepth) ctx.restore();
     function paintAssets(time){
       for(const {tile,site,pad,radius} of assets){
         const {x,y,id} = tile;

@@ -135,7 +135,7 @@
 .operations-watch { margin-block: 0 12px; }
 @media (max-width: 680px) {
   .operations-toolbar { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
-  .operations-toolbar > button { padding: 5px 3px; min-height: 36px; line-height: 1.15; }
+  .operations-toolbar > button { padding: 5px 3px; min-height: 36px; line-height: 1.15; white-space: normal; }
   .operations-toolbar .operations-control { grid-column: span 2; display: grid; gap: 2px; }
   .operations-toolbar .operations-control label { font-size: .78rem; }
   .operations-toolbar .operations-control select { width: 100%; }
