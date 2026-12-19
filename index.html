@@ -5902,8 +5902,40 @@ function completionPressure(b,c){
   const fraction=clamp(1-drive.k*extracted/scale,0.12,1);
   return {initialBar,currentBar:initialBar*fraction};
 }
+function operationsGeology(b,includeLayers){
+  // La vue lit les résultats acquis. getBlockLayerData comble certains
+  // intervalles de sismique à partir de la colonne vraie du simulateur.
+  const log = (!b.strati || labDrilled(b)) ? b.studies.find(s=>s.type==='welllog')?.result : null;
+  const seismic3d = b.studies.find(s=>s.type==='seismic3d')?.result;
+  const seismic2d = b.studies.find(s=>s.type==='seismic2d')?.result;
+  const loggedRoof = log?.horizonsPartial?.find(isMainRes);
+  const measuredDepth = loggedRoof?.topEst ?? loggedRoof?.top;
+  const finiteDepth = value => Number.isFinite(value) && value>=0;
+  let roof = null;
+  if(finiteDepth(measuredDepth)){
+    roof = {depth:measuredDepth,error:0,source:'welllog'};
+  } else if(finiteDepth(seismic3d?.topReservoirEst)){
+    roof = {depth:seismic3d.topReservoirEst,error:seismic3d.topErr??null,source:'seismic3d'};
+  } else if(finiteDepth(seismic2d?.topReservoirEst)){
+    roof = {depth:seismic2d.topReservoirEst,error:seismic2d.topErr??null,source:'seismic2d'};
+  }
+  const horizons = includeLayers ? (log?.horizonsPartial ?? seismic2d?.horizonTops ?? []) : [];
+  const layers = horizons.flatMap(layer=>{
+    const depth = log?.horizonsPartial ? (layer.topEst ?? layer.top) : layer.topEst;
+    if(!finiteDepth(depth)) return [];
+    const size = layer.thicknessLocal ?? layer.thickness;
+    const thickness = log?.horizonsPartial && Number.isFinite(size) && size>=0 ?
+      Math.max(0,Math.min(size,wellTd(b)-depth)) : null;
+    return [{
+      name:FRN(layer.name) || TR('Horizon','Horizon'),
+      depth, thickness, error:!log?.horizonsPartial && Number.isFinite(layer.err) ? layer.err : null,
+      source:log?.horizonsPartial ? 'welllog' : 'seismic2d',
+    }];
+  }).sort((u,v)=>u.depth-v.depth);
+  return roof || layers.length ? {roof,layers} : null;
+}
 function currentOperationsSnapshot(){
-  return operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c));
+  return operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c),operationsGeology);
 }
 function recordFlows(w,econ,b,oilRoute){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
@@ -20322,8 +20354,17 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
     <button class="btn" type="button" data-ops-label="rotation"></button>
     <button class="btn" type="button" data-ops-label="zoomOut"></button>
     <button class="btn" type="button" data-ops-label="zoomIn"></button>
-    <label for="operationsPicker" data-ops-label="picker"></label>
-    <select id="operationsPicker"></select>
+    <div class="operations-control">
+      <label for="operationsMode" data-ops-label="mode"></label>
+      <select id="operationsMode">
+        <option value="field" data-ops-label="field"></option>
+        <option value="structure" data-ops-label="structure"></option>
+      </select>
+    </div>
+    <div class="operations-control">
+      <label for="operationsPicker" data-ops-label="picker"></label>
+      <select id="operationsPicker"></select>
+    </div>
   </div>
   <div class="operations-grid">
     <div class="operations-map">
@@ -20333,10 +20374,18 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         <li data-ops-label="drilling"></li>
         <li data-ops-label="inactive"></li>
       </ul>
+      <div class="operations-depth-legend" hidden>
+        <div class="operations-depth-ramp">
+          <span data-ops-depth-min></span><i aria-hidden="true"></i><span data-ops-depth-max></span>
+        </div>
+        <div data-ops-label="depthLegend"></div>
+      </div>
     </div>
     <section class="operations-detail">
       <h3 data-ops-heading></h3>
       <dl data-ops-details></dl>
+      <div data-ops-layers class="operations-layers" hidden></div>
+      <div data-ops-completions class="operations-completions" hidden></div>
     </section>
   </div>
 </dialog>

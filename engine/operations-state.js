@@ -1,8 +1,11 @@
 // Projection en lecture seule de l'état de la partie pour la vue d'exploitation.
-function operationsSnapshot(game, blocks, selectedId, pressureForCompletion){
+function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geologyForBlock){
   const finite = value => Number.isFinite(value) ? value : null;
   const month = game.month ?? 0;
-  const cells = blocks.map(({id,x,y,isOffshore})=>({id,x,y,offshore:!!isOffshore}));
+  const cells = blocks.map(block=>({
+    id:block.id, x:block.x, y:block.y, offshore:!!block.isOffshore,
+    geology:geologyForBlock?.(block,block.id===selectedId) ?? null,
+  }));
   const knownIds = new Set(cells.map(cell=>cell.id));
   const wells = (game.wells ?? []).filter(well=>knownIds.has(well.blockId)).map(well=>{
     const ledger = well.material;
@@ -21,6 +24,8 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion){
       blockId:well.blockId,
       status:well.status,
       method:well.method,
+      drilledMonth:finite(well.month),
+      monthsActive:finite(well.monthsActive),
       horizon:well.deepSystem ?? null,
       oilBbl:finite(ledger?.oilBbl),
       gasMcf:finite(ledger?.gasMcf),
