@@ -20,12 +20,12 @@ cd /tmp && node /chemin/vers/Geo_N_OIL/tools/tests/chk_lab.js
 ## Lancer toute la suite
 
 ```bash
-node tools/run_tests.js            # les 47 tests, un par un, avec un verdict par test (environ 6 minutes)
+node tools/run_tests.js            # inventaire dynamique, exécution séquentielle
 node tools/run_tests.js --only sondage
 node tools/run_tests.js --liste
 ```
 
-Les tests de navigateur ne tournent jamais en parallèle : la charge CPU les rend instables. Un test « à verdict » finit par TOUT OK ; un test « d'observation » imprime du JSON et échoue sur un code de sortie non nul, un mot ECHEC ou une liste d'erreurs non vide ; les mesures (`mesure_gisements`, `sim_lab`, `rendement_puits`, `diag_guide`) tournent sans compter dans le verdict.
+Les tests de navigateur ne tournent jamais en parallèle : la charge CPU les rend instables. Un test « à verdict » finit par TOUT OK ; un test « d'observation » imprime du JSON et échoue sur un code de sortie non nul, un mot ECHEC ou une liste d'erreurs non vide ; les mesures et observations ne comptent jamais comme réussites. Toute erreur technique est bloquante. Utiliser --json rapport.json pour conserver les états intermédiaires et node --test tools/runner.test.js pour contrôler le lanceur.
 
 `sauvegardes_anciennes.js` charge dans la version actuelle de vraies parties sauvegardées par les versions V4.45, V4.56, V4.63 et V4.71 (tirées de l'historique git). Quand un champ de partie est ajouté, ce test dit si les anciennes sauvegardes tiennent encore.
 
@@ -171,7 +171,7 @@ Demande : au moins une province vraiment productive par carte. Cause du constat 
 
 ## V5.8 : contrôle automatique à chaque fusion
 
-`.github/workflows/tests.yml` lance `node tools/run_tests.js` (environ 9 minutes) sur chaque pull request vers `main`, sur chaque push sur `main` et à la demande (`workflow_dispatch`), avec Node 22 et Chromium installé par Playwright (`package.json` et `package-lock.json` épinglent Playwright 1.63.0 ; `node_modules` est ignoré). Un test rouge rend la PR rouge. Les tests qui dépendent du temps ont été écrits sur une machine locale : la première exécution sur le serveur de GitHub peut révéler des instabilités liées à une machine plus lente, à traiter à la source et non en relançant. Hors CI : `npm install` puis `npm test`, ou sans rien installer si Playwright est déjà disponible globalement.
+`.github/workflows/tests.yml` lance `node tools/run_tests.js` sur chaque pull request vers `main`, sur chaque push sur `main` et à la demande (`workflow_dispatch`), avec Node 22 et Chromium installé par Playwright (`package.json` et `package-lock.json` épinglent Playwright 1.63.0 ; `node_modules` est ignoré). Un test rouge rend la PR rouge. Les tests qui dépendent du temps ont été écrits sur une machine locale : la première exécution sur le serveur de GitHub peut révéler des instabilités liées à une machine plus lente, à traiter à la source et non en relançant. Hors CI : `npm install` puis `npm test`, ou sans rien installer si Playwright est déjà disponible globalement.
 
 ## V5.9 : désignation de l'horizon cible plus fiable
 Retour d'un joueur sur la V4.89 : le jeu semblait ne pas voir l'horizon visé, ou en viser un autre. Deux causes dans le code : un second clic sur l'horizon déjà visé le retirait (« rien de sélectionné » alors que le joueur venait de le choisir), et un clic sur une ligne de la sismique désignait la couche située au-dessus du réflecteur. Désormais : un clic désigne le réflecteur le plus proche (la couche qui commence à cette ligne), cliquer deux fois ne retire plus la cible, le retrait passe par un bouton « Retirer », et un sélecteur H1..Hn est affiché sous la coupe. Test : `tools/tests/horizon_cible.js`.
