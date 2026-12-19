@@ -1,4 +1,4 @@
-function createOperationsView(dialog, {read, select, translate, format, operate, manage}){
+function createOperationsView(dialog, {read, readHistory, select, translate, format, operate, manage}){
   const scene = dialog.querySelector('canvas');
   const ctx = scene.getContext('2d');
   const picker = dialog.querySelector('#operationsPicker');
@@ -6,6 +6,11 @@ function createOperationsView(dialog, {read, select, translate, format, operate,
   const depthLegend = dialog.querySelector('.operations-depth-legend');
   const fieldLegend = dialog.querySelector('.operations-legend');
   const facilityPanel = dialog.querySelector('.operations-facilities');
+  const dashboardPanel = dialog.querySelector('.operations-dashboard');
+  const dashboard = createOperationsDashboard(dashboardPanel,{
+    readHistory,translate,format,
+    selectWell:id=>{ select(id); render(); picker.focus(); },
+  });
   const layersPanel = dialog.querySelector('[data-ops-layers]');
   const completionsPanel = dialog.querySelector('[data-ops-completions]');
   const heading = dialog.querySelector('[data-ops-heading]');
@@ -34,6 +39,18 @@ function createOperationsView(dialog, {read, select, translate, format, operate,
     field:translate('Champ','Field'),
     structure:translate('Toit du réservoir','Reservoir top'),
     facilities:translate('Installations','Facilities'),
+    dashboard:translate('Tableau de bord','Dashboard'),
+    dashboardTitle:translate('Production et trésorerie','Production and cash'),
+    historyRange:translate('Période','Period'),
+    range12:translate('12 mois','12 months'),
+    range24:translate('24 mois','24 months'),
+    range60:translate('60 mois','60 months'),
+    range120:translate('120 mois','120 months'),
+    historyValues:translate('Voir les valeurs par mois','Show monthly values'),
+    completionScope:translate('Production affichée','Production scope'),
+    historyNote:translate('Les volumes proviennent des registres disponibles. Une lacune indique une valeur non enregistrée. Les courbes financières concernent tout le champ.',
+      'Volumes come from available ledgers. A gap indicates an unrecorded value. The financial charts cover the entire field.'),
+    watch:translate('Arrêts et incidents constatés','Recorded active stoppages and incidents'),
     pad:translate('Appareil de forage','Drilling pad'),
     satellite:translate('Liaison de puits satellite','Satellite well link'),
     depthLegend:translate('Relief relatif amplifié · trait plein diagraphie · pointillés estimation · gris sans étude',
@@ -329,8 +346,15 @@ function createOperationsView(dialog, {read, select, translate, format, operate,
   function render(){
     if(!dialog.open) return;
     const installations = mode.value==='facilities';
-    const state = read(installations);
+    const showDashboard = mode.value==='dashboard';
+    const structure = mode.value==='structure';
+    const state = read(installations,structure);
     dialog.classList.toggle('operations-installations',installations);
+    dashboardPanel.hidden = !showDashboard;
+    scene.hidden = showDashboard;
+    for(const action of ['rotation','zoomIn','zoomOut']){
+      dialog.querySelector(`[data-ops-label="${action}"]`).hidden = showDashboard;
+    }
     fieldLegend.querySelector('[data-ops-label="pad"]').hidden = !installations;
     fieldLegend.querySelector('[data-ops-label="satellite"]').hidden = !installations;
     renderFacilities(state);
@@ -338,22 +362,22 @@ function createOperationsView(dialog, {read, select, translate, format, operate,
     for(const job of state.drilling){
       if(!sites.has(job.blockId)) sites.set(job.blockId,{...job,status:'drilling'});
     }
-    const structure = mode.value==='structure';
     const depths = structure ? state.cells.flatMap(c=>c.geology?.roof ? [c.geology.roof.depth] : []) : [];
     const range = structure ? (depths.length ? {min:Math.min(...depths),max:Math.max(...depths)} : {}) : null;
     const ramp = depthLegend.querySelector('.operations-depth-ramp');
     depthLegend.hidden = !structure;
-    fieldLegend.hidden = structure;
+    fieldLegend.hidden = structure || showDashboard;
     ramp.hidden = !depths.length;
     if(depths.length){
       ramp.querySelector('[data-ops-depth-min]').textContent = depthText(range.min);
       ramp.querySelector('[data-ops-depth-max]').textContent = depthText(range.max);
     }
-    draw(state,sites,range,installations);
+    if(!showDashboard) draw(state,sites,range,installations);
     const cell = state.cells.find(c=>c.id===state.selectedBlockId);
     const selected = sites.get(state.selectedBlockId);
     const name = c => translate(`Bloc (${c.x}, ${c.y})`,`Block (${c.x}, ${c.y})`);
     const labelsById = new Map(state.cells.map(c=>[c.id,name(c)]));
+    if(showDashboard) dashboard.render(labelsById);
     const signature = JSON.stringify([...sites].map(([id,site])=>[id,labelsById.get(id),site.status]));
     if(signature!==pickerSignature){
       pickerSignature = signature;

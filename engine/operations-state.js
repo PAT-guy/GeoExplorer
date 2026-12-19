@@ -50,4 +50,65 @@ function operationsSnapshot(game, blocks, selectedId, pressureForCompletion, geo
   };
 }
 
-if(typeof module!=='undefined') module.exports={operationsSnapshot};
+function operationsHistory(game, selectedId, duration, completionIndex=null){
+  const month = game.month ?? 0;
+  const validMonth = m=>Number.isInteger(m) && m>=Math.max(0,month-duration+1) && m<=month;
+  const wells = game.wells ?? [];
+  const selected = wells.find(w=>w.blockId===selectedId);
+  const completions = (selected?.comps ?? []).flatMap((c,index)=>
+    c.phase==='oil'||c.phase==='gas' ? [{index,phase:c.phase,horizon:c.ri}] : []);
+  const completion = completions.find(c=>c.index===completionIndex) ?? null;
+  const production = new Map();
+  if(completion){
+    const c = selected.comps[completion.index];
+    const record = (m,volume)=>{
+      if(validMonth(m) && Number.isFinite(volume)){
+        production.set(m,{
+          month:m, oil:c.phase==='oil' ? volume : 0, gas:c.phase==='gas' ? volume : 0,wells:1,
+        });
+      }
+    };
+    for(const [m,volume] of c.series??[]) record(m,volume);
+    if(c.last && !production.has(c.last.month)) record(c.last.month,c.last.volume);
+  }
+  for(const well of completion ? [] : selected ? [selected] : wells){
+    const ledger = well.material;
+    const rows = new Map();
+    for(const [m,oil,gas] of ledger?.series ?? []){
+      if(validMonth(m) && Number.isFinite(oil) && Number.isFinite(gas)) rows.set(m,[oil,gas]);
+    }
+    const last = ledger?.last;
+    if(last && validMonth(last.month) && !rows.has(last.month) &&
+      Number.isFinite(last.oilBbl) && Number.isFinite(last.gasMcf) &&
+      (!ledger.mixedLegacyRate || last.oilBbl>0 || last.gasMcf>0)){
+      rows.set(last.month,[last.oilBbl,last.gasMcf]);
+    }
+    for(const [m,[oil,gas]] of rows){
+      const aggregate = production.get(m) ?? {month:m,oil:0,gas:0,wells:0};
+      aggregate.oil+=oil;
+      aggregate.gas+=gas;
+      aggregate.wells++;
+      production.set(m,aggregate);
+    }
+  }
+  const finance = new Map();
+  const finite = value=>Number.isFinite(value) ? value : null;
+  for(const row of game.history ?? []){
+    if(validMonth(row.month)){
+      finance.set(row.month,{month:row.month,budget:finite(row.budget),net:finite(row.cf)});
+    }
+  }
+  return {
+    month, selectedId:selected?.blockId ?? null, completions, completion,
+    production:[...production.values()].sort((a,b)=>a.month-b.month),
+    finance:[...finance.values()].sort((a,b)=>a.month-b.month),
+    alerts:{
+      strike: Math.max(0,game.strikeMonthsLeft ?? 0),
+      storm: Math.max(0,game.stormMonthsLeft ?? 0),
+      wells:wells.filter(w=>w.status==='blowout' && w.blowoutMonthsLeft>0)
+        .map(w=>({id:w.blockId,months:w.blowoutMonthsLeft})),
+    },
+  };
+}
+
+if(typeof module!=='undefined') module.exports={operationsSnapshot,operationsHistory};

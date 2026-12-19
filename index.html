@@ -2244,6 +2244,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 <script src="./engine/mud-window.js"></script>
 <script src="./engine/operations-state.js"></script>
 <script src="./engine/operations-view.js"></script>
+<script src="./engine/operations-dashboard.js"></script>
 <script>
 'use strict';
 
@@ -5962,8 +5963,9 @@ function operationsFacilities(){
     freeBuild:G.mode==='sandbox',
   };
 }
-function currentOperationsSnapshot(includeFacilities=false){
-  const snapshot = operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c),operationsGeology);
+function currentOperationsSnapshot(includeFacilities=false,includeGeology=true){
+  const snapshot = operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c),
+    includeGeology ? operationsGeology : undefined);
   if(includeFacilities) snapshot.facilities = operationsFacilities();
   return snapshot;
 }
@@ -7790,6 +7792,9 @@ function monthTick(){
 
 let alertResumeSpeed = 1;
 function showGameAlert(icon, title, msg){
+  // Le dialogue natif est au-dessus des alertes du jeu.
+  const operations = document.getElementById('operationsDialog');
+  if(operations?.open) operations.close();
   const bar = G.speed>0 ? G.speed : (G.speedBeforePause||1);
   if(!document.getElementById('alertModal')?.classList.contains('open')) alertResumeSpeed = bar;
   setSpeed(0);
@@ -20400,7 +20405,8 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
       <select id="operationsMode">
         <option value="field" data-ops-label="field"></option>
         <option value="structure" data-ops-label="structure"></option>
-      <option value="facilities" data-ops-label="facilities"></option>
+        <option value="facilities" data-ops-label="facilities"></option>
+        <option value="dashboard" data-ops-label="dashboard"></option>
       </select>
     </div>
     <div class="operations-control">
@@ -20419,6 +20425,38 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
         <li data-ops-label="satellite" hidden></li>
       </ul>
       <section class="operations-facilities" aria-label="Installations" hidden></section>
+      <section class="operations-dashboard" aria-labelledby="operationsDashboardTitle" hidden>
+        <div class="operations-dashboard-head">
+          <div>
+            <h3 id="operationsDashboardTitle" data-ops-label="dashboardTitle"></h3>
+            <p data-ops-production-scope></p>
+          </div>
+          <div class="operations-control">
+            <label for="operationsPeriod" data-ops-label="historyRange"></label>
+            <select id="operationsPeriod">
+              <option value="12" data-ops-label="range12"></option>
+              <option value="24" data-ops-label="range24" selected></option>
+              <option value="60" data-ops-label="range60"></option>
+              <option value="120" data-ops-label="range120"></option>
+            </select>
+          </div>
+        </div>
+        <div class="operations-control" data-ops-completion-picker hidden>
+          <label for="operationsCompletion" data-ops-label="completionScope"></label>
+          <select id="operationsCompletion"></select>
+        </div>
+        <p data-ops-period></p>
+        <div class="operations-charts"></div>
+        <p data-ops-label="historyNote"></p>
+        <details class="operations-history-data">
+          <summary data-ops-label="historyValues"></summary>
+          <div data-ops-history-table></div>
+        </details>
+        <section class="operations-watch" aria-labelledby="operationsWatchTitle">
+          <h4 id="operationsWatchTitle" data-ops-label="watch"></h4>
+          <ul class="operations-alerts"></ul>
+        </section>
+      </section>
       <div class="operations-depth-legend" hidden>
         <div class="operations-depth-ramp">
           <span data-ops-depth-min></span><i aria-hidden="true"></i><span data-ops-depth-max></span>
@@ -20442,6 +20480,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   button.textContent = TR('Exploitation','Operations');
   operationsView = createOperationsView(document.getElementById('operationsDialog'),{
     read:currentOperationsSnapshot,
+    readHistory:(duration,completionIndex)=>operationsHistory(G,selectedBlock,duration,completionIndex),
     select:id=>{
       if(id===null && selectedBlock!==null) selectBlockFromSection(selectedBlock);
       else if(id!==null && selectedBlock!==id) selectBlockFromSection(id);
