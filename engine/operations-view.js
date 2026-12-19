@@ -361,10 +361,14 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
       const base = y+offsetY+(h+relief)/2;
       return {id:cell.id,u,v,x:x+offsetX+w/2,y:base-height,a,b,base,roof,t,offshore:cell.offshore};
     }).sort((u,v)=>u.base-v.base);
+    // Garde une marge pour l'ombre et les ouvrages qui dépassent leur tuile.
+    const overhang = 54;
+    const visibleTiles = tiles.filter(tile=>tile.x+a+overhang>=0 && tile.x-a-overhang<=w &&
+      tile.base+b+overhang>=0 && tile.y-b-overhang<=h);
     const grid = new Map(tiles.map(tile=>[`${tile.u},${tile.v}`,tile]));
     const landscape = Object.hasOwn(landscapes,state.basin) ? landscapes[state.basin] : temperate;
     const sectionIds = new Set(sectionCells.map(cell=>cell.id));
-    for(const tile of tiles){
+    for(const tile of visibleTiles){
       const {x,y,id} = tile;
       if(!showDepth){
         drawSurface(tile,grid,landscape);
@@ -432,13 +436,13 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     if(!showDepth){
       ctx.save();
       ctx.beginPath();
-      for(const tile of tiles){
+      for(const tile of visibleTiles){
         surfaceCorners(tile).forEach(([x,y],i)=>i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
         ctx.closePath();
       }
       ctx.clip();
     }
-    for(const tile of tiles){
+    for(const tile of visibleTiles){
       const site = sites.get(tile.id);
       const pad = padsByBlock.get(tile.id);
       if(!site && (!pad || showDepth)) continue;
