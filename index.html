@@ -14661,6 +14661,8 @@ function applyPayload(payload, persist){
   if(error) throw new Error(error);
   const nextBlocks = unpackBlocks(payload);
   const nextGame = structuredClone(payload.G);
+  nextGame.equipmentWear = nextGame.equipmentWear === true;
+  nextGame.lastOperationsFlows ??= null;
   advMigrate(nextGame);
   if((payload.version ?? 1)<4) migrateProductionLedger(nextGame);
   for(const w of nextGame.wells){
@@ -14795,6 +14797,7 @@ function _doStartGame(){
     regMap:null,
     firstRun: !!window.__firstRun, frMsg:{},   // V5.152 : carte géologique régionale (propre à chaque partie)
     dataCat:null,   // V5.148 : le catalogue des voisins est propre à chaque partie (il persistait d'une partie à l'autre dans la même session)
+    equipmentWear:false, lastOperationsFlows:null,
     wells:[], pads:[], drilling:[], sectionA:null, sectionB:null, sectionPath:null, sectionsHistory:[], marketEvents:[], informant:null, stormMonthsLeft:0, taxMonthsLeft:0, eventLog:[], calibLog:[],
     tool:'select', history:[], lastCF:0, lastRevenue:0, lastOpex:0, lastLoanPayment:0,
     priceTrend:0, priceTrendTarget:0, revealFieldsMode:false,
