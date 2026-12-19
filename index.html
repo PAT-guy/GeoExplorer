@@ -5906,7 +5906,7 @@ function completionPressure(b,c){
 function operationsGeology(b,includeLayers){
   // La vue lit les résultats acquis. getBlockLayerData comble certains
   // intervalles de sismique à partir de la colonne vraie du simulateur.
-  const log = (!b.strati || labDrilled(b)) ? b.studies.find(s=>s.type==='welllog')?.result : null;
+  const log = !b.revealPending && (!b.strati || labDrilled(b)) ? b.studies.find(s=>s.type==='welllog')?.result : null;
   const seismic3d = b.studies.find(s=>s.type==='seismic3d')?.result;
   const seismic2d = b.studies.find(s=>s.type==='seismic2d')?.result;
   const loggedRoof = log?.horizonsPartial?.find(isMainRes);
@@ -5968,10 +5968,46 @@ function operationsFacilities(){
   };
 }
 function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,sectionAxis=null){
-  const section = new Set(operationsSectionCells(blocks,selectedBlock,sectionAxis).map(cell=>cell.id));
+  const line = operationsSectionCells(blocks,selectedBlock,sectionAxis);
+  const section = new Set(line.map(block=>block.id));
   const snapshot = operationsSnapshot(G,blocks,selectedBlock,(id,c)=>completionPressure(blocks[id],c),
     includeGeology ? (block,selected)=>operationsGeology(block,selected || section.has(block.id)) : undefined);
   if(includeFacilities) snapshot.facilities = operationsFacilities();
+  if(includeGeology && line.length){
+    const byId = new Map(snapshot.cells.map(cell=>[cell.id,cell]));
+    const points = line.map(block=>{
+      const cell = byId.get(block.id);
+      if(!block.revealPending && (block.well || block.dryHole || block.strati)){
+        const failed = block.dryHole && block.dryHoleInfo?.techFail;
+        cell.bore = {
+          status:failed ? 'failed' : block.dryHole ? 'dry' : 'completed',
+          depth:!failed && Number.isFinite(block.td) && block.td>0 ? block.td : null,
+        };
+      }
+      const roof = cell.geology?.roof;
+      if(!roof || !Number.isFinite(roof.error)) return null;
+      const profile = roof.source==='seismic2d'
+        ? block.studies.find(study=>study.type==='seismic2d')?.result?.profile : undefined;
+      // gsFaultTest accepts only published roof picks, never interpolated estimates or model faults here.
+      return {
+        id:block.id, coordinate:block[sectionAxis], estimate:{depth:roof.depth,depthErr:roof.error},
+        studies:[{type:roof.source,result:{profile}}],
+      };
+    });
+    snapshot.sectionFaults = [];
+    for(let i=1;i<points.length;i++){
+      const left = points[i-1], right = points[i];
+      if(!left || !right || right.coordinate-left.coordinate!==1) continue;
+      const prev = points[i-2], next = points[i+1];
+      const result = gsFaultTest(left,right,
+        prev && left.coordinate-prev.coordinate===1 ? prev : null,
+        next && next.coordinate-right.coordinate===1 ? next : null);
+      if(result?.level) snapshot.sectionFaults.push({
+        from:left.id,to:right.id,firstDepth:left.estimate.depth,secondDepth:right.estimate.depth,
+        jump:result.jump,sd:result.sd,level:result.level,
+      });
+    }
+  }
   return snapshot;
 }
 function recordFlows(w,econ,b,oilRoute){
@@ -20489,10 +20525,12 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
           </select>
         </div>
         <p data-ops-section-caption></p>
+        <p data-ops-section-features hidden></p>
         <canvas aria-hidden="true"></canvas>
         <details class="operations-section-values">
           <summary data-ops-label="sectionValues"></summary>
           <div data-ops-section-table></div>
+          <ul data-ops-section-faults hidden></ul>
         </details>
       </details>
     </div>

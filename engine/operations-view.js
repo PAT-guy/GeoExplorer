@@ -11,7 +11,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
   const sectionPanel = dialog.querySelector('.operations-section');
   const sectionAxis = sectionPanel.querySelector('select');
   const sectionCanvas = sectionPanel.querySelector('canvas');
-  let sectionCells = [];
+  let sectionCells = [], sectionFaults = [];
   let sectionSignature = '';
   const facilityPanel = dialog.querySelector('.operations-facilities');
   const dashboardPanel = dialog.querySelector('.operations-dashboard');
@@ -496,7 +496,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     chart.setTransform(ratio,0,0,ratio,0,0);
     const plotTop = 13, plotBottom = h-29, left = 64;
     const columns = sectionCells.map(sectionLayers);
-    const maxDepth = Math.max(100,...columns.flatMap(layers=>layers.map(layer=>
+    const maxDepth = Math.max(100,...sectionCells.map(cell=>cell.bore?.depth ?? 0),...columns.flatMap(layers=>layers.map(layer=>
       layer.depth+Math.max(layer.error??0,layer.thickness??0))));
     const tick = maxDepth<=400 ? 100 : maxDepth<=2000 ? 500 : 1000;
     const limit = Math.ceil(maxDepth/tick)*tick;
@@ -531,16 +531,45 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         chart.setLineDash(measured ? [] : [3,2]);
         chart.beginPath(); chart.moveTo(x+2,y(layer.depth)); chart.lineTo(x+width+2,y(layer.depth)); chart.stroke();
       }
+      const bore = cell.bore;
+      if(bore){
+        const center = x+spacing/2;
+        chart.strokeStyle = bore.status!=='completed' ? '#aec4cf' : '#f2f7fa';
+        chart.lineWidth = 2;
+        chart.setLineDash([]);
+        chart.beginPath();
+        chart.moveTo(center-3,y(0)+3); chart.lineTo(center+3,y(0)+3);
+        if(bore.depth!=null){
+          chart.moveTo(center,y(0)+3); chart.lineTo(center,y(bore.depth));
+        }
+        chart.stroke();
+      }
       if(spacing>=13 && (spacing>=27 || (cell[sectionAxis.value]-first)%2===0)){
         chart.textAlign = 'center';
         chart.fillStyle = '#bbd1d8';
         chart.fillText(String(cell[sectionAxis.value]),x+spacing/2,plotBottom+13);
       }
     }
+    const byId = new Map(sectionCells.map(cell=>[cell.id,cell]));
+    for(const fault of sectionFaults){
+      const coordinate = byId.get(fault.to)[sectionAxis.value];
+      const x = left+(coordinate-first)*spacing;
+      const shallow = y(Math.min(fault.firstDepth,fault.secondDepth));
+      const deep = y(Math.max(fault.firstDepth,fault.secondDepth));
+      chart.strokeStyle = '#ffae91';
+      chart.lineWidth = 2;
+      chart.setLineDash(fault.level==='possible' ? [4,3] : []);
+      chart.beginPath(); chart.moveTo(x,shallow); chart.lineTo(x,deep); chart.stroke();
+      chart.setLineDash([]);
+      chart.fillStyle = '#ffae91';
+      chart.beginPath();
+      chart.moveTo(x,shallow-5); chart.lineTo(x-3,shallow-1); chart.lineTo(x+3,shallow-1);
+      chart.closePath(); chart.fill();
+    }
   }
 
   function renderSection(){
-    const signature = JSON.stringify([sectionAxis.value,sectionCells]);
+    const signature = JSON.stringify([sectionAxis.value,sectionCells,sectionFaults]);
     if(signature===sectionSignature || !sectionCells.length) return;
     sectionSignature = signature;
     const caption = sectionPanel.querySelector('[data-ops-section-caption]');
@@ -550,6 +579,28 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     caption.textContent = translate(
       `Axe ${fixed} = ${coord} · ${count}/${sectionCells.length} blocs documentés. Or pour le toit du réservoir, trait plein pour une mesure, pointillés pour une estimation.`,
       `Axis ${fixed} = ${coord} · ${count}/${sectionCells.length} surveyed blocks. Gold marks the reservoir top, solid lines mark measurements and dashed lines mark estimates.`);
+    const features = sectionPanel.querySelector('[data-ops-section-features]');
+    const hasBores = sectionCells.some(cell=>cell.bore);
+    features.hidden = !sectionFaults.length && !hasBores;
+    features.textContent = [
+      sectionFaults.length ? translate(
+        'Orange · faille probable en trait plein, possible en pointillés.',
+        'Orange · probable faults are solid, possible faults are dashed.') : '',
+      hasBores ? translate(
+        'Blanc · profondeur finale du forage. Gris · forage sec ou échec technique.',
+        'White · well final depth. Grey · dry hole or technical failure.') : '',
+    ].filter(Boolean).join(' ');
+    const faultsList = sectionPanel.querySelector('[data-ops-section-faults]');
+    faultsList.hidden = !sectionFaults.length;
+    const blocks = new Map(sectionCells.map(cell=>[cell.id,cell]));
+    faultsList.replaceChildren(...sectionFaults.map(fault=>{
+      const from = blocks.get(fault.from), to = blocks.get(fault.to);
+      const item = document.createElement('li');
+      const status = fault.level==='probable' ? translate('Faille probable','Probable fault') : translate('Faille possible','Possible fault');
+      item.textContent = `${status} · (${from.x}, ${from.y}) → (${to.x}, ${to.y}) · `+
+        `${translate('Saut','Offset')} ${depthText(fault.jump)} · ${translate('Écart-type','Standard deviation')} ${depthText(fault.sd)}`;
+      return item;
+    }));
     const table = document.createElement('table');
     const body = table.createTBody();
     for(const cell of sectionCells){
@@ -562,6 +613,16 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
         layer.name,depthText(layer.depth)+(layer.error>0 ? ` ± ${depthText(layer.error)}` : ''),
         sourceLabel(layer.source),
       ].join(' · '));
+      if(cell.bore){
+        const kind = {
+          completed:translate('Forage réalisé','Completed well'),
+          dry:translate('Forage sec','Dry hole'),
+          failed:translate('Échec technique','Technical failure'),
+        }[cell.bore.status];
+        const depth = cell.bore.depth==null ? translate('Profondeur finale indisponible','Final depth unavailable') : depthText(cell.bore.depth);
+        if(!entries.length) entries.push(translate('Sans étude de profondeur','No depth survey'));
+        entries.push(`${kind} · ${depth}`);
+      }
       if(entries.length){
         const list = document.createElement('ul');
         for(const entry of entries){
@@ -780,6 +841,7 @@ function createOperationsView(dialog, {read, readHistory, select, translate, for
     const axis = structure && sectionPanel.open ? sectionAxis.value : null;
     const state = read(installations,structure,axis);
     sectionCells = operationsSectionCells(state.cells,state.selectedBlockId,axis);
+    sectionFaults = state.sectionFaults ?? [];
     renderSection();
     dialog.classList.toggle('operations-installations',installations);
     dashboardPanel.hidden = !showDashboard;
