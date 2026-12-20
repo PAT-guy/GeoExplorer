@@ -1371,6 +1371,7 @@ div[style*="line-height:1.7"]:not([style*="text-align"]):not([style*="display:fl
 div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:flex"]):not([style*="grid"]){text-align:justify;text-justify:inter-word;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;}
 #sectionInterpret button,#sectionInterpret summary{text-align:left;}
 </style>
+<link rel="stylesheet" href="./engine/operations-view.css">
 </head>
 <body>
 
@@ -2105,6 +2106,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
   </div>
   <button class="btn" id="btnSpeedCycle" aria-label="Changer la vitesse du temps">×1</button>
   <button class="btn" id="btnMenu" aria-label="Menu"><svg class="ico"><use href="#i-menu"/></svg><span class="mtxt">Menu</span></button>
+  <button class="btn" type="button" id="operationsButton" hidden></button>
   <div class="hbreak"></div>
 </header>
 
@@ -2240,6 +2242,9 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 </main>
 
 <script src="./engine/mud-window.js"></script>
+<script src="./engine/operations-state.js"></script>
+<script src="./engine/operations-view.js"></script>
+<script src="./engine/operations-dashboard.js"></script>
 <script>
 'use strict';
 
@@ -4144,7 +4149,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
     const sigmoid = 1/(1+Math.exp(-sigK*(systemScore-sigMid)));
     // Probabilité géologique de succès par la méthode de Rose, standard de l'exploration : Pg = P(piège) × P(réservoir) × P(couverture) × P(charge).
     // Chaque facteur est la probabilité que l'élément existe et fonctionne ; la charge vient du bilan de masse. Plus de classement par rang sur la carte.
-    const trueProbability = b.srcFactor === 0 ? 0 : roseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
+    const trueProbability = primaryRoseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
     return {
       id:b.id, x:b.x, y:b.y,
       el: null,
@@ -4184,6 +4189,7 @@ let ROSE_SEAL_POW = 1;   // hydrogène : la molécule fuit, la couverture compte
 const ROSE_PAR = { 1:{ a:0.25, b:0.7, tk:1.15, cx:1 }, 2:{ sig:true, k:10, q0:0.30, tk:1.6, cx:1 }, 3:{ sig:true, k:10, q0:0.27, tk:1.75, cx:1 } };
 const roseEff = q => { const p = ROSE_PAR[ROSE_V] || ROSE_PAR[1], x = Math.max(0, Math.min(1, q)); return p.sig ? 1/(1 + Math.exp(-p.k*(x - p.q0))) : p.a + p.b*Math.sqrt(x); };
 const roseP = (t, r, se, c) => { const p = ROSE_PAR[ROSE_V] || ROSE_PAR[1]; return Math.max(0.01, Math.min(0.95, Math.min(0.95, p.tk*t) * roseEff(r) * roseEff(ROSE_SEAL_POW!==1 ? Math.pow(se, ROSE_SEAL_POW) : se) * roseEff(Math.pow(Math.max(0, c), p.cx)))); };
+const primaryRoseP = (trap,reservoir,seal,charge) => charge===0 ? 0 : roseP(trap,reservoir,seal,charge);
 const TRAP_CLOSURE_FRAC = 0.3; // hauteur de fermeture d'un anticlinal / relief de sa crête
 const PCAL = { pmin:0.03, pmax:0.85, exp:2.8, abs:1.0, floorShare:0.01 };
 // Distribution de référence des probabilités brutes (401 quantiles, 800 cartes de tous les bassins et tailles) : sert à situer un bloc par
@@ -5898,9 +5904,208 @@ function completionPressure(b,c){
   const fraction=clamp(1-drive.k*extracted/scale,0.12,1);
   return {initialBar,currentBar:initialBar*fraction};
 }
+function operationsGeology(b,includeLayers){
+  // La vue lit les résultats acquis. getBlockLayerData comble certains
+  // intervalles de sismique à partir de la colonne vraie du simulateur.
+  const log = !b.revealPending && (!b.strati || labDrilled(b)) ? b.studies.find(s=>s.type==='welllog')?.result : null;
+  const seismic3d = b.studies.find(s=>s.type==='seismic3d')?.result;
+  const seismic2d = b.studies.find(s=>s.type==='seismic2d')?.result;
+  const loggedRoof = log?.horizonsPartial?.find(isMainRes);
+  const measuredDepth = loggedRoof?.topEst ?? loggedRoof?.top;
+  const finiteDepth = value => Number.isFinite(value) && value>=0;
+  let roof = null;
+  if(finiteDepth(measuredDepth)){
+    roof = {depth:measuredDepth,error:0,source:'welllog'};
+  } else if(finiteDepth(seismic3d?.topReservoirEst)){
+    roof = {depth:seismic3d.topReservoirEst,error:seismic3d.topErr??null,source:'seismic3d'};
+  } else if(finiteDepth(seismic2d?.topReservoirEst)){
+    roof = {depth:seismic2d.topReservoirEst,error:seismic2d.topErr??null,source:'seismic2d'};
+  }
+  const horizons = includeLayers ? (log?.horizonsPartial ?? seismic2d?.horizonTops ?? []) : [];
+  const layers = horizons.flatMap(layer=>{
+    const depth = log?.horizonsPartial ? (layer.topEst ?? layer.top) : layer.topEst;
+    if(!finiteDepth(depth)) return [];
+    const size = layer.thicknessLocal ?? layer.thickness;
+    const thickness = log?.horizonsPartial && Number.isFinite(size) && size>=0 ?
+      Math.max(0,Math.min(size,wellTd(b)-depth)) : null;
+    return [{
+      name:FRN(layer.name) || TR('Horizon','Horizon'),
+      depth, thickness, error:!log?.horizonsPartial && Number.isFinite(layer.err) ? layer.err : null,
+      source:log?.horizonsPartial ? 'welllog' : 'seismic2d',
+    }];
+  }).sort((u,v)=>u.depth-v.depth);
+  return roof || layers.length ? {roof,layers} : null;
+}
+function operationsFacilities(){
+  // La vue n'initialise aucun champ dans les sauvegardes.
+  const gas = G.gas || defaultGasState();
+  const water = G.water || defaultWaterState();
+  const st = G.infraOn ? (G.infra || defaultInfraState()) : null;
+  let oil = null;
+  if(st){
+    const load = infraLoad(st,{gas,water});
+    const route = infraRoute(st);
+    const dehydLevel = st.dehyd ?? 0;
+    oil = {
+      ...load, route:st.pipe>=0 ? 'pipeline' : 'truck', routeCost:route.cost,
+      dehydName:INFRA_DEHYD_NAMES()[dehydLevel], ...infraDehydForLoad(load,dehydLevel),
+      factor:infraCapacityFactor(load), backlog:st.backlog??0,
+      backlogCap:INFRA.backlogMonths*route.cap,
+      upgradeProcessing:INFRA.procCapex[st.proc+1]??null,
+      upgradeRoute:INFRA.pipeCapex[st.pipe+1]??null, nextRouteCost:INFRA.pipeCost,
+      upgradeDehyd:INFRA.dehyd.capex[dehydLevel+1]??null,
+      nextProcessingCapacity:INFRA.procCap[st.proc+1]??null,
+      nextRouteCapacity:INFRA.pipeCap[st.pipe+1]??null,
+      nextProcessingFactor:INFRA.procCap[st.proc+1]==null ? null :
+        infraCapacityFactor({...load,procCap:INFRA.procCap[st.proc+1]}),
+      nextRouteFactor:INFRA.pipeCap[st.pipe+1]==null ? null :
+        infraCapacityFactor({...load,routeCap:INFRA.pipeCap[st.pipe+1]}),
+    };
+  }
+  return {
+    oil,
+    gas:G.advOn ? {mode:gas.mode,plant:gas.plant,soldMcf:gas.soldMcf,flaredMcf:gas.flaredMcf} : null,
+    water:G.advOn ? {mode:water.mode,month:water.month,pool:water.pool,poolCap:WATER.poolCap} : null,
+    stock:G.financeMode ? {volume:G.stock,capacity:G.stockMax} : null,
+    freeBuild:G.mode==='sandbox',
+    oilPrice:G.price,
+    lastFlows:G.lastOperationsFlows?.month===G.month ? {
+      ...G.lastOperationsFlows,
+      deferredStock:G.lastOperationsFlows.deferredStock ? {...G.lastOperationsFlows.deferredStock} : null,
+      waterByRoute:G.lastOperationsFlows.waterByRoute ? {...G.lastOperationsFlows.waterByRoute} : null,
+    } : null,
+  };
+}
+function currentOperationsSnapshot(includeFacilities=false,includeGeology=true,sectionAxis=null){
+  const line = operationsSectionCells(blocks,selectedBlock,sectionAxis);
+  const section = new Set(line.map(block=>block.id));
+  const snapshot = operationsSnapshot(G,blocks,selectedBlock,(id,c)=>{
+    const block=blocks[id];
+    const pressure=completionPressure(block,c);
+    const target=block.horizons?.[c.ri];
+    const log=!block.revealPending && (!block.strati || labDrilled(block))
+      ? block.studies.find(study=>study.type==='welllog')?.result?.horizonsPartial : null;
+    const logged=target && log?.find(layer=>layer.top===target.top && FRN(layer.name)===FRN(target.name));
+    return {...pressure,depth:logged ? (logged.topEst ?? logged.top) : null};
+  },
+    includeGeology ? (block,selected)=>operationsGeology(block,selected || section.has(block.id)) : undefined);
+  const currentWell = snapshot.wells.find(well=>well.blockId===selectedBlock);
+  if(includeFacilities || currentWell){
+    const facilities = includeFacilities || G.infraOn ? operationsFacilities() : null;
+    if(includeFacilities) snapshot.facilities = facilities;
+    if(currentWell){
+      const live = G.wells.find(well=>well.blockId===selectedBlock);
+      const effective = currentWell.status==='producing' && !equipmentWorkActive(live) &&
+        !(G.strikeMonthsLeft>0 || live.offshore && G.stormMonthsLeft>0);
+      currentWell.diagnostic = {
+        strike:currentWell.status==='producing' ? (G.strikeMonthsLeft ?? 0) : 0,
+        storm:currentWell.status==='producing' && live.offshore ? (G.stormMonthsLeft ?? 0) : 0,
+        incident:live.blowoutMonthsLeft ?? 0,
+        curtailed:effective && infraCounts(live) ? 1-(facilities?.oil?.factor ?? 1) : 0,
+        pressureOptions:effective && !!live.rd && !!G.advOn,
+      };
+      if(effective && G.advOn && !live.maint && !live.offshore && !live.isGas &&
+        DRIVE[live.rd?.mech] && live.rd.mech!=='tight' && live.rd.mech!=='gasdep'){
+        const services={water:G.water ?? defaultWaterState(),gas:G.gas ?? defaultGasState()};
+        const before=wellEconomicsRaw(live,services);
+        const load=facilities?.oil;
+        if(before.waterBbl*(load?.factor ?? 1)>=MAINT.minWater){
+          const after=wellEconomicsRaw({...live,maint:true,maintSince:live.monthsActive ?? 0},services);
+          const oilDelta=after.prodEffective-before.prodEffective;
+          const factor=load ? infraCapacityFactor({...load,oil:load.oil+oilDelta,
+            liquid:load.liquid+oilDelta+after.waterBbl-before.waterBbl}) : 1;
+          const capex=G.mode==='sandbox' ? 0 : MAINT.capex*(live.wi ?? 1);
+          currentWell.diagnostic.pressureScenario={
+            delta:after.prodEffective*factor-before.prodEffective*(load?.factor ?? 1),capex,
+            afterPurchase:snapshot.budget==null ? null : snapshot.budget-capex,
+          };
+        }
+      }
+      if(G.financeMode && live.status==='producing'){
+        currentWell.equipment={
+          enabled:!!G.equipmentWear,
+          age:live.equipmentAge ?? 0,
+          factor:equipmentFactor(live),
+          cost:equipmentReplacementCost(live),
+          affordable:G.mode==='sandbox' || G.budget>=equipmentReplacementCost(live),
+          scheduled:live.equipmentReplacementMonth ?? null,
+          offline:live.equipmentOfflineMonth===G.month,
+          spent:live.equipmentSpend ?? 0,
+        };
+      }
+      currentWell.service = G.financeMode && live.status==='producing' ?
+        {enabled:!!live.preventiveService,cost:PREVENTIVE_SERVICE.monthly,age:live.monthsActive ?? 0} : null;
+    }
+  }
+  if(includeGeology){
+    const zones = window.z3dZones?.() ?? [];
+    const zone = snapshot.selectedBlockId==null ? (zones.length ? 0 : -1)
+      : zones.findIndex(candidate=>candidate.ids.includes(snapshot.selectedBlockId));
+    snapshot.volumeZone = zone>=0 ? zone : null;
+  }
+  if(includeGeology && line.length){
+    const byId = new Map(snapshot.cells.map(cell=>[cell.id,cell]));
+    const byWell = new Map(snapshot.wells.map(well=>[well.blockId,well]));
+    const points = line.map(block=>{
+      const cell = byId.get(block.id);
+      if(!block.revealPending && (block.well || block.dryHole || block.strati)){
+        const failed = block.dryHole && block.dryHoleInfo?.techFail;
+        cell.bore = {
+          status:failed ? 'failed' : block.dryHole ? 'dry' : 'completed',
+          depth:!failed && Number.isFinite(block.td) && block.td>0 ? block.td : null,
+          ...(byWell.has(block.id) ? {
+            drain:byWell.get(block.id).drain,
+            completions:byWell.get(block.id).completions.filter(completion=>completion.depth!=null),
+          } : {}),
+        };
+      }
+      const roof = cell.geology?.roof;
+      if(cell.bore && !G.simple && (block.well || block.dryHole) &&
+        cell.geology?.layers.some(layer=>layer.source==='welllog')){
+        const contact=logFluidReading(block);
+        // Il faut une jambe aquifère effectivement lue pour tracer un contact.
+        if(contact?.gapW!=null && Number.isFinite(contact.owc) &&
+          (contact.fluid==='huile' || contact.fluid==='gaz') &&
+          (cell.bore.depth==null || contact.owc<=cell.bore.depth)){
+          cell.bore.contact={depth:contact.owc,phase:contact.fluid==='huile' ? 'oil' : 'gas'};
+        }
+      }
+      if(!roof || !Number.isFinite(roof.error)) return null;
+      const profile = roof.source==='seismic2d'
+        ? block.studies.find(study=>study.type==='seismic2d')?.result?.profile : undefined;
+      // gsFaultTest accepts only published roof picks, never interpolated estimates or model faults here.
+      return {
+        id:block.id, coordinate:block[sectionAxis], estimate:{depth:roof.depth,depthErr:roof.error},
+        studies:[{type:roof.source,result:{profile}}],
+      };
+    });
+    snapshot.sectionFaults = [];
+    snapshot.sectionTies = [];
+    for(let i=1;i<points.length;i++){
+      const left = points[i-1], right = points[i];
+      if(!left || !right || right.coordinate-left.coordinate!==1) continue;
+      const prev = points[i-2], next = points[i+1];
+      const result = gsFaultTest(left,right,
+        prev && left.coordinate-prev.coordinate===1 ? prev : null,
+        next && next.coordinate-right.coordinate===1 ? next : null);
+      if(result?.level) snapshot.sectionFaults.push({
+        from:left.id,to:right.id,firstDepth:left.estimate.depth,secondDepth:right.estimate.depth,
+        jump:result.jump,sd:result.sd,level:result.level,
+      });
+      else if((left.studies[0].type==='welllog' && right.studies[0].type==='welllog') || result?.same2d){
+        snapshot.sectionTies.push({from:left.id,to:right.id,firstDepth:left.estimate.depth,secondDepth:right.estimate.depth});
+      }
+    }
+  }
+  return snapshot;
+}
 function recordFlows(w,econ,b,oilRoute){
   const ledger=w.material ??= {version:1,since:G.month,priorUndivided:w.cum??0,oilBbl:0,gasMcf:0};
-  const flow={month:G.month,oilBbl:0,gasMcf:0,extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,deferredOilBbl:0,secondaryTransport:0};
+  const flow={month:G.month,oilBbl:0,gasMcf:0,
+    waterBbl:econ.waterBbl, associatedGasMcf:econ.assocMcf,
+    crudeHandledBbl:!w.isGas ? econ.prodEffective : null,
+    crudeDeferredBbl:!w.isGas ? (econ.deferred ?? 0) : null,
+    extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,deferredOilBbl:0,secondaryTransport:0};
   const primary=econ.prodRaw ?? econ.prodEffective;
   if(ledger.mixedLegacyRate) ledger.legacyEquivalent+=primary;
   else if(w.isGas) flow.gasMcf=primary;
@@ -5928,12 +6133,18 @@ function recordFlows(w,econ,b,oilRoute){
       const transport=processed*(oilRoute?.cost ?? 0);
       flow.processedOilBbl+=processed;
       flow.deferredOilBbl+=rate-processed;
+      flow.crudeHandledBbl=(flow.crudeHandledBbl ?? 0)+processed;
+      flow.crudeDeferredBbl=(flow.crudeDeferredBbl ?? 0)+rate-processed;
       flow.secondaryTransport+=transport;
       flow.extraOpex+=processed*econ.varOp+transport;
     }
   }
   ledger.oilBbl+=flow.oilBbl;
   ledger.gasMcf+=flow.gasMcf;
+  const prior=ledger.last;
+  if(prior?.month===G.month-1 && Number.isFinite(prior.waterBbl) && prior.crudeHandledBbl>0){
+    flow.previousWaterShare=prior.waterBbl/(prior.waterBbl+prior.crudeHandledBbl);
+  }
   ledger.last=flow;
   if(flow.oilBbl>0 || flow.gasMcf>0){
     (ledger.series ??= []).push([G.month,flow.oilBbl,flow.gasMcf]);
@@ -6541,6 +6752,10 @@ function resolveDrillingCore(d){
                   studyLevelAtDrill:b.studyLevel, limitingFactor, factors, month:G.month,
                   production:initProd, comps:[isFrac ? {q0:initProd, t0:0, dc:SHALE_DECL} : b.res ? {q0:initProd, t0:0, dc:RESOURCES[b.res].decl} : {q0:initProd, t0:0}], wp: G.advOn ? waterParams(b, isFrac) : null, fp: G.advOn ? fluidParams(b, isFrac) : null, rd: null, cum:0, monthsActive:0, status:'producing',
                   isGas:b.isGas, offshore:b.isOffshore, eorActive:false, eorMonthsLeft:0};
+    if(d.method==='horizontal' || isFrac){
+      well.drain = {depth:trueDepth,azimuth:Number.isFinite(d.az) ? d.az : null,
+        length:isFrac ? (d.lat||2000) : null};
+    }
     if(d.rig){ well.rigId = d.rig.id; well.rigD = d.rig.d; const f = rigInterf(b); if(f<1) addLog(TR(`📉 Interférence avec les puits voisins : production du satellite ×${f.toFixed(2).replace('.',',')} (réservoir partagé).`,`📉 Interference with neighbouring wells: satellite production ×${f.toFixed(2)} (shared reservoir).`),'bad'); }
     if(b.res){ well.res = b.res; well.purity = blockPurity(b); }
     if(G.advOn){ well.rd = driveParams(b, well.fp, isFrac); if(!isFrac && well.rd.mech!=='gasdep') well.comps[0].dc = { Di: DECL.Di*DRIVE[well.rd.mech].di, b: DECL.b }; }
@@ -6878,7 +7093,8 @@ function legacySecondReservoirInfo(b){
 // Gestion de l'eau : camion, injection (puits SWD à construire) ou recyclage (usine à construire, l'eau alimente les fracs suivantes). Absent en Découverte.
 // =====================================================================
 const WATER = { truck:2.5, swd:0.6, recycle:0.4, offshore:2.0, swdCapex:2.0e6, plantCapex:1.0e6, poolCap:3e6, freshFrac:1.5, poolFrac:0.2, fracBbl:260000, gasBblPerMcf:0.25 };   // repères : camion 2,50 $/bbl, évacuation 0,25 à 1 $/bbl, retraitement 0,15 à 0,20 $/bbl, frac 110 à 130 bbl par mètre de drain (Wood Mackenzie, BEG)
-function waterState(){ if(!G.water) G.water = { mode:'truck', swd:false, plant:false, pool:0, total:0, month:0, spent:0 }; return G.water; }
+const defaultWaterState = () => ({mode:'truck',swd:false,plant:false,pool:0,total:0,month:0,spent:0});
+function waterState(){ if(!G.water) G.water = defaultWaterState(); return G.water; }
 const hcFracOf = b => clamp(0.35 + 0.6*(b.trapFactor ?? 0.5), 0.35, 0.95);   // part du réservoir au-dessus du contact : même formule que les logs
 function waterParams(b, isFrac){
   const r = SR('water', b.id), j = () => r()*2-1;
@@ -6900,10 +7116,15 @@ function wellBsw(w){
   return base + (bswAt({ ...w.wp, tb: w.wp.tb*MAINT_BSW.tbShrink, bmax: Math.min(0.95, w.wp.bmax + MAINT_BSW.bmaxAdd) }, t) - base)*k;
 }
 const bswToWor = (f, gas) => f<=0 ? 0 : f/(1-f) * (gas ? WATER.gasBblPerMcf : 1);
-function waterUnit(w){
-  if(w.maint && !w.offshore) return MAINT.inject;
-  if(w.offshore) return WATER.offshore; const st = waterState();
-  return st.mode==='swd' && st.swd ? WATER.swd : st.mode==='recycle' && st.plant ? WATER.recycle : WATER.truck;
+function waterRoute(w, state){
+  if(w.offshore) return 'offshore';
+  if(w.maint) return 'pressure';
+  const st = state ?? waterState();
+  return st.mode==='swd' && st.swd ? 'swd' : st.mode==='recycle' && st.plant ? 'recycle' : 'truck';
+}
+function waterUnit(w, state){
+  const route=waterRoute(w,state);
+  return route==='pressure' ? MAINT.inject : WATER[route];
 }
 // Ce que le joueur peut prévoir d'un puits à forer : a priori régional, affiné par les puits déjà forés à moins de 3,5 blocs (leur BSW et leur percée sont connus)
 function waterPrior(b, isFrac){
@@ -6953,7 +7174,8 @@ const wellWaterRows = w => { if(!w.wp) return ''; const f = wellBsw(w), e = well
 // si une unité de traitement est construite. Règles de jeu simplifiées, valeurs non sourcées. Absent en Découverte ; les anciens puits gardent leur économie.
 // =====================================================================
 const FLUID = { gasPlantCapex:1.5e6, flareFee:0.25, gasShare:0.25, gasProc:0.6, sweeten:0.8, condPremium:1.05 };
-function gasState(){ if(!G.gas) G.gas = { mode:'flare', plant:false, spent:0, soldMcf:0, flaredMcf:0 }; return G.gas; }
+const defaultGasState = () => ({mode:'flare',plant:false,spent:0,soldMcf:0,flaredMcf:0});
+function gasState(){ if(!G.gas) G.gas = defaultGasState(); return G.gas; }
 const gasIdxNow = () => (G.financeMode ? (G.gasIdx ?? 1) : 1);
 const gasNetPrice = () => Math.max(0, G.price*0.18*gasIdxNow()*FLUID.gasShare - FLUID.gasProc);   // $/Mcf net de traitement
 const fluidPf = fp => fp && fp.kind==='oil' ? clamp(1 + 0.008*(fp.api-30) - 0.05*(fp.sulfur-0.7), 0.6, 1.12) : 1;   // référence du jeu : 30 °API, 0,7 % de soufre
@@ -7382,20 +7604,50 @@ function logFluidCardHtml(b){
   return h + '</div>';
 }
 
-function wellEconomicsRaw(w){
-  const eorB = eorBoost(w), prodEffective = w.production * (w.eorActive ? 1.35 : 1.0) * maintBoost(w) * co2Boost(w) * gasInjBoost(w) * eorB;
+function equipmentFactor(w){
+  if(!G.equipmentWear || !G.financeMode) return 1;
+  return 1-clamp(((w.equipmentAge ?? 0)-EQUIPMENT_WEAR.grace)*EQUIPMENT_WEAR.lossPerMonth,0,EQUIPMENT_WEAR.maxLoss);
+}
+
+function equipmentReplacementCost(w){
+  return G.mode==='sandbox' ? 0 :
+    (w.offshore ? EQUIPMENT_WEAR.offshoreCost : EQUIPMENT_WEAR.onshoreCost)*(w.wi ?? 1);
+}
+
+function operationsEquipment(action,id){
+  const well=G.wells.find(candidate=>candidate.blockId===id);
+  if(!G.financeMode || well?.status!=='producing') return;
+  if(action==='enable'){
+    G.equipmentWear=true;
+    return;
+  }
+  if(action!=='replace' || !G.equipmentWear || equipmentFactor(well)>=1 ||
+    well.equipmentReplacementMonth!=null || well.equipmentOfflineMonth===G.month) return;
+  const cost=equipmentReplacementCost(well);
+  if(G.mode!=='sandbox' && G.budget<cost) return;
+  G.budget-=cost;
+  well.equipmentSpend=(well.equipmentSpend ?? 0)+cost;
+  well.equipmentReplacementMonth=G.month+1;
+  const block=blocks[well.blockId];
+  addLog(TR(`🔧 Remplacement programmé au puits (${block.x}, ${block.y}) pour le mois ${well.equipmentReplacementMonth}.`,
+    `🔧 Replacement scheduled at well (${block.x}, ${block.y}) for month ${well.equipmentReplacementMonth}.`),'ev');
+  updateHud();
+}
+
+function wellEconomicsRaw(w, services){
+  const eorB = eorBoost(w), prodEffective = w.production * (w.eorActive ? 1.35 : 1.0) * maintBoost(w) * co2Boost(w) * gasInjBoost(w) * eorB * equipmentFactor(w);
   const priceWell = w.isGas ? (w.res ? resUnitPx(G.price, w.purity) : G.price*.18*gasIdxNow()) : (G.financeMode && G.hedgeContract?.monthsLeft>0 ? G.hedgeContract.lockedPrice : G.price);
   const fixedOp = (w.offshore ? (w.rigId!=null ? RIG.satOpexOff : OFFSHORE_OPEX) : 8000) * (1 + DEV.fixedExtra*(w.devN||0));
   const varOp   = w.res ? RESOURCES[w.res].varOp : (w.offshore?14:4) + 6;
-  const pf = fluidPf(w.fp), st = gasState();
+  const pf = fluidPf(w.fp), st = services?.gas ?? gasState();
   const oilRev = prodEffective * priceWell * pf;
   let gasRev = 0, assocMcf = 0, fluidCost = 0;
   if(w.fp && w.fp.kind==='oil'){ assocMcf = prodEffective*gorNow(w)/1000; if(w.gasInj) fluidCost = assocMcf*GASINJ.compress; else if(st.mode==='sell' && st.plant) gasRev = assocMcf*gasNetPrice(); else fluidCost = assocMcf*FLUID.flareFee; }
   else if(w.fp && w.fp.kind==='gas'){ gasRev = prodEffective/1000*w.fp.cgr*G.price*FLUID.condPremium; if(w.fp.sour) fluidCost = prodEffective*FLUID.sweeten; }
-  if(w.eor && eorB>1) fluidCost += w.production*(w.eorActive?1.35:1)*maintBoost(w)*co2Boost(w)*gasInjBoost(w)*(eorB-1)*eorUnitCost(w, w.eor.type);   // coût par baril supplémentaire (vapeur, eau traitée ou polymère)
-  { const cs = co2State(w); if(cs) fluidCost += w.production*(cs.boost-1)*maintBoost(w)*(w.eorActive?1.35:1)*gasInjBoost(w)*cs.util*co2Price(); }   // CO2 acheté par baril supplémentaire
+  if(w.eor && eorB>1) fluidCost += w.production*(w.eorActive?1.35:1)*maintBoost(w)*co2Boost(w)*gasInjBoost(w)*(eorB-1)*equipmentFactor(w)*eorUnitCost(w, w.eor.type);   // coût par baril supplémentaire (vapeur, eau traitée ou polymère)
+  { const cs = co2State(w); if(cs) fluidCost += w.production*(cs.boost-1)*maintBoost(w)*(w.eorActive?1.35:1)*gasInjBoost(w)*equipmentFactor(w)*cs.util*co2Price(); }   // CO2 acheté par baril supplémentaire
   const revenue = oilRev + gasRev;
-  const bsw = w.wp ? wellBsw(w) : 0, waterBbl = prodEffective*bswToWor(bsw, w.isGas), waterCost = waterBbl*waterUnit(w);
+  const bsw = w.wp ? wellBsw(w) : 0, waterBbl = prodEffective*bswToWor(bsw, w.isGas), waterCost = waterBbl*waterUnit(w,services?.water);
   const opex    = fixedOp + prodEffective*varOp + waterCost + fluidCost;
   return {prodEffective, priceWell, fixedOp, varOp, revenue, opex, net:revenue-opex, bsw, waterBbl, waterCost, pf, oilRev, gasRev, assocMcf, fluidCost};
 }
@@ -7411,15 +7663,19 @@ function wellEconomicsRaw(w){
 const INFRA = { dehyd:{ capex:[0, 2e6, 5e6], resid:[1.8, 0.8, 0.3], spec:0.5, slope:0.03, maxCut:0.20 }, backlogMonths:2, holdCost:0.4, procCap:[25000, 60000, 150000, 400000], procCapex:[0, 3e6, 8e6, 16e6], truckCap:30000, truckCost:2.0, pipeCap:[150000, 400000], pipeCapex:[6e6, 10e6], pipeCost:0.5 };   // repères : camion court ~2 $/bbl, pipeline ~0,5 $/bbl
 // Sauvegardes d'avant la V5.1 : les parties dont les puits portent déjà eau, fluides ou capacités gardent ces règles
 function advMigrate(g){ if(g.advOn===undefined) g.advOn = !!(g.infraOn || (g.wells||[]).some(w=>w.wp||w.fp||w.rd)); return g.advOn; }
-function infraState(){ if(!G.infraOn) return null; if(!G.infra) G.infra = { proc:0, pipe:-1, dehyd:0, spent:0, backlog:0, lostBbl:0, releasedBbl:0 }; if(G.infra.dehyd===undefined) G.infra.dehyd = 0; return G.infra; }
+const defaultInfraState = () => ({proc:0,pipe:-1,dehyd:0,spent:0,backlog:0,lostBbl:0,releasedBbl:0});
+function infraState(){ if(!G.infraOn) return null; if(!G.infra) G.infra = defaultInfraState(); if(G.infra.dehyd===undefined) G.infra.dehyd = 0; return G.infra; }
 const infraRoute = st => st.pipe>=0 ? { cap:INFRA.pipeCap[st.pipe], cost:INFRA.pipeCost, name:TR('Pipeline','Pipeline') } : { cap:INFRA.truckCap, cost:INFRA.truckCost, name:TR('Camion','Trucking') };
 const infraCounts = w => w.status==='producing' && !w.offshore && !w.isGas;
-function infraLoad(){   // charge actuelle des puits bridables, sans bridage
+function equipmentWorkActive(w){
+  return !!G.equipmentWear && !!G.financeMode && w.equipmentOfflineMonth===G.month;
+}
+function infraLoad(st=infraState(),services){   // charge actuelle des puits bridables, sans bridage
   let liquid=0, oil=0;
   for(const w of G.wells){
-    if(w.status!=='producing' || w.offshore || G.strikeMonthsLeft>0) continue;
+    if(w.status!=='producing' || w.offshore || G.strikeMonthsLeft>0 || equipmentWorkActive(w)) continue;
     if(infraCounts(w)){
-      const e=wellEconomicsRaw(w);
+      const e=wellEconomicsRaw(w,services);
       liquid+=e.prodEffective+e.waterBbl;
       oil+=e.prodEffective;
     }
@@ -7431,8 +7687,17 @@ function infraLoad(){   // charge actuelle des puits bridables, sans bridage
       liquid+=rate;
     }
   }
-  const st = infraState(), r = st ? infraRoute(st) : null;
+  const r = st ? infraRoute(st) : null;
   return { liquid, oil, procCap: st ? INFRA.procCap[st.proc] : Infinity, routeCap: r ? r.cap : Infinity };
+}
+function infraCapacityFactor(load){
+  return Math.min(1,load.liquid>0 ? load.procCap/load.liquid : 1,load.oil>0 ? load.routeCap/load.oil : 1);
+}
+function infraDehydForLoad(load,level){
+  const wc = load.liquid>0 ? 1-load.oil/load.liquid : 0;
+  const resid = INFRA.dehyd.resid[level]*(0.2+1.8*wc);
+  const dp = clamp(INFRA.dehyd.slope*(resid-INFRA.dehyd.spec),0,INFRA.dehyd.maxCut);
+  return {wc,resid,dp};
 }
 function infraFactor(){
   const st = infraState(); if(!st) return 1;
@@ -7440,9 +7705,8 @@ function infraFactor(){
   const key = `${G.month}|${G.wells.length}|${st.proc}|${st.pipe}|${st.dehyd||0}|${sig.toFixed(2)}`;
   if(G._infraLock!=null) return G._infraLock;   // pendant le tour de mois, le bridage est figé à la valeur du début de tour
   if(G._infraF && G._infraF.key===key && !G.wells.some(w=>w.comps?.some(c=>c.phase==='oil'))) return G._infraF.s;
-  const L = infraLoad(), s = Math.min(1, L.liquid>0 ? L.procCap/L.liquid : 1, L.oil>0 ? L.routeCap/L.oil : 1);
-  const wc = L.liquid>0 ? 1 - L.oil/L.liquid : 0, resid = INFRA.dehyd.resid[st.dehyd||0]*(0.2+1.8*wc), dp = clamp(INFRA.dehyd.slope*(resid-INFRA.dehyd.spec), 0, INFRA.dehyd.maxCut);
-  G._infraF = { key, s, wc, resid, dp, L }; return s;
+  const L = infraLoad(), s = infraCapacityFactor(L);
+  G._infraF = { key, s, ...infraDehydForLoad(L,st.dehyd||0), L }; return s;
 }
 // décote de BSW sur le brut vendu (figée pendant le tour de mois, comme le bridage)
 function infraDp(){ if(G._infraDpLock!=null) return G._infraDpLock; infraFactor(); return G._infraF ? G._infraF.dp : 0; }
@@ -7551,7 +7815,7 @@ function monthTick(){
   done.forEach(resolveDrilling);
   stepPrice();
 
-  let revenue=0, opex=0;
+  let revenue=0, opex=0, serviceCost=0;
 
   // Grève : tant que le compteur est > 0, aucune vente ni mise en stock,
   // mais les coûts fixes de chaque puits continuent d'être payés.
@@ -7559,6 +7823,18 @@ function monthTick(){
   const stormActive = (G.stormMonthsLeft||0) > 0, taxMult = (G.taxMonthsLeft||0) > 0 ? 1 - TAX_RATE : 1;
 
   let waterAll = 0, waterOn = 0, defOil = 0, soldOil = 0, soldLiquid = 0, pfNum = 0;
+  let gasSold = 0, gasFlared = 0, gasReinjected = 0;
+  const waterByRoute = {truck:0,swd:0,recycle:0,offshore:0,pressure:0};
+  if(G.financeMode && G.equipmentWear){
+    for(const well of G.wells){
+      if(well.equipmentReplacementMonth==null || well.equipmentReplacementMonth>G.month) continue;
+      if(well.status==='blowout') continue;
+      delete well.equipmentReplacementMonth;
+      if(well.status!=='producing') continue;
+      well.equipmentAge = 0;
+      well.equipmentOfflineMonth = G.month;
+    }
+  }
   G._infraLock = null; G._infraDpLock = null; if(infraState()){ G._infraLock = infraFactor(); G._infraDpLock = G._infraF ? G._infraF.dp : 0; }
   G.wells.forEach(w=>{
     // Blowout : puits à l'arrêt pendant blowoutMonthsLeft mois (pas de
@@ -7575,11 +7851,13 @@ function monthTick(){
       return;
     }
     if(w.status!=='producing') return;
-    if(strikeActive || (stormActive && w.offshore)){
+    if(equipmentWorkActive(w) || strikeActive || (stormActive && w.offshore)){
       opex += wellEconomics(w).fixedOp*(w.wi ?? 1);
       return; // le débit potentiel est conservé jusqu’à la reprise
     }
     w.monthsActive++;
+    const service = G.financeMode && w.preventiveService ? PREVENTIVE_SERVICE.monthly : 0;
+    serviceCost += service;
 
     // EOR : boost de production
     if(w.eorActive){
@@ -7604,6 +7882,7 @@ function monthTick(){
       const infra=infraState();
       const oilRoute=infra && !w.offshore ? {factor:infraFactor(),cost:infraRoute(infra).cost} : null;
       const flow=recordFlows(w,econ,bl,oilRoute);
+      flow.attributedOpex=(econ.opex+flow.extraOpex)*wi+service;
       const quality=oilRoute ? 1-infraDp() : 1;
       const available=flow.processedOilBbl*wi;
       const soldSecondaryOil=stocking ? stockOil(available,quality) : available;
@@ -7624,13 +7903,20 @@ function monthTick(){
       revenue+=econ.revenue*taxMult*wi;
     }
     opex += econ.opex * (w.wi ?? 1);
-    if(econ.waterBbl>0){ waterAll += econ.waterBbl; if(!w.offshore) waterOn += econ.waterBbl; }
+    if(econ.waterBbl>0){
+      waterAll += econ.waterBbl;
+      if(!w.offshore) waterOn += econ.waterBbl;
+      waterByRoute[waterRoute(w)] += econ.waterBbl;
+    }
     if(G.advOn){ const os = G.ops || (G.ops = { water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water += econ.waterCost||0; os.transport += econ.transport||0; os.flare += econ.fluidCost||0; os.gasRev += econ.gasRev||0; }
     if(econ.curt!==undefined && econ.transport!==undefined && infraCounts(w)){ defOil += econ.deferred||0; soldOil += econ.prodEffective; soldLiquid += econ.prodEffective + econ.waterBbl; pfNum += (econ.pf||1)*econ.prodEffective; }
-    if(econ.assocMcf>0 && !w.gasInj){
-      const gs=gasState();
-      if(gs.mode==='sell' && gs.plant) gs.soldMcf+=econ.assocMcf;
-      else gs.flaredMcf+=econ.assocMcf;
+    if(econ.assocMcf>0){
+      if(w.gasInj) gasReinjected+=econ.assocMcf;
+      else {
+        const gs=gasState();
+        if(gs.mode==='sell' && gs.plant){ gs.soldMcf+=econ.assocMcf; gasSold+=econ.assocMcf; }
+        else { gs.flaredMcf+=econ.assocMcf; gasFlared+=econ.assocMcf; }
+      }
     }
 
     // Avertir UNE FOIS quand un puits devient déficitaire (coûts fixes +
@@ -7643,6 +7929,9 @@ function monthTick(){
     }
 
     if(w.rd) w.cum = (w.cum||0) + extracted;
+    if(G.financeMode && G.equipmentWear){
+      w.equipmentAge=(w.equipmentAge ?? 0)+(w.preventiveService ? .5 : 1);
+    }
     w.production = wellRate(w);
     if(capHit) w.production=0;
     const secondaryActive=w.comps.some(c=>c.phase && completionRate(bl,c,w.monthsActive)>=5);
@@ -7650,11 +7939,32 @@ function monthTick(){
   });
 
   G._infraLock = null;
-  { const ist = infraState();   // la production bridée est différée, pas perdue : stock plafonné, vendu quand la capacité se libère, avec un coût de stockage
-    if(ist){ const r = infraRoute(ist), cap = INFRA.backlogMonths*r.cap; ist.backlog = (ist.backlog||0) + defOil; if(ist.backlog > cap){ ist.lostBbl = (ist.lostBbl||0) + ist.backlog - cap; ist.backlog = cap; }
-      if(!strikeActive){ const spare = Math.max(0, Math.min(r.cap - soldOil, INFRA.procCap[ist.proc] - soldLiquid)), rel = Math.min(ist.backlog, spare);
-        if(rel > 0){ ist.backlog -= rel; ist.releasedBbl = (ist.releasedBbl||0) + rel; revenue += rel*G.price*(soldOil>0 ? pfNum/soldOil : 1)*(1-infraDp())*taxMult; opex += rel*r.cost; } }
-      opex += ist.backlog*INFRA.holdCost; if(G.ops) G.ops.hold += ist.backlog*INFRA.holdCost; } }
+  if(G.equipmentWear && G.financeMode) G._infraF = null;
+  let deferredStock = null;
+  const ist = infraState();
+  if(ist){
+    const route = infraRoute(ist);
+    const capacity = INFRA.backlogMonths*route.cap;
+    const opening = ist.backlog || 0;
+    const incoming = opening+defOil;
+    const lost = Math.max(0,incoming-capacity);
+    ist.backlog = Math.min(incoming,capacity);
+    if(lost>0) ist.lostBbl = (ist.lostBbl || 0)+lost;
+    let released = 0;
+    if(!strikeActive){
+      const spare = Math.max(0,Math.min(route.cap-soldOil,INFRA.procCap[ist.proc]-soldLiquid));
+      released = Math.min(ist.backlog,spare);
+      if(released>0){
+        ist.backlog -= released;
+        ist.releasedBbl = (ist.releasedBbl || 0)+released;
+        revenue += released*G.price*(soldOil>0 ? pfNum/soldOil : 1)*(1-infraDp())*taxMult;
+        opex += released*route.cost;
+      }
+    }
+    opex += ist.backlog*INFRA.holdCost;
+    if(G.ops) G.ops.hold += ist.backlog*INFRA.holdCost;
+    deferredStock = {opening,released,lost,closing:ist.backlog};
+  }
   { const st = waterState(); st.total += waterAll; st.month = waterAll;
     if(st.mode==='recycle' && st.plant && waterOn>0){ st.pool += waterOn; if(st.pool > WATER.poolCap){ const ex = st.pool - WATER.poolCap; st.pool = WATER.poolCap; opex += ex*(WATER.truck - WATER.recycle); } } }
   if(strikeActive){
@@ -7680,12 +7990,12 @@ function monthTick(){
 
   // Accidents rares (uniquement en mode finance, ~0.4% par mois par puits actif)
   if(G.financeMode){
-    G.wells.filter(w=>w.status==='producing').forEach(w=>{
+    G.wells.filter(w=>w.status==='producing' && !equipmentWorkActive(w)).forEach(w=>{
       const ri = SR('inc', `${G.month}|${w.blockId}`);
       if(ri()<0.004){
         const types = ['blowout','greve','incident_env'];
         const type = types[Math.floor(ri()*types.length)];
-        triggerAccident(w, type);
+        if(!preventiveServiceAvoids(w,type,ri)) triggerAccident(w, type);
       }
     });
   }
@@ -7694,13 +8004,18 @@ function monthTick(){
   if(G.financeMode && G.stock>0) opex += G.stock*STOCK_HOLD;
   rigsList().forEach(r=>{ if(r.offshore && r.ready<=G.month) opex += RIG.opexOff; });   // V5.189 : charge fixe de la plateforme
   G.totalRevenue = (G.totalRevenue||0) + revenue;
+  opex += serviceCost;
   const net = revenue - opex - loanPayments;
   G.budget += net;
   G.lastCF = net;
   G.lastRevenue = revenue;
   G.lastOpex = opex;
   G.lastLoanPayment = loanPayments;
-  G.history.push({month:G.month, budget:G.budget, price:G.price, cf:net});
+  if(G.infraOn || G.advOn){
+    G.lastOperationsFlows={month:G.month,waterBbl:waterAll,waterByRoute,gasSold,gasFlared,gasReinjected,
+      handledBbl:G.infraOn ? soldOil : null,deferredBbl:G.infraOn ? defOil : null,deferredStock};
+  }
+  G.history.push({month:G.month, budget:G.budget, price:G.price, cf:net, revenue, opex, loanPayments, serviceCost});
   if(G.history.length>120) G.history.shift();
 
   updateHud();
@@ -7710,6 +8025,9 @@ function monthTick(){
 
 let alertResumeSpeed = 1;
 function showGameAlert(icon, title, msg){
+  // Le dialogue natif est au-dessus des alertes du jeu.
+  const operations = document.getElementById('operationsDialog');
+  if(operations?.open) operations.close();
   const bar = G.speed>0 ? G.speed : (G.speedBeforePause||1);
   if(!document.getElementById('alertModal')?.classList.contains('open')) alertResumeSpeed = bar;
   setSpeed(0);
@@ -7723,6 +8041,17 @@ document.getElementById('alertOkBtn')?.addEventListener('click', ()=>{
   document.getElementById('alertModal').classList.remove('open');
   setSpeed(alertResumeSpeed||1);
 });
+
+const PREVENTIVE_SERVICE = {monthly:750,avoidedShare:.5};
+const EQUIPMENT_WEAR = {grace:36,lossPerMonth:.005,maxLoss:.15,onshoreCost:180000,offshoreCost:450000};
+function operationsService(id){
+  const well=G.wells.find(candidate=>candidate.blockId===id);
+  if(!G.financeMode || well?.status!=='producing') return;
+  well.preventiveService=!well.preventiveService;
+}
+function preventiveServiceAvoids(w,type,roll){
+  return !!w.preventiveService && type==='blowout' && roll()<PREVENTIVE_SERVICE.avoidedShare;
+}
 
 function triggerAccident(w, type){
   const b = blocks[w.blockId], ra = SR('acc', `${G.month}|${w.blockId}|${type}`);
@@ -12078,7 +12407,7 @@ function renderSection(){
     <span style="color:var(--red);">${TR(`Faille probable`,`Probable fault`)}</span></div>
   <div class="sl-item">
     <div class="sl-swatch" style="background:#e0c8e8;border:1px dashed #c090d0;"></div>
-    <span style="color:#a060b0;">${TR(`🧂 Zone salifère (donnée vraie)`,`🧂 Salt zone (true data)`)}</span></div>
+    <span style="color:var(--text);">${TR(`🧂 Zone salifère (donnée vraie)`,`🧂 Salt zone (true data)`)}</span></div>
   <div class="sl-item">
     <div class="sl-swatch" style="background:var(--amber);"></div>
     <span style="color:var(--amber);">${TR(`▲ Biseau stratigraphique`,`▲ Stratigraphic pinch-out`)}</span></div>
@@ -12159,6 +12488,7 @@ function applyFirstRunTabs(){
     if(hidden && G.firstRun && !G.frMsg['h'+k] && G.month<=1){ G.frMsg['h'+k] = 1; addLog(TR(`🧭 L'onglet ${names[k]} apparaîtra ${why[k]}.`,`🧭 The ${names[k]} tab will appear ${why[k]}.`)); } }
 }
 function updateHud(){
+  window.operationsView?.render();
   try { applyFirstRunTabs(); } catch(e){}
   if(typeof z3dRefreshTool==='function') z3dRefreshTool();
   updateStressLegend();
@@ -13242,6 +13572,7 @@ function setSpeed(s){
   });
   clearInterval(gameLoopId); gameLoopId=null;
   if(!G.paused) gameLoopId=setInterval(monthTick, TICK_MS[s]||4000);
+  window.operationsView?.render();
 }
 document.getElementById('btnSpeedCycle').addEventListener('click',()=>{ const next={0:1,1:2,2:4,4:0}; setSpeed(next[G.speed] ?? 1); });
 document.getElementById('btnPause').addEventListener('click',()=>setSpeed(0));
@@ -14331,6 +14662,8 @@ function applyPayload(payload, persist){
   if(error) throw new Error(error);
   const nextBlocks = unpackBlocks(payload);
   const nextGame = structuredClone(payload.G);
+  nextGame.equipmentWear = nextGame.equipmentWear === true;
+  nextGame.lastOperationsFlows ??= null;
   advMigrate(nextGame);
   if((payload.version ?? 1)<4) migrateProductionLedger(nextGame);
   for(const w of nextGame.wells){
@@ -14465,6 +14798,7 @@ function _doStartGame(){
     regMap:null,
     firstRun: !!window.__firstRun, frMsg:{},   // V5.152 : carte géologique régionale (propre à chaque partie)
     dataCat:null,   // V5.148 : le catalogue des voisins est propre à chaque partie (il persistait d'une partie à l'autre dans la même session)
+    equipmentWear:false, lastOperationsFlows:null,
     wells:[], pads:[], drilling:[], sectionA:null, sectionB:null, sectionPath:null, sectionsHistory:[], marketEvents:[], informant:null, stormMonthsLeft:0, taxMonthsLeft:0, eventLog:[], calibLog:[],
     tool:'select', history:[], lastCF:0, lastRevenue:0, lastOpex:0, lastLoanPayment:0,
     priceTrend:0, priceTrendTarget:0, revealFieldsMode:false,
@@ -14733,11 +15067,8 @@ function _doStartGame(){
 
   // Probabilité d'un système pétrolier : exactement la formule du moteur (generateGeology), le produit de Rose des quatre facteurs.
   // Un maillon faible suffit à faire chuter le résultat : un bon piège sans charge reste vide.
-  function cgEngineProb(t, r, se, c){
-    return roseP(t, r, se, c);
-  }
-  // Le moteur recale ensuite chaque probabilité sur son rang parmi les blocs d'une carte (PCAL) : cela n'a de sens que pour une carte entière,
-  // et écraserait la différence entre deux mains de cartes. Ici on garde donc la probabilité du système avant ce recalage (b.pRaw du moteur).
+  const cgEngineProb = primaryRoseP;
+  // Les cartes utilisent la probabilité brute du réservoir principal, comme b.pRaw.
   const CG_FACTOR = [0, 0.15, 0.35, 0.55, 0.75, 0.92]; // valeur de carte (1 à 5) -> facteur du moteur
   function cgFactors(ids){
     const f = {}; 
@@ -18434,12 +18765,12 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     if(Zs.model){ if(t==='vol') volLegend(Zs.model); else if(t==='iso') isoLegend(Zs.model); else legend(Zs.model); if(t==='map') drawMap(Zs.model); else if(t==='iso') drawIso(Zs.model); else redraw(); }
   }
   const z3dZoom0 = () => (window.innerWidth <= 720 ? 0.85 : 1.3);   // V5.177 : à 390 px de large le zoom de bureau coupait la surface
-  function openModel(rect){
+  function openModel(rect,tab='map'){
     const M = buildModel(rect); if(!M){ toast(TR('Pas assez de blocs mesurés pour tracer un modèle.','Not enough measured blocks to draw a model.')); return; }
     Zs.model = M; Zs.sel = null; Zs._volSeen = 0; Zs.az = 35; Zs.el = 48; Zs.zoom = z3dZoom0();
     $('z3dTitle').textContent = TR(`🗺 Modèle 3D de la zone (${rect.x0},${rect.y0}) à (${rect.x1},${rect.y1})`,`🗺 3D model of the zone (${rect.x0},${rect.y0}) to (${rect.x1},${rect.y1})`); $('z3dPlan').style.display = 'none'; $('z3dView').style.display = '';
     $('z3dTabMap').textContent = TR('Carte structurale','Structural map'); $('z3dTab3d').textContent = TR('Modèle 3D','3D model'); $('z3dTabVol').textContent = TR('Volume par couches','Layered volume'); $('z3dTabIso').textContent = TR('Épaisseur','Thickness'); $('z3dIsoLbl').textContent = TR('Couche','Layer'); $('z3dAxis').textContent = TR('Coupe selon X','Cut along X'); $('z3dDrill').textContent = TR('▶ Rejouer le forage','▶ Replay the drilling'); $('z3dFilm').textContent = TR('🎞 Histoire de la charge','🎞 Charge history'); $('z3dSharp').textContent = TR('🎚 Avant / après la sismique 3D','🎚 Before / after the 3D seismic'); $('z3dKrig').textContent = TR('🌫 Incertitude krigée','🌫 Kriged uncertainty'); Zs.krig = false; $('z3dCutLbl').textContent = TR('Coupe','Cut'); $('z3dCutV').textContent = '0 %'; Zs.cut = 0; Zs.cutAxis = 'x'; Zs.hl = null; $('z3dCut').value = 0; $('z3dTop').textContent = TR('Vue de dessus','Top view'); $('z3dReset').textContent = TR('Réinitialiser','Reset'); $('z3dExLbl').textContent = TR('Exagération verticale','Vertical exaggeration');
-    $('z3dEx').value = Zs.ex; $('z3dExV').textContent = '×' + Zs.ex; $('z3dModal').classList.add('open'); legend(M); $('z3dInfo').innerHTML = infoHtml(M, null); setTab('map');
+    $('z3dEx').value = Zs.ex; $('z3dExV').textContent = '×' + Zs.ex; $('z3dModal').classList.add('open'); legend(M); $('z3dInfo').innerHTML = infoHtml(M, null); setTab(tab);
   }
   // zones déjà acquises : reconstruites depuis les études des blocs (elles survivent aux sauvegardes)
   function zonesAcquired(){
@@ -18447,7 +18778,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     return Object.entries(by).map(([id,bs])=>{ const xs = bs.map(b=>b.x), ys = bs.map(b=>b.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), ids = []; for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const q = byXY(x,y); if(q) ids.push(q.id); } return { id, x0, x1, y0, y1, w:x1-x0+1, h:y1-y0+1, ids, month:bs[0].studies.find(s=>s.zone===id).month }; });
   }
   // ── Liens avec le jeu ──
-  window.z3dClick = z3dClick; window.z3dDrag = { start:z3dDragStart, move:z3dDragMove, end:z3dDragEnd, cancel:z3dDragCancel }; window.z3dZones = zonesAcquired; window.z3dOpenZone = i => { const z = zonesAcquired()[i]; if(z) openModel(z); };
+  window.z3dClick = z3dClick; window.z3dDrag = { start:z3dDragStart, move:z3dDragMove, end:z3dDragEnd, cancel:z3dDragCancel }; window.z3dZones = zonesAcquired; window.z3dOpenZone = (i,tab) => { const z = zonesAcquired()[i]; if(z) openModel(z,tab); };
   window.z3dRefreshTool = () => { const bt = $('toolZone'); if(bt) bt.style.display = (discOpen('zone') ? '' : 'none'); };
   $('z3dClose').addEventListener('click', () => { markZone(null); Zs.corner = null; $('z3dModal').classList.remove('open'); });
   $('z3dTabMap').addEventListener('click', () => setTab('map')); $('z3dTab3d').addEventListener('click', () => setTab('3d')); $('z3dTabVol').addEventListener('click', () => setTab('vol')); $('z3dTabIso').addEventListener('click', () => setTab('iso')); $('z3dIsoSel').addEventListener('change', () => { Zs.isoK = +$('z3dIsoSel').value; if(Zs.model){ drawIso(Zs.model); isoLegend(Zs.model); } });
@@ -20304,6 +20635,165 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
   $('wsgClose').addEventListener('click', ()=>{ $('wsgModal').classList.remove('open'); if(S) S.running = false; if(link){ if(G.speed===0 && link.speed) setSpeed(link.speed); link = null; } });
   window.__wsg = { follow, build, stepOnce, tick, act, score, wsgEffect, sampleAt, open, start, STEP_MS, get S(){ return S; }, set S(v){ S = v; }, render, cfg };
 })();
+</script>
+<dialog id="operationsDialog" aria-labelledby="operationsTitle">
+  <div class="operations-title">
+    <h2 id="operationsTitle" data-ops-label="heading"></h2>
+    <button class="btn" type="button" data-ops-label="close"></button>
+  </div>
+  <div class="operations-toolbar">
+    <button class="btn" type="button" data-ops-label="rotation"></button>
+    <button class="btn" type="button" data-ops-label="zoomOut"></button>
+    <button class="btn" type="button" data-ops-label="zoomIn"></button>
+    <button class="btn" type="button" data-ops-label="reset"></button>
+    <div class="operations-control">
+      <label for="operationsMode" data-ops-label="mode"></label>
+      <select id="operationsMode">
+        <option value="field" data-ops-label="field"></option>
+        <option value="structure" data-ops-label="structure"></option>
+        <option value="facilities" data-ops-label="facilities"></option>
+        <option value="dashboard" data-ops-label="dashboard"></option>
+      </select>
+    </div>
+    <div class="operations-control">
+      <label for="operationsPicker" data-ops-label="picker"></label>
+      <select id="operationsPicker"></select>
+    </div>
+  </div>
+  <div class="operations-grid">
+    <div class="operations-map">
+      <canvas tabindex="0"></canvas>
+      <ul class="operations-legend">
+        <li data-ops-label="producing" data-ops-status="producing"></li>
+        <li data-ops-label="drilling" data-ops-status="drilling"></li>
+        <li data-ops-label="awaiting" data-ops-status="awaiting" hidden></li>
+        <li data-ops-label="blowout" data-ops-status="blowout" hidden></li>
+        <li data-ops-label="shut" data-ops-status="shut" hidden></li>
+        <li data-ops-label="maintenance" data-ops-status="maintenance" hidden></li>
+        <li data-ops-label="closed" data-ops-status="closed" hidden></li>
+        <li data-ops-label="depleted" data-ops-status="depleted" hidden></li>
+        <li data-ops-label="pad" hidden></li>
+        <li data-ops-label="satellite" hidden></li>
+        <li class="operations-grid-option"><button type="button" class="btn" aria-pressed="true" data-ops-label="grid"></button></li>
+      </ul>
+      <section class="operations-facilities" aria-label="Installations" hidden></section>
+      <section class="operations-dashboard" aria-labelledby="operationsDashboardTitle" hidden>
+        <div class="operations-dashboard-head">
+          <div>
+            <h3 id="operationsDashboardTitle" data-ops-label="dashboardTitle"></h3>
+            <p data-ops-production-scope></p>
+          </div>
+          <div class="operations-control">
+            <label for="operationsPeriod" data-ops-label="historyRange"></label>
+            <select id="operationsPeriod">
+              <option value="12" data-ops-label="range12"></option>
+              <option value="24" data-ops-label="range24" selected></option>
+              <option value="60" data-ops-label="range60"></option>
+              <option value="120" data-ops-label="range120"></option>
+            </select>
+          </div>
+        </div>
+        <div class="operations-control" data-ops-completion-picker hidden>
+          <label for="operationsCompletion" data-ops-label="completionScope"></label>
+          <select id="operationsCompletion"></select>
+        </div>
+        <p data-ops-period></p>
+        <section class="operations-watch" aria-labelledby="operationsWatchTitle">
+          <h4 id="operationsWatchTitle" data-ops-label="watch"></h4>
+          <ul class="operations-alerts"></ul>
+        </section>
+        <div class="operations-charts"></div>
+        <p data-ops-finance-breakdown hidden></p>
+        <details class="operations-history-data" data-ops-compare hidden>
+          <summary data-ops-label="compare"></summary>
+          <div data-ops-comparison-table></div>
+        </details>
+        <p data-ops-label="historyNote"></p>
+        <details class="operations-history-data">
+          <summary data-ops-label="historyValues"></summary>
+          <div data-ops-history-table></div>
+        </details>
+      </section>
+      <div class="operations-depth-legend" hidden>
+        <div class="operations-depth-ramp">
+          <span data-ops-depth-min></span><i aria-hidden="true"></i><span data-ops-depth-max></span>
+        </div>
+        <div data-ops-label="depthLegend"></div>
+        <button class="btn operations-volume-button" type="button" data-ops-label="volume" hidden></button>
+      </div>
+      <details class="operations-section" hidden>
+        <summary data-ops-label="section"></summary>
+        <div class="operations-control">
+          <label for="operationsSectionAxis" data-ops-label="sectionAxis"></label>
+          <select id="operationsSectionAxis">
+            <option value="x" data-ops-label="sectionEW"></option>
+            <option value="y" data-ops-label="sectionNS"></option>
+          </select>
+        </div>
+        <div class="operations-section-controls">
+          <div class="operations-control">
+            <label for="operationsDepthWindow" data-ops-label="sectionDepth"></label>
+            <select id="operationsDepthWindow"></select>
+          </div>
+          <label><input type="checkbox" id="operationsUncertainty" checked> <span data-ops-label="sectionUncertainty"></span></label>
+          <label><input type="checkbox" id="operationsRoofOnly"> <span data-ops-label="sectionRoofOnly"></span></label>
+        </div>
+        <p data-ops-section-caption></p>
+        <p data-ops-section-features hidden></p>
+        <div data-ops-section-guidance></div>
+        <canvas aria-hidden="true"></canvas>
+        <details class="operations-section-values">
+          <summary data-ops-label="sectionValues"></summary>
+          <div data-ops-section-table></div>
+          <ul data-ops-section-faults hidden></ul>
+        </details>
+      </details>
+    </div>
+    <section class="operations-detail">
+      <h3 data-ops-heading></h3>
+      <dl data-ops-details></dl>
+      <div data-ops-layers class="operations-layers" hidden></div>
+      <div data-ops-completions class="operations-completions" hidden></div>
+      <div class="operations-diagnostic" hidden></div>
+      <button class="btn operations-open-well" type="button" data-ops-label="openWell" hidden></button>
+    </section>
+  </div>
+</dialog>
+<script>
+var operationsView;
+window.addEventListener('DOMContentLoaded',()=>{
+  if(new URLSearchParams(location.search).get('exploitation')!=='1') return;
+  const button = document.getElementById('operationsButton');
+  button.textContent = TR('Exploitation','Operations');
+  operationsView = createOperationsView(document.getElementById('operationsDialog'),{
+    read:currentOperationsSnapshot,
+    service:operationsService,
+    equipment:operationsEquipment,
+    openVolume:zone=>window.z3dOpenZone(zone,'vol'),
+    interventions:id=>eorOpen(id),
+    openWell:id=>{
+      renderGeoPanel(blocks[id]);
+      if(isMobileLayout()) showMobileScreen('geo'); else switchTab('geo');
+    },
+    readHistory:(duration,completionIndex)=>operationsHistory(G,selectedBlock,duration,completionIndex),
+    select:id=>{
+      if(id===null && selectedBlock!==null) selectBlockFromSection(selectedBlock);
+      else if(id!==null && selectedBlock!==id) selectBlockFromSection(id);
+    },
+    operate:action=>{
+      const handler={processing:infraUpgradeProc,route:infraBuildPipe,dehyd:infraUpgradeDehyd}[action];
+      if(handler) handler();
+    },
+    manage:()=>{
+      renderGisementsPanel();
+      if(isMobileLayout()) showMobileScreen('gisements'); else switchTab('gisements');
+    },
+    translate:TR,
+    format:new Intl.NumberFormat(TR('fr-FR','en-US'),{maximumFractionDigits:0}).format,
+  });
+  button.hidden = false;
+  button.onclick = ()=>operationsView.open();
+});
 </script>
 </body>
 </html>
