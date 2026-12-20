@@ -1,9 +1,9 @@
 name: Tests
 
-# La suite de tools/tests tourne sur chaque pull request et sur main (environ 25 minutes pour 197 tests, le délai maximal du job est de 45) : un échec bloque la fusion avant qu'une régression n'arrive sur le jeu publié.
+# La suite de tools/tests tourne sur chaque pull request et sur main : un échec bloque la fusion avant qu'une régression n'arrive sur le jeu publié.
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, dev/geoexplorer-scientific-consolidation ]
   push:
     branches: [ main ]
   workflow_dispatch:
@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,5 +38,14 @@ jobs:
             sleep 20
           done
           exit 1
+      - run: node --test tools/runner.test.js
       - name: Lancer la suite
-        run: node tools/run_tests.js --skip sim_   # les mesures d'équilibrage (sim_equilibrage, 5 min) se lancent à la main
+        run: node tools/run_tests.js --skip sim_ --json results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geoexplorer-tests
+          path: |
+            results.json
+            *.png
+            !alertes_prix.png

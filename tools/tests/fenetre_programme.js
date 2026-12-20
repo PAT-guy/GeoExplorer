@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const {mudWindow}=require('../../engine/mud-window');
+const windowFor=(W,z0,z1)=>mudWindow(W,z0,z1,0.35/0.65);
+const W={zopP:50,u:.1,gpPred:z=>z>=107?1.31:1,gfPred:z=>z===107?1.49:1.55};
+const w=windowFor(W,0,107);
+assert.ok(Math.abs(w.lower-1.41)<1e-10);
+assert.ok(w.possible && w.suggested>=w.lower && w.suggested<=w.upper);
+assert.equal(windowFor({...W,gfPred:()=>1.3},0,107).possible,false);
+assert.equal(windowFor({...W,u:0,gpPred:()=>1.411,gfPred:()=>1.419},0,107).possible,false);
+console.log('TOUT OK');

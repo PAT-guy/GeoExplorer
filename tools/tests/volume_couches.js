@@ -22,6 +22,17 @@ const { chromium } = require('playwright'); const path = require('path');
       document.getElementById('z3dTabVol').click(); o.legend=/Volume de la zone/.test(document.getElementById('z3dLeg').textContent) && document.querySelectorAll('#z3dLeg .z3d-lay span').length>=3;
       { const lum=h=>{ const c=Z.volCol(h.col,h.role), r=[1,3,5].map(i=>parseInt(c.substr(i,2),16)); return (0.299*r[0]+0.587*r[1]+0.114*r[2])/255; }; o.maxLum=Math.max(...V.names.map(lum)); }
       return o; }, bt);
+    if(bt==='aquitaine'){
+      await pg.evaluate(()=>{window.__z3d.Z.sel=null;});
+      const canvas=pg.locator('#z3dCv');
+      await canvas.press('ArrowRight');
+      const first=await pg.evaluate(()=>window.__z3d.Z.sel);
+      await canvas.press('ArrowRight');
+      const next=await pg.evaluate(()=>window.__z3d.Z.sel);
+      ok(first!=null && next!=null && next!==first,'les flèches sélectionnent deux blocs voisins');
+      await canvas.press('Enter');
+      ok(await pg.evaluate(id=>selectedBlock===id,next),'Entrée ouvre la fiche du bloc sélectionné');
+    }
     console.log(bt, JSON.stringify(R));
     ok(R.nL>=6 && R.dBot>R.dTop+500, bt+' : volume construit ('+R.nL+' couches, '+R.dTop+' à '+R.dBot+' m)');
     ok(R.inv===0, bt+' : couches empilées sans trou ni inversion');

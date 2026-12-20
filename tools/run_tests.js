@@ -1,33 +1,51 @@
 #!/usr/bin/env node
-// Lance tous les tests de tools/tests un par un (jamais en parallèle : la charge CPU rend les tests de navigateur instables) et donne un verdict par test.
-// Usage : node tools/run_tests.js [--only mot] [--skip mot] [--liste]
-//  - un test « à verdict » se termine par TOUT OK (code de sortie 0) ou ECHECS ;
-//  - un test « d'observation » (JSON sans verdict) échoue si son code de sortie est non nul, s'il imprime ECHEC, ou si sa liste d'erreurs n'est pas vide ;
-//  - les mesures (MESURES) tournent mais ne comptent pas dans le verdict : elles servent à regarder des chiffres.
-const { spawnSync } = require('child_process'); const fs = require('fs'); const path = require('path');
-const DIR = path.join(__dirname, 'tests'), MESURES = new Set(['sim_equilibrage','mesure_gisements','sim_lab','rendement_puits','diag_guide']);
-const arg = n => { const i = process.argv.indexOf(n); return i>=0 ? process.argv[i+1] : null; };
-const only = arg('--only'), skip = arg('--skip');
-let files = fs.readdirSync(DIR).filter(f=>f.endsWith('.js') && !f.startsWith('_')).sort();
-if(only) files = files.filter(f=>f.includes(only)); if(skip) files = files.filter(f=>!f.includes(skip));
-if(process.argv.includes('--liste')){ files.forEach(f=>console.log(f)); process.exit(0); }
-const verdict = (name, r) => {
-  const out = (r.stdout||'') + (r.stderr||''); const tail = out.trim().split('\n').slice(-3).join(' | ').slice(0, 220);
-  if(MESURES.has(name)) return { kind:'mesure', ok:true, tail };
-  if(r.error && r.error.code==='ETIMEDOUT') return { kind:'?', ok:false, tail:'délai dépassé' };
-  if(/TOUT OK/.test(out)) return { kind:'verdict', ok: r.status===0, tail: r.status===0 ? '' : tail };
-  if(/ECHECS?: \d+|ECHEC /.test(out) || r.status!==0) return { kind: /ECHECS?: \d+/.test(out) ? 'verdict' : 'observation', ok:false, tail:(out.split('\n').filter(l=>/ECHEC|Error/.test(l)).slice(0,2).join(' | ') || tail).slice(0,260) };
-  // observation : une liste d'erreurs non vide (« erreurs [ "…" ] », « erreurs JS [ … ] », « erreurs page: [ … ] »)
-  const m = out.match(/erreurs[^\[\n]*\[([^\]]*)\]/g); if(m && m.some(x=>/\[\s*["'A-Za-z]/.test(x) && !/\[\s*\]/.test(x))) return { kind:'observation', ok:false, tail:m.find(x=>!/\[\s*\]/.test(x)).slice(0,200) };
-  return { kind:'observation', ok:true, tail:'' };
-};
-let ko = 0, tot = 0; const t0 = Date.now(), fails = [];
-for(const f of files){
-  const name = f.replace(/\.js$/,''), t1 = Date.now();
-  const r = spawnSync('node', [path.join(DIR,f)], { cwd: path.join(__dirname,'..'), encoding:'utf8', timeout: 420000, maxBuffer: 64*1024*1024 });
-  const v = verdict(name, r), s = Math.round((Date.now()-t1)/1000);
-  tot++; if(!v.ok){ ko++; fails.push(name); }
-  console.log(`${v.ok ? '✓' : '✗'} ${name.padEnd(28)} ${String(s).padStart(4)} s  [${v.kind}]${v.ok || !v.tail ? '' : '  ' + v.tail}`);
+const {spawnSync} = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const measures = new Set(['sim_equilibrage','mesure_gisements','sim_lab','rendement_puits','diag_guide']);
+
+function classify(name, result) {
+  const out = (result.stdout || '') + '\n' + (result.stderr || '');
+  if (result.error?.code === 'ETIMEDOUT') return 'timeout';
+  if (result.error || result.status !== 0 ||
+      /\bECHEC\b(?!\s*:\s*0\b)|\bECHECS?\s*:\s*[1-9]|erreurs[^\[\n]*\[\s*[^\s\]]/.test(out)) return 'échec';
+  if (measures.has(name)) return 'mesure';
+  return /(?:^|\n)\s*TOUT OK\s*$/.test(out) ? 'réussi' : 'observation';
 }
-console.log(`\n${tot-ko}/${tot} tests réussis en ${Math.round((Date.now()-t0)/1000)} s${ko ? ' ; échecs : ' + fails.join(', ') : ''}`);
-process.exit(ko ? 1 : 0);
+
+function run(args, dir = path.join(__dirname,'tests'), timeout = 420000) {
+  const {values} = require('node:util').parseArgs({args, options:{
+    only:{type:'string'}, skip:{type:'string'}, liste:{type:'boolean'}, json:{type:'string'}
+  }});
+  const rows = fs.readdirSync(dir).filter(f=>f.endsWith('.js') && !f.startsWith('_')).sort()
+    .map(file=>({file,status:(values.only && !file.includes(values.only)) ||
+      (values.skip && file.includes(values.skip)) ? 'ignoré' : 'non exécuté'}));
+  const selected = rows.filter(r=>r.status==='non exécuté');
+  const save = ()=>{ if(values.json) fs.writeFileSync(values.json,JSON.stringify(rows,null,2)); };
+  save();
+  if(!selected.length) { console.error('Sélection vide'); return 2; }
+  if(values.liste) { selected.forEach(r=>console.log(r.file)); return 0; }
+  let failed = false;
+  for(const row of selected) {
+    const start = Date.now();
+    const result = spawnSync(process.execPath,[path.join(dir,row.file)],{
+      cwd:path.dirname(__dirname),encoding:'utf8',timeout,killSignal:'SIGKILL',maxBuffer:64*1024*1024
+    });
+    row.ms = Date.now()-start;
+    row.status = classify(path.basename(row.file,'.js'), result);
+    row.exit = result.status;
+    if(['échec','timeout'].includes(row.status)) {
+      failed = true;
+      row.detail = [result.error?.message,result.stderr,result.stdout].filter(Boolean)
+        .map(s=>s.slice(-1500)).join('\n');
+    }
+    console.log(row.file,row.ms+' ms',row.status,row.detail || '');
+    save();
+  }
+  const counts = {};
+  for(const row of rows) counts[row.status]=(counts[row.status]||0)+1;
+  console.log(counts);
+  return failed ? 1 : 0;
+}
+module.exports={run,classify};
+if(require.main===module) process.exitCode=run(process.argv.slice(2));

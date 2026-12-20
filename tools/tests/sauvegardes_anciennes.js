@@ -6,7 +6,7 @@ const OLD = [ ['c7f9133','V4.45'], ['76c9ad4','V4.56'], ['5ba1c66','V4.63'], ['2
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); };
   const stub = "try{localStorage.setItem('geoexplorer_tutorialSeen','1')}catch(e){}";
   for(const [sha,label] of OLD){
-    let html; try { html = execSync(`git -C ${REPO} show ${sha}:index.html`, {maxBuffer:64*1024*1024}).toString('utf8'); } catch(e){ console.log('(commit '+sha+' absent de l\'historique, ignoré)'); continue; }
+    let html; try { html = execSync(`git -C ${REPO} show ${sha}:index.html`, {maxBuffer:64*1024*1024}).toString('utf8'); } catch(e){ throw new Error("Historique requis pour "+sha, {cause:e}); }
     const f = '/tmp/old_'+sha+'.html'; fs.writeFileSync(f, html);
     // 1. fabriquer la sauvegarde avec l'ancienne version
     const p1 = await br.newPage(); const e1=[]; p1.on('pageerror',e=>e1.push(e.message)); await p1.addInitScript(stub); await p1.goto('file://'+f); await p1.waitForTimeout(500);
