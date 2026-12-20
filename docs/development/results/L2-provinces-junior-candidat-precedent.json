@@ -1,0 +1,62 @@
+{
+  "mode": "junior",
+  "strategies": [
+    "base",
+    "base"
+  ],
+  "pairs": 60,
+  "completedPairs": 60,
+  "excluded": 0,
+  "stalls": {
+    "base": 0,
+    "candidate": 0
+  },
+  "netWorthUnit": "M$",
+  "metrics": {
+    "win": {
+      "base": 0.6833333333333333,
+      "candidate": 0.6833333333333333,
+      "difference": 0,
+      "bootstrap95": [
+        -0.05,
+        0.05
+      ]
+    },
+    "nw": {
+      "base": 31.825000000000003,
+      "candidate": 31.81666666666666,
+      "difference": -0.008333333333333718,
+      "bootstrap95": [
+        -1.6133333333333333,
+        1.9416666666666662
+      ]
+    },
+    "wells": {
+      "base": 8.283333333333333,
+      "candidate": 8.983333333333333,
+      "difference": 0.7,
+      "bootstrap95": [
+        -0.1,
+        1.6333333333333333
+      ]
+    },
+    "dry": {
+      "base": 5.316666666666666,
+      "candidate": 4.833333333333333,
+      "difference": -0.48333333333333334,
+      "bootstrap95": [
+        -1.0833333333333333,
+        0.08333333333333333
+      ]
+    },
+    "months": {
+      "base": 137.6,
+      "candidate": 140.9,
+      "difference": 3.3,
+      "bootstrap95": [
+        -8.633333333333333,
+        15.9
+      ]
+    }
+  }
+}

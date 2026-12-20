@@ -304,7 +304,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
 <section id="seances">
   <div class="kick">En classe</div>
-  <h2>Cinq séances possibles</h2>
+  <h2>Six séances possibles</h2>
   <p class="sub">Ce sont des propositions, pas des protocoles validés en classe.</p>
   <div class="grid g3">
     <div class="card"><span class="pill">15 à 20 min</span><h3 style="margin-top:10px">Découverte</h3><p>Chaque élève joue le niveau Découverte seul, puis on compare les choix en groupe.</p><p class="cap">Système pétrolier, valeur d'une étude, risque.</p></div>
@@ -312,8 +312,19 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="card"><span class="pill">10 min</span><h3 style="margin-top:10px">Mini-jeux</h3><p>Lire un log, une lame mince ou une coupe sismique en autonomie, avant ou après le cours correspondant.</p><p class="cap">Diagraphies, pétrographie, sismique.</p></div>
     <div class="card"><span class="pill">1 h</span><h3 style="margin-top:10px">Mode TP</h3><p>Chaque élève choisit ses blocs cibles et rédige une justification que l'enseignant corrige.</p><p class="cap">Argumenter un prospect avec des données.</p></div>
     <div class="card"><span class="pill">variable</span><h3 style="margin-top:10px">Défi du jour</h3><p>Une même carte pour toute la classe le même jour, pour comparer les stratégies sur le même terrain.</p><p class="cap">À vérifier avant usage : carte identique pour tous.</p></div>
-    <div class="card" style="background:var(--prob-soft);border-color:var(--prob)"><h3 style="color:var(--prob)">Questions pour le bilan</h3><p style="font-size:14.5px">Pourquoi un haut structural peut-il être sec ? Pourquoi une étude chère peut-elle être rentable ? Un puits réussi prouve-t-il que la décision était bonne ?</p></div>
+    <div class="card"><span class="pill">20 min</span><h3 style="margin-top:10px">Du sous-sol aux installations</h3><p>Comparer une estimation sismique à une diagraphie, puis expliquer pourquoi du brut produit peut rejoindre le stock différé.</p><p class="cap"><a href="#seance-exploitation">Préparer la séance Exploitation</a></p></div>
   </div>
+  <div class="note"><b>Questions pour le bilan.</b> Pourquoi un haut structural peut-il être sec ? Pourquoi une étude chère peut-elle être rentable ? Un puits réussi prouve-t-il que la décision était bonne ?</div>
+  <article class="card" id="seance-exploitation" style="margin-top:18px">
+    <h3>Séance Exploitation</h3>
+    <p>Cette vue expérimentale s’ouvre depuis le bouton <b>Exploitation</b> après le lancement d’une partie. Préparez une sauvegarde avec un profil sismique, un puits documenté par diagraphie sur ce profil et un mois de production à terre dans une partie où les capacités sont activées. <a href="./index.html?exploitation=1" target="_blank" rel="noopener">Ouvrir le jeu avec la vue expérimentale</a>.</p>
+    <ol>
+      <li><b>Lire la coupe.</b> Dans <b>Toit du réservoir</b>, ouvrez <b>Coupe des études acquises</b>. Faites relever la profondeur estimée et son intervalle d’incertitude sur un bloc étudié en sismique, puis la profondeur mesurée au puits. Identifiez un bloc où il manque une observation.</li>
+      <li><b>Suivre le brut.</b> Dans <b>Installations</b>, comparez la charge en liquides au plafond de traitement et la charge en brut au plafond d’export. Ouvrez <b>Bilan du stock différé</b> pour expliquer comment le stock a varié au cours du mois.</li>
+      <li><b>Comparer un investissement.</b> Faites varier le prix ou le déclin dans <b>Comparer la capacité sur plusieurs années</b>. Les résultats dépendent de ces hypothèses et portent sur le débit acheminable et sa valeur brute après transport et investissement. Les réserves et les charges de production restent hors du calcul.</li>
+    </ol>
+    <p class="cap"><b>Exemple si le champ préparé ne sature pas.</b> Le champ présente 30&nbsp;000 bbl de brut et 10&nbsp;000 bbl d’eau à traiter par mois. Le traitement admet 25&nbsp;000 bbl de liquides et l’export 30&nbsp;000 bbl de brut. Le traitement accepte 62,5&nbsp;% du mélange. Le moteur achemine 18&nbsp;750 bbl de brut et diffère 11&nbsp;250 bbl ce mois-là.</p>
+  </article>
 </section>
 
 <section id="limites">
@@ -397,7 +408,8 @@ fuite de couverture : × (0,55 + 0,45 × s / 0,3)</div>
   <div class="kick">Annexe 3</div>
   <h2>Du bloc à la probabilité : le produit de Rose</h2>
   <p class="sub">Chaque facteur de réservoir, de couverture et de charge passe par une sigmoïde avant d'être multiplié. Un système pétrolier est un tout ou rien sur chaque élément : un excellent réservoir ne compense pas l'absence de couverture.</p>
-  <div class="formula p">P = min(0,95 ; 1,75 × T) × σ(R) × σ(S) × σ(C)      σ(x) = 1 / (1 + e^(−10·(x − 0,27)))      P borné de 0,01 à 0,95</div>
+  <div class="formula p">P = min(0,95 ; 1,75 × T) × σ(R) × σ(S) × σ(C)      σ(x) = 1 / (1 + e^(−10·(x − 0,27)))      P borné de 0,01 à 0,95 si C &gt; 0</div>
+  <p>Pour le réservoir principal, une charge nulle (C = 0) donne directement P = 0. Placez le curseur de charge à zéro pour vérifier ce cas.</p>
   <div class="card">
     <div class="sim">
       <div class="ctl" id="roseCtl">
@@ -629,6 +641,7 @@ const Q=[
  ['Quel niveau choisir, combien de temps ?','#parcours','Parcours','niveau durée mode découverte junior senior'],
  ['Comment organiser une séance en classe ?','#seances','Séances','classe séance tp cours bilan'],
  ['Quels outils a l\'élève ?','#outils','Outils','étude sismique gravimétrie carotte forage matériel'],
+ ['Comment utiliser la vue Exploitation en classe ?','#seance-exploitation','Séances','isométrique coupe diagraphie capacité traitement export brut différé stock'],
  ['Comment une probabilité de succès est-elle calculée ?','#a-rose','Annexe 3','probabilité rose piège réservoir couverture charge sigmoïde'],
  ['Pourquoi un bloc est-il sec ?','#a-fact','Annexe 2','sec échec faille étanchéité piège couverture'],
  ['D\'où vient la charge en hydrocarbures ?','#a-charge','Annexe 4','maturité roche-mère migration cuisine charge toc'],
@@ -662,7 +675,7 @@ $('#modes').innerHTML=MO.map(m=>`<div class="card mode${m[8]?' start':''}">${m[8
 /* charts */
 function axes(w,h,m,xl,yl){return `<g stroke="${css('--line')}" stroke-width="1"><line x1="${m.l}" y1="${h-m.b}" x2="${w-m.r}" y2="${h-m.b}"/><line x1="${m.l}" y1="${m.t}" x2="${m.l}" y2="${h-m.b}"/></g>`}
 const sig=x=>1/(1+Math.exp(-10*(x-.27)));
-const rose=(t,r,s,c)=>clamp(Math.min(.95,1.75*t)*sig(r)*sig(s)*sig(c),.01,.95);
+const rose=(t,r,s,c)=>c===0 ? 0 : clamp(Math.min(.95,1.75*t)*sig(r)*sig(s)*sig(c),.01,.95);
 function drawRose(){
   const v={};document.querySelectorAll('#roseCtl input').forEach(i=>{v[i.dataset.k]=i.value/100;i.nextElementSibling.textContent=fr(i.value/100,2)});
   $('#roseP').textContent=fr(rose(v.t,v.r,v.s,v.c)*100,0)+' %';
