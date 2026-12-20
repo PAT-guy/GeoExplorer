@@ -4,7 +4,24 @@ const { chromium, devices } = require('playwright'); const path = require('path'
   const ctx=await br.newContext({...devices['iPhone 13']}); const pg=await ctx.newPage(); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
   await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1')}catch(e){}});
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
-  const R=await pg.evaluate(()=>{ labOptOpen('start'); const r=[...document.querySelectorAll('.lo-sw')].map(l=>{ const i=l.querySelector('input'), a=i.getBoundingClientRect(), b=l.getBoundingClientRect(); return [a.width,a.height,b.width,b.height]; }); const cs=getComputedStyle(document.querySelector('.lo-sw input')); return { n:r.length, bad:r.filter(x=>Math.abs(x[0]-x[2])>0.5||Math.abs(x[1]-x[3])>0.5).length, w:cs.width, wset:/100%|42px/.test(document.styleSheets.length?[...document.styleSheets].flatMap(s=>[...s.cssRules]).filter(r=>r.selectorText==='.lo-sw input').map(r=>r.style.width).join(''):'') }; });
+  const R=await pg.evaluate(()=>{
+    labOptOpen('start');
+    const switches=[...document.querySelectorAll('.lo-sw')].map(label=>{
+      const input=label.querySelector('input').getBoundingClientRect();
+      const track=label.getBoundingClientRect();
+      return {input,track};
+    });
+    const rules=[...document.styleSheets].flatMap(sheet=>{
+      try { return [...sheet.cssRules]; }
+      catch(error){ if(error.name!=='SecurityError') throw error; return []; }
+    });
+    return {
+      n:switches.length,
+      bad:switches.filter(({input,track})=>Math.abs(input.width-track.width)>0.5 ||
+        Math.abs(input.height-track.height)>0.5).length,
+      wset:rules.some(rule=>rule.selectorText==='.lo-sw input' && /^(100%|42px)$/.test(rule.style.width)),
+    };
+  });
   ok(R.n>=8 && R.bad===0, R.n+' interrupteurs, tous de la taille de leur piste');
   ok(R.wset, 'la largeur de l\'entrée est posée explicitement (WebKit ne l\'étire pas avec inset:0)');
   ok(errs.length===0,'aucune erreur JS');

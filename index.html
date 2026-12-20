@@ -4149,7 +4149,7 @@ function generateGeology(gridSize, basinType, offshore, seed){
     const sigmoid = 1/(1+Math.exp(-sigK*(systemScore-sigMid)));
     // Probabilité géologique de succès par la méthode de Rose, standard de l'exploration : Pg = P(piège) × P(réservoir) × P(couverture) × P(charge).
     // Chaque facteur est la probabilité que l'élément existe et fonctionne ; la charge vient du bilan de masse. Plus de classement par rang sur la carte.
-    const trueProbability = b.srcFactor === 0 ? 0 : roseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
+    const trueProbability = primaryRoseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
     return {
       id:b.id, x:b.x, y:b.y,
       el: null,
@@ -4189,6 +4189,7 @@ let ROSE_SEAL_POW = 1;   // hydrogène : la molécule fuit, la couverture compte
 const ROSE_PAR = { 1:{ a:0.25, b:0.7, tk:1.15, cx:1 }, 2:{ sig:true, k:10, q0:0.30, tk:1.6, cx:1 }, 3:{ sig:true, k:10, q0:0.27, tk:1.75, cx:1 } };
 const roseEff = q => { const p = ROSE_PAR[ROSE_V] || ROSE_PAR[1], x = Math.max(0, Math.min(1, q)); return p.sig ? 1/(1 + Math.exp(-p.k*(x - p.q0))) : p.a + p.b*Math.sqrt(x); };
 const roseP = (t, r, se, c) => { const p = ROSE_PAR[ROSE_V] || ROSE_PAR[1]; return Math.max(0.01, Math.min(0.95, Math.min(0.95, p.tk*t) * roseEff(r) * roseEff(ROSE_SEAL_POW!==1 ? Math.pow(se, ROSE_SEAL_POW) : se) * roseEff(Math.pow(Math.max(0, c), p.cx)))); };
+const primaryRoseP = (trap,reservoir,seal,charge) => charge===0 ? 0 : roseP(trap,reservoir,seal,charge);
 const TRAP_CLOSURE_FRAC = 0.3; // hauteur de fermeture d'un anticlinal / relief de sa crête
 const PCAL = { pmin:0.03, pmax:0.85, exp:2.8, abs:1.0, floorShare:0.01 };
 // Distribution de référence des probabilités brutes (401 quantiles, 800 cartes de tous les bassins et tailles) : sert à situer un bloc par
@@ -15066,11 +15067,8 @@ function _doStartGame(){
 
   // Probabilité d'un système pétrolier : exactement la formule du moteur (generateGeology), le produit de Rose des quatre facteurs.
   // Un maillon faible suffit à faire chuter le résultat : un bon piège sans charge reste vide.
-  function cgEngineProb(t, r, se, c){
-    return roseP(t, r, se, c);
-  }
-  // Le moteur recale ensuite chaque probabilité sur son rang parmi les blocs d'une carte (PCAL) : cela n'a de sens que pour une carte entière,
-  // et écraserait la différence entre deux mains de cartes. Ici on garde donc la probabilité du système avant ce recalage (b.pRaw du moteur).
+  const cgEngineProb = primaryRoseP;
+  // Les cartes utilisent la probabilité brute du réservoir principal, comme b.pRaw.
   const CG_FACTOR = [0, 0.15, 0.35, 0.55, 0.75, 0.92]; // valeur de carte (1 à 5) -> facteur du moteur
   function cgFactors(ids){
     const f = {}; 
