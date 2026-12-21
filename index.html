@@ -1091,14 +1091,14 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 #alertTitle{font-size:16px;font-weight:bold;letter-spacing:1px;margin-bottom:8px;color:var(--red);}
 #alertMsg{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:16px;}
 #drillRevealBox{background:var(--panel);border:1px solid var(--line);padding:28px;max-width:420px;width:100%;text-align:center;border-radius:12px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;}
-#drillRevealBox #drillRevealCloseBtn,#drillRevealBox #drillRevealSkipBtn{position:sticky;bottom:0;}
+#drillRevealBox #drillRevealCloseBtn,#drillRevealBox #drillRevealSkipBtn{position:sticky;bottom:0;background:var(--panel);margin-top:12px;padding-top:10px;}
 #drillRevealIcon{font-size:42px;margin-bottom:10px;transition:transform .15s;}
 #drillRevealIcon.pulse{animation:drillPulse 0.6s ease-in-out infinite;}
 @keyframes drillPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.15);}}
 #drillRevealTitle{font-size:16px;font-weight:bold;letter-spacing:1px;margin-bottom:6px;}
 #drillRevealSub{font-size:12.5px;color:var(--muted);margin-bottom:10px;min-height:1.4em;}
 #drillRevealDetail .dr-voice{margin-top:8px;padding-left:8px;border-left:3px solid var(--line-strong);color:var(--text);}
-#drillRevealDetail{font-size:12.5px;color:var(--muted);line-height:1.6;text-align:left;}
+#drillRevealDetail{font-size:12.5px;color:var(--muted);line-height:1.6;text-align:left;margin-bottom:14px;}
 .pause-nav-btn{width:100%;text-align:left;margin-top:8px;font-size:12.5px;padding:12px 14px;}
 /* Les boutons secondaires des menus (pause, accueil, TP) étaient rendus en simples liens soulignés
    par la classe .adv-reset : ils deviennent de vrais boutons, lisibles et assez grands pour le doigt. */
