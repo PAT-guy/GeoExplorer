@@ -2,8 +2,8 @@
 // Stratégie « réseau d'abord » : avec du réseau, on charge toujours la dernière version (aucune version périmée
 // coincée en cache) ; sans réseau, on sert la copie gardée. Les sauvegardes et records sont dans localStorage,
 // que ce fichier ne touche jamais.
-const CACHE = 'geoexplorer-v3';
-const FICHIERS = ['./', './index.html', './engine/mud-window.js', './engine/operations-state.js', './engine/operations-view.js', './engine/operations-dashboard.js', './engine/operations-view.css', './fiche.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.svg',
+const CACHE = 'geoexplorer-v4';
+const FICHIERS = ['./', './index.html', './chef-de-forage.html', './engine/mud-window.js', './engine/operations-state.js', './engine/operations-view.js', './engine/operations-dashboard.js', './engine/operations-view.css', './fiche.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.svg',
   './fonts/ibm-plex-mono-latin-400-normal.woff2', './fonts/ibm-plex-mono-latin-500-normal.woff2', './fonts/ibm-plex-mono-latin-600-normal.woff2', './fonts/ibm-plex-sans-latin-400-normal.woff2', './fonts/ibm-plex-sans-latin-500-normal.woff2', './fonts/ibm-plex-sans-latin-600-normal.woff2', './fonts/source-serif-4-latin-wght-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('geoexplorer-v') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
