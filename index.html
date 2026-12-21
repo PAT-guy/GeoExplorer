@@ -13997,7 +13997,8 @@ const QUICK_BASINS = [['random',TR('🎲 Aléatoire (libre)','🎲 Random (free)
     document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeM(); }); window.__closeMiniGames = closeM; }
   document.getElementById('menuSimpleBtn').addEventListener('click', ()=>setMenuSimple(true));
   mgBuildList();
-  document.querySelectorAll('#quickTrain button').forEach(b=>b.addEventListener('click', ()=>{
+  document.querySelector('#quickTrain [data-grp=forer] .mg-grid').insertAdjacentHTML('beforeend', `<button type="button" onclick="location.assign('./chef-de-forage.html')"><span class="mg-n">Chef de forage</span><em class="mg-m i18n" data-fr="Simulation · 11 chantiers" data-en="Simulation · 11 sites">Simulation · 11 chantiers</em></button>`);
+  document.querySelectorAll('#quickTrain button[data-quiz], #quickTrain button[data-open]').forEach(b=>b.addEventListener('click', ()=>{
     window.__closeMiniGames && window.__closeMiniGames();
     window.__mgFromList = true; mgOpen(b.dataset.quiz || b.dataset.open);
   }));
