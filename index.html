@@ -1324,6 +1324,7 @@ body.mobile-layout:not([data-mscreen="map"]) #guideBar{display:none;}
    elle n'apparaît que pour les outils qui demandent deux clics ; le pourcentage de zoom disparaît (les boutons suffisent) ; la carte d'étape et les barres sont resserrées ; la grille peut défiler sous le bouton calculatrice. */
 input[type="checkbox"]{accent-color:var(--ink);}
 body.mobile-layout #toolLabel.idle, body.mobile-layout #zoomLbl{display:none;}
+body.mobile-layout #operationsButton{display:none;}   /* l'en-tête est déjà à son budget de largeur sur téléphone (tactile_mobile, carte_mobile_compacte) ; la vue Exploitation reste un outil de bureau pour l'instant */
 body.mobile-layout .map-toolbar{padding:6px 12px; gap:6px 8px;}
 body.mobile-layout #guideBar{padding:8px 12px; gap:6px; margin:6px 12px 0;}
 body.mobile-layout .guide-mini{min-height:28px;}
@@ -20766,7 +20767,7 @@ body :where(h1,h2,h3,h4,h5,h6,.qz-title,.cg-title,.mode-name,.sc-name,.mg-n,.qz-
 <script>
 var operationsView;
 window.addEventListener('DOMContentLoaded',()=>{
-  if(new URLSearchParams(location.search).get('exploitation')!=='1') return;
+  if(typeof createOperationsView!=='function') return;   // engine/operations-view.js absent (réseau dégradé, etc.) : le bouton reste masqué plutôt que de faire échouer tout le démarrage
   const button = document.getElementById('operationsButton');
   button.textContent = TR('Exploitation','Operations');
   operationsView = createOperationsView(document.getElementById('operationsDialog'),{
