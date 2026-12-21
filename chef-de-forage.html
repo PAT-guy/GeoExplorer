@@ -1,0 +1,1983 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chef de forage · Simulateur de chantier</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#172e37;--dim:#547078;--line:#d5ded9;--teal:#08685e;--accent:#ffc478;--paper:#f0f1eb;--blue:#193a45;--mint:#9ae3cb;--red:#983e24}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.45 'Segoe UI',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{border:1px solid #c9d6d3;background:#fff;border-radius:8px;min-height:39px;font-size:14px;font-weight:650;padding:8px 13px;transition:background .16s,box-shadow .16s}
+button:hover:not(:disabled){background:#e8f4ec;box-shadow:0 2px 6px #263e4521}
+button:active:not(:disabled){transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #e29b46;outline-offset:2px}
+.primary{color:white;background:var(--teal);border-color:transparent;padding:12px 18px;font-size:15px}
+.primary:hover:not(:disabled){background:#07564d}
+.warn{color:var(--red)}
+.shell{width:min(1360px,94%);margin:0 auto}
+header{background:#102831;color:#fbf9ec}
+.row,.bar,.logo,.tools,.heading,.between,.actions,.pills,footer,.ribbon,.tabset{display:flex;align-items:center;gap:10px}
+.between,.bar,.heading,.ribbon,footer{justify-content:space-between}
+.bar{min-height:66px}
+.logo{font-size:23px;letter-spacing:-.8px;font-weight:750}
+.tools button{color:#f7f5ea;background:#203c46;border-color:#406068}
+.tools button:hover:not(:disabled){background:#325561}
+.tools button:nth-child(2){color:var(--accent)}
+.heading{padding:21px 0 17px;flex-wrap:wrap}
+small,.tiny,.kicker{font-size:12px;color:var(--dim)}
+.kicker{font:700 11.5px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.11em}
+h1,h2,h3,p,h4{margin:0}
+h1{font-size:clamp(23px,2.4vw,34px);line-height:1.13;letter-spacing:-1px;overflow-wrap:anywhere}
+h2{font-size:22px;letter-spacing:-.6px;line-height:1.2}
+h3{font-size:16px;line-height:1.3}
+p{margin:6px 0 13px}
+p:last-child{margin-bottom:0}
+.dim{color:var(--dim)}
+.good{color:var(--teal)}
+.statrow{display:flex;gap:clamp(12px,2vw,36px)}
+.statrow b,.instruments b{display:block;font:700 19px/1.35 ui-monospace,monospace;white-space:nowrap;letter-spacing:-.8px}
+.layout{display:grid;grid-template-columns:minmax(0,1.27fr) minmax(455px,1fr);gap:18px;align-items:start}
+.card,.visual,.panel,dialog{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 11px #162c3506}
+.visual{background:#112931;color:#fff4d8;border-color:#112931}
+.visual svg{display:block;width:100%}
+.visual .ribbon{padding:12px 15px;color:#cde2df;font-size:13px;font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:6px;background:#dceddf;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700;color:#1b5948}
+.visual .tag{background:#2b4850;color:var(--mint)}
+.visual .tag:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.instruments{display:grid;grid-template-columns:repeat(4,1fr);background:#193b46;padding:14px 0}
+.instruments>div{padding:0 14px;border-right:1px solid #406069}
+.instruments>div:last-child{border:none}
+.instruments small{color:#bdd8d9}
+.instruments b{font-size:17px}
+.events{margin-top:13px;padding:14px 16px}
+.events li{display:flex;gap:12px;font-size:13px;padding-top:8px}
+.events b{white-space:nowrap;color:var(--dim);font-family:monospace}
+.events ol{padding:0;margin:0}
+.tabset{gap:0;border-bottom:1px solid #d5dfdc;background:#fafbf8;padding:0 8px}
+.tabset button{flex:1;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--dim);font-size:14px;padding:14px 4px}
+.tabset [aria-pressed=true]{color:var(--teal);border-bottom-color:var(--teal)}
+.panel-body{padding:20px}
+.panel-body>.kicker{color:var(--teal);margin:0 0 7px}
+.panel-body p{font-size:14px}
+form{margin:0}
+.fields,.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fields{margin:14px 0}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;min-width:0}
+label.check{display:flex;align-items:center;gap:8px;padding:8px 0;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);flex-shrink:0}
+select,input:not([type=checkbox]){width:100%;min-height:40px;padding:8px 9px;border-radius:7px;border:1px solid #b8caca;background:#fcfcf8;font-size:14px}
+select:disabled{color:#667c83;background:#eee}
+.note,.notice,.item,.quote{border-radius:10px;padding:13px 15px;margin-top:12px;font-size:14px}
+.note{background:#ecf4f0;color:#174e47}
+.notice{background:#fff0d9;color:#7a411e}
+.note p,.notice p,.item p{margin:5px 0}
+.item{border:1px solid var(--line)}
+.item.chosen{border-color:#3c9082;background:#f0f9f4}
+.item b{font-size:15px}
+.item .between{align-items:flex-start}
+.item button{flex-shrink:0}
+.quote{background:var(--blue);color:#e2eeea}
+.quote b{color:#ffda98}
+.quote .between+.between{margin-top:5px}
+.actions{margin-top:13px;flex-wrap:wrap}
+.actions button{flex:1;min-width:110px}
+span.cost{display:block;color:inherit;font-size:12px;font-weight:500;opacity:.86}
+details{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;font-size:14px}
+summary{font-weight:650;cursor:pointer}
+details p{color:#36535b}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
+td,th{padding:7px 3px;border-bottom:1px solid #e0e5e1;text-align:right}
+td:first-child,th:first-child{text-align:left}
+.progress{background:#dde6de;border-radius:4px;overflow:hidden;height:7px;margin:6px 0}
+.progress i{height:100%;display:block;background:var(--teal)}
+.progress.hot i{background:#c96c38}
+.steps{display:flex;gap:5px;margin-bottom:12px}
+.steps span{height:5px;flex:1;border-radius:6px;background:#dbe5e1}
+.steps span.done{background:#148375}
+.steps span.now{background:#eaa24a}
+.pills{flex-wrap:wrap}
+footer{padding:19px 0 30px;font-size:13px;color:var(--dim);flex-wrap:wrap}
+footer button{font-size:12px;min-height:32px;background:transparent}
+dialog{color:var(--ink);width:min(670px,94vw);max-height:90dvh;overflow:auto;padding:21px}
+dialog::backdrop{background:#081c26ab}
+dialog h3{margin-top:16px}
+dialog p{font-size:14px}
+#toast:not(:empty){position:fixed;bottom:15px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:11px 20px;border-radius:8px;z-index:5;pointer-events:none}
+.contracts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.contract{background:white;border:1px solid var(--line);padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;border-radius:14px;min-width:0;font-weight:400}
+.contract .cover{width:100%;aspect-ratio:3.2;overflow:hidden;background:#446774}
+.cover svg{display:block;width:100%}
+.contract .text{padding:15px;flex:1;width:100%}
+.contract h2{margin:4px 0}
+.contract p{font-size:14px;color:#496771}
+.contract .between{padding:12px 15px;border-top:1px solid var(--line);width:100%;color:#0a665c;font-size:14px;font-weight:700}
+.contract:hover{border-color:#0a665c}
+.contract.dossier .text h2{overflow-wrap:anywhere}
+.hook{animation:stroke 3.2s ease-in-out infinite alternate}
+.ship{animation:swell 4s ease-in-out infinite alternate}
+.circulation{animation:flow 1.1s linear infinite}
+@keyframes stroke{to{transform:translateY(18px)}}
+@keyframes swell{to{transform:translate(-3px,3px)}}
+@keyframes flow{to{stroke-dashoffset:-54}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:1000px){.left{position:sticky;top:10px}}
+@media(max-width:1100px){.layout{grid-template-columns:1fr 1fr;gap:12px}.instruments>div{padding:0 9px}.instruments b{font-size:15px}.panel-body{padding:15px}.shell{width:96%}}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.shell{width:min(94%,690px)}.contracts{grid-template-columns:1fr 1fr}.events{display:none}.statrow{width:100%;justify-content:space-between}.panel-body{padding:17px}.instruments>div{padding:0 12px}}
+@media(max-width:560px){
+ .shell{width:95%}.logo{font-size:16px;gap:4px;letter-spacing:-.5px}.logo svg{width:20px}.tools{gap:4px}.tools button{padding:5px 7px;font-size:12px;min-height:34px}.bar{min-height:54px}.contracts{grid-template-columns:1fr}.heading{padding:13px 2px;gap:10px}.statrow b{font-size:15px}.statrow{gap:5px}.statrow small,.instruments small{font-size:11px}.visual .ribbon{font-size:12px;padding:8px;flex-wrap:wrap}.instruments{padding:9px 0}.instruments>div{padding:0 5px}.instruments b{font-size:13px;letter-spacing:-.6px}.panel-body{padding:13px}.tabset{padding:0 3px}.tabset button{font-size:12px;padding:12px 2px}.item,.note,.quote,.notice{padding:11px}.fields{gap:8px}select{font-size:13px;padding:6px}label{font-size:12px}.actions{gap:6px}button{padding:8px 10px}.item .between{flex-wrap:wrap}.contract .cover{aspect-ratio:3.7}.layout{gap:9px}.primary{padding:12px}.kicker{font-size:11px}
+}
+@media(max-width:365px){.tools button{font-size:11px;padding:4px}.logo{font-size:14px}.instruments b{font-size:11.5px}.instruments small{font-size:10px}}
+
+.gauge{position:relative;background:#e9cfb8;height:10px;border-radius:4px;margin:12px 0 8px}
+.gauge i,.gauge b{position:absolute;height:100%;background:#148375;border-radius:3px}
+.gauge b{background:#102831;top:-4px;height:18px;width:4px;box-shadow:0 0 0 1px white}
+.filters{margin:12px 0 20px}.contract[hidden]{display:none}
+.project:not([hidden]){display:flex;flex-direction:column;gap:6px;min-width:0}
+.project .contract:not([hidden]){flex:1;width:100%}
+.coach{background:#fff5da;border-left:4px solid #ca7916;color:#423418;padding:12px;border-radius:9px;margin-bottom:16px}
+.coach p{color:#51401c;margin:8px 0}
+.guided{outline:3px solid #db8615;outline-offset:3px;scroll-margin:90px}
+.panel-body>.pills{margin-bottom:12px}
+.sectionZoom svg{display:block;width:100%;border-radius:10px}
+.rockInfo summary{display:flex;align-items:center;gap:12px;cursor:pointer}
+.rockInfo summary::after{content:'+';margin-left:auto}
+.rockInfo[open] summary::after{content:'−'}
+.visual{position:relative}
+.operation{position:absolute;left:8px;top:15%;background:#102e36;color:white;border-radius:6px;padding:8px 12px;pointer-events:none}
+.operation:after{content:'';display:block;height:3px;background:#ffbc5c;transform-origin:left;animation:advance 2s linear}
+@keyframes advance{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.operation:after{animation:none}}
+.jump{display:none}
+.budget,.depthReader,.challenge{background:#e8f4f1;border:1px solid #bcdad3;border-radius:12px;padding:14px;margin:12px 0;color:#153a3c}
+.budget .progress{height:8px;margin:7px 0 15px}
+.budget small,.challenge small{display:block;line-height:1.55;margin-top:8px}
+.depthReader{position:sticky;top:0;z-index:2;box-shadow:0 6px 12px #16323816}
+.readGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:10px 0}
+.readGrid small,.readGrid b{display:block;font-size:13px;font-variant-numeric:tabular-nums}
+.readGrid small{color:#456163}
+#logDepth{width:100%;height:25px;accent-color:#05756f;cursor:ew-resize;margin:0}
+.logPlot{display:block;width:100%;margin-top:12px;cursor:crosshair}
+button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #d88a26;outline-offset:3px}
+@media(max-width:900px){
+.jump{display:flex;position:sticky;top:0;z-index:4;padding:6px;gap:6px;background:#112931;border-radius:9px;margin:10px 0}
+.jump button{flex:1;background:#264750;color:white;border:0;padding:10px 3px;font-size:13px}
+.visual,.tabset,.guided{scroll-margin-top:58px}
+}
+@media(max-width:520px){
+dialog{padding:12px;width:96vw}
+.depthReader{padding:9px}
+.readGrid{grid-template-columns:repeat(2,1fr);gap:4px 10px}
+.readGrid>div{border-top:1px solid #bfd9d3;padding-top:3px}
+.readGrid b,.readGrid small{font-size:12px}
+}
+@media(max-height:680px){.depthReader{position:static}}
+dialog>.between:first-child{position:sticky;top:-21px;background:white;z-index:3;min-height:52px;padding:5px 0;border-bottom:1px solid #d5e0dc}
+.depthReader{top:31px}
+@media(max-width:520px){
+dialog>.between:first-child{top:-12px}
+dialog>.between:first-child h2{font-size:17px}
+.depthReader{top:40px}
+}
+.wheel.moving{transform-origin:96px 55px;animation:rotatePump 1.6s linear infinite}
+.screen.moving{animation:vibrate .17s linear infinite alternate}
+.working .arm{transform-origin:3px -17px;animation:signalCrew 1.7s ease-in-out infinite alternate}
+.patrol{animation:walkDeck 5s ease-in-out infinite alternate}
+@keyframes rotatePump{to{transform:rotate(360deg)}}
+@keyframes vibrate{to{transform:translate(1px,-2px)}}
+@keyframes signalCrew{to{transform:rotate(-55deg)}}
+@keyframes walkDeck{to{transform:translateX(19px)}}
+.rigFocus{width:100%;display:block;border-radius:12px;background:#d8e9e9;margin:12px 0}
+.switchView{display:flex;padding:5px 10px 10px;gap:6px}
+.switchView button{flex:1;font-size:13px;padding:8px 2px}
+.iso{position:relative}
+.iso button{position:absolute;transform:translate(-50%,-50%);background:#102e38;color:white;border:2px solid #ffca67;border-radius:50%;width:34px;height:34px;min-height:0;padding:0;box-shadow:0 2px 6px #0006}
+.iso button:hover{background:#087970}
+.walkingIso{animation:moveIso 4s ease-in-out infinite alternate}
+@keyframes moveIso{to{transform:translate(21px,12px)}}
+.iso svg{pointer-events:none}.iso button{z-index:1}.iso button:active{transform:translate(-50%,-50%)}
+.switchView button:not(.primary){color:#153843}.switchView button.primary{color:white}
+.geo-return{color:#fff;padding:6px;font-size:13px;text-decoration:underline}</style>
+</head>
+<body>
+<header><div class="shell bar">
+ <div class="logo"><svg width="32" height="38" viewBox="0 0 32 38" fill="none" stroke="#ffbb67" stroke-width="2.4" stroke-linejoin="round"><path d="M4 35L13 4H19L28 35M2 35H30M9 17H23M11 4H21M6 31L21 12M26 31L11 12"/></svg>Chef de forage</div>
+ <div class="tools"><a class="geo-return" href="./index.html">GéoExplorer</a><button data-act="home">Mes forages</button><button data-act="new">＋ Nouveau</button><button data-act="help" aria-label="Guide de jeu">?</button></div>
+</div></header>
+<main id="root" class="shell"></main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<script>// Densités équivalentes en sg, profondeurs en mètres.
+function mudWindow(W,z0,z1,eatonCoefficient){
+  let lower=-Infinity, upper=Infinity;
+  const sample=z=>{
+    const uncertainty=z>W.zopP ? W.u : 0;
+    lower=Math.max(lower,W.gpPred(z)+uncertainty);
+    upper=Math.min(upper,W.gfPred(z)-(1-eatonCoefficient)*uncertainty);
+  };
+  if(z1>0){
+    for(let z=Math.max(z0,Math.min(10,z1));z<z1;z+=10) sample(z);
+    sample(z1);
+  }
+  const first=Math.ceil((lower-1e-10)*50);
+  const last=Math.floor((upper+1e-10)*50);
+  const possible=first<=last;
+  const suggested=possible ? Math.min(last,Math.max(first,Math.ceil((lower+0.03)*50)))/50
+    : Math.round((lower+upper)*25)/50;
+  return {lower,upper,possible,suggested};
+}
+
+if(typeof module!=='undefined') module.exports={mudWindow};
+
+'use strict';
+// Modèle de jeu pédagogique. Montants en milliers d'euros, durées en jours.
+const sites=[
+ {name:'Les Aulnes',district:'Vallée · À terre',role:'Sondage carotté',type:'core',z:980,thick:155,need:60,days:21,cash:1770,reward:1470,method:0,desc:'Prélever une carotte dans le grès et livrer un log. Le trou sera ensuite rebouché.'},
+ {name:'Val de Sorne',district:'Plaine · À terre',role:'Puits vertical',type:'oil',z:1580,thick:145,need:90,days:25,cash:2270,reward:1750,method:0,desc:'Traverser le réservoir sous le chantier, équiper le puits et mesurer son débit.'},
+ {name:'Les Salines',district:'Littoral · À terre',role:'Cible décalée',type:'offset',z:1840,thick:175,need:110,days:35,cash:3170,reward:2480,method:1,desc:'Atteindre le grès sous une zone protégée depuis une aire de forage autorisée.'},
+ {name:'Roche Noire',district:'Plateau · À terre',role:'Drain horizontal',type:'tight',z:2020,thick:85,need:860,days:51,cash:5400,reward:4500,method:2,desc:'Suivre un banc peu perméable puis comparer les effets et le coût de deux complétions.'},
+ {name:'Iroise B',district:'Plateforme fixe · En mer',role:'Reprise latérale',type:'reuse',sea:115,z:1920,thick:150,need:110,days:28,cash:10200,reward:7900,method:3,desc:'Réutiliser le haut d’un puits existant et atteindre un compartiment voisin. Intégrité de la section conservée à vérifier.'},
+ {name:'Banc du Nord',district:'Semi-submersible · En mer',role:'Géoguidage en mer',type:'sea',sea:480,z:2580,thick:96,need:940,days:44,cash:15900,reward:11900,method:2,desc:'Depuis une unité flottante, placer un drain en couche mince et préparer une complétion sous-marine.'}
+];
+// Les nouveaux contrats sont ajoutés en fin de catalogue pour conserver les indices historiques.
+const resources={
+ gas:{name:'Gaz naturel',unit:'milliers de Nm³/j',goal:45,price:260,expert:'Ingénieur réservoir gaz',survey:'Analyse de composition',kits:['Séparateur et comptage gaz','Séparation et traitement renforcé'],test:'Essai de débit et chromatographie',hint:'La teneur en méthane et la capacité de traitement limitent le méthane récupérable.'},
+ heat:{name:'Géothermie',unit:'MW thermiques',goal:6,price:960,expert:'Géothermicienne',survey:'Profil thermique',kits:['Pompe haute température','Pompe et échangeur grande capacité'],test:'Essai de circulation et d’injectivité',hint:'Le scénario suppose un injecteur déjà disponible. Le débit est limité par la réinjection. La chaleur est calculée pour un retour à 45 °C.'},
+ h2:{name:'Hydrogène naturel',unit:'kg/j',goal:720,price:5,expert:'Géochimiste H₂',survey:'Analyse des gaz dissous et libres',kits:['Tubage compatible H₂ et détection','Détection et purification haute récupération'],test:'Test d’étanchéité et analyse H₂',hint:'Le contexte ultramafique est compatible avec la serpentinisation. Un essai ponctuel ne prouve ni l’origine ni le renouvellement du gaz.'},
+ he:{name:'Hélium',unit:'Nm³/j',goal:175,price:18,expert:'Spécialiste des gaz rares',survey:'Spectrométrie de masse',kits:['Prélèvement étanche et séparation','Séparation à haut rendement'],test:'Mesure de teneur et essai de récupération',hint:'La fraction d’hélium du gaz porteur, le débit brut et le rendement de séparation déterminent le volume récupéré.'},
+ water:{name:'Eau souterraine',unit:'m³/h',goal:48,price:1,expert:'Hydrogéologue',survey:'Analyse de minéralisation',kits:['Crépine et pompe standard','Grande crépine et pompe à haut débit'],test:'Pompage par paliers et analyse d’eau',hint:'Le débit dépend du rabattement admissible. La conductivité renseigne sur la minéralisation et ne garantit pas la potabilité.'}
+};
+const missions=[
+ ['gas','Cap Boréal','Plateforme fixe · En mer','reuse',1950,155,110,30,11200,8750,3,115],
+ ['heat','Les Thermes','Fossé rhénan · À terre','offset',2350,190,115,44,4600,3580,1,0],
+ ['h2','Massif Vert','Roches ultramafiques · À terre','vertical',1700,170,95,28,2770,2090,0,0],
+ ['he','Socle Rouge','Bassin sur socle ancien · À terre','vertical',2010,145,85,32,3080,2370,0,0],
+ ['water','Fontaine Claire','Aquifère gréseux · À terre','vertical',620,132,65,18,1800,1270,0,0]
+];
+for(const [resource,name,district,type,z,thick,need,days,cash,reward,method,sea] of missions){
+ const p=resources[resource];
+ sites.push({resource,name,district,type,z,thick,need,days,cash,reward,method,sea,role:p.name,desc:(sea?'Reprise latérale. ':'')+p.hint});
+}
+function resourceKit(w,k){
+ const p=resources[sites[w.idx].resource];
+ return {title:p.kits[k],fee:Math.round((w.sea?280:110)*(k?2:1)),workers:k?12:7,time:k?2:1};
+}
+function resourceResult(w,k){
+ const key=sites[w.idx].resource,p=resources[key],u=i=>rnd(w.seed,500+i);
+ const metres=exposure(w,targetDepth(w),w.md);
+ const productivity=(1-Math.exp(-metres/105))*(.45+u(1))*reservoirFactor(w);
+ let value,measures,expense;
+ if(key==='heat'){
+  const temperature=Math.round(13+targetDepth(w)*(.03+.021*u(2)));
+  const injection=Math.round(45+135*u(3)),flow=Math.round(Math.min(injection,productivity*164,k?180:95));
+  value=flow*4.18*(temperature-45)/3600;
+  measures=[['Température',temperature,'°C'],['Plafond de réinjection',injection,'m³/h'],['Débit du doublet',flow,'m³/h']];
+  expense=1400+flow*13+(k?800:0);
+ }else if(key==='water'){
+  const capacity=productivity*13,flow=Math.min(k?105:55,capacity*8),ec=Math.round(220+1700*u(2));
+  value=flow;measures=[['Conductivité',ec,'µS/cm'],['Rabattement',flow/capacity,'m'],['Débit spécifique',capacity,'m³/h/m']];
+  expense=300+flow*6+(ec>1100?500:0)+(k?150:0);
+ }else{
+  const raw=Math.round(productivity*(key==='gas'?95000:45000));
+  const fraction=key==='gas'?.60+.35*u(2):key==='h2'?.04+.55*u(2):.0008+.013*u(2);
+  const recovery=key==='gas'?(k?.96:.81):(k?.91:.64);
+  value=raw*fraction*recovery*(key==='gas'?.001:key==='h2'?.0899:1);
+  measures=[['Gaz brut',raw,'Nm³/j'],['Fraction '+({gas:'CH₄',he:'He',h2:'H₂'})[key],100*fraction,'% vol.'],['Récupération',100*recovery,'%']];
+  expense=(key==='gas'?4600:1200)+raw*(k?.065:.038)+(k?420:0);
+ }
+ const daily=value*p.price*(key==='water'?24:1)-expense;
+ return {metres,value,measures,daily,quality:.22*Math.min(1,value/p.goal)};
+}
+
+const methods=['Vertical','Dévié','Horizontal','Reprise latérale'];
+const rigs=[
+ {name:'Mât compact 1800',max:1800,fee:88,day:17,rate:166},
+ {name:'Tour terrestre 3200',max:3200,fee:145,day:25,rate:196},
+ {name:'Tour lourde 5500',max:5500,fee:230,day:37,rate:238},
+ {name:'Module de plateforme',max:3800,fee:610,day:143,rate:211},
+ {name:'Semi-submersible',max:6200,fee:1080,day:181,rate:240}
+];
+const fluids=[
+ {name:'Boue à l’eau',fee:0,delivery:1,usage:1,rate:1,info:'Économique, réserve standard.'},
+ {name:'Polymères inhibiteurs',fee:36,delivery:1.45,usage:.83,rate:1.10,info:'Moins de consommation et 10 % d’avance en plus dans les argiles et marnes.'},
+ {name:'Circuit à récupération',fee:93,delivery:1.2,usage:.6,rate:1,info:'Recyclage renforcé. Réduit de 40 % les besoins de réapprovisionnement.'}
+];
+const firms=[
+ {name:'Silex Forages',size:12,fee:24,day:9,rate:1,info:'Une équipe de base. Relève à prévoir après 5 postes.'},
+ {name:'Boréal Services',size:20,fee:56,day:16,rate:1.12,info:'Deux rotations. Pas de fatigue cumulée et avance accrue de 12 %.'},
+ {name:'Atlas Marine',size:32,fee:135,day:36,rate:1.1,info:'Équipes marines en rotation. Personnel de pont et de levage inclus.'},
+ {name:'Noroît Offshore',size:42,fee:245,day:57,rate:1.24,info:'Renforts de pont et équipe de manœuvre. Avance accrue de 24 %, sans fatigue cumulée.'}
+];
+const pros=[
+ {name:'Lina Morel',role:'Géologue de sonde',day:2,fee:9,info:'Réduit l’incertitude sur le toit à ±12 m et distingue les bancs à venir.'},
+ {name:'Ilyes Benali',role:'Ingénieur boues',day:3,fee:12,info:'Adapte la densité à chaque terrain et limite les pertes de circulation.'},
+ {name:'Sofia Marin',role:'Foreuse directionnelle',day:4,fee:18,info:'Corrige la profondeur du drain au virage avec les mesures LWD. Réduit la dérive.'},
+ {name:'Hugo Vidal',role:'Mécanicien',day:2,fee:8,info:'Réduit l’usure de 25 % et le temps de réparation de moitié.'},
+ {name:'Ana Costa',role:'Responsable logistique',day:2,fee:10,info:'Livraisons de boue sans jour d’attente. Organise la relève à demi-tarif.'}
+];
+const tools=[
+ {name:'Tricône',price:12,rate:[1,.73,1.12,.84],wear:1},
+ {name:'PDC',price:24,rate:[1.23,1.16,.65,1.1],wear:.88},
+ {name:'Diamant imprégné',price:37,rate:[.75,.91,1.25,1.04],wear:.64}
+];
+const motors=[
+ {name:'Rotation de surface',fee:0,day:0,drift:0},
+ {name:'Moteur orientable',fee:34,day:4,drift:26},
+ {name:'RSS · rotation orientable',fee:89,day:9,drift:7}
+];
+const rocks=[
+ {name:'Argiles',color:'#a8b6a0',rate:1.21,wear:.7},
+ {name:'Grès cimenté',color:'#e2b974',rate:.98,wear:1.15},
+ {name:'Calcaire dur',color:'#95c6d5',rate:.74,wear:1.42},
+ {name:'Marnes',color:'#beabc1',rate:1.03,wear:.86}
+];
+// Programme dimensionnel typique de cette fiction, non dimensionnant.
+const columns=[
+ {hole:'17 ½″',pipe:'13 ⅜″',name:'Surface'},
+ {hole:'12 ¼″',pipe:'9 ⅝″',name:'Intermédiaire'},
+ {hole:'8 ½″',pipe:'7″',name:'Réservoir'}
+];
+function bondRisk(w){
+ // Une section irrégulière est plus difficile à cimenter.
+ const irregular=rnd(w.seed,140+w.section)>.55;
+ const base=irregular?.43:.15;
+ const chance=w.jobMode===1?base*.16:base;
+ return {irregular,chance};
+}
+function caseAdd(w){return w.jobMode===1?(w.sea?86:25):0}
+const services={
+ cement:[['Calcis',6,49,1],['CemPro',9,79,.5]],
+ log:[['Fil & Sonde',4,47,1],['Diagraphie Express',6,74,.5]],
+ test:[['Delta Essais',6,61,1],['TestFlow',9,100,.5]],
+ finish:[['Orion Complétion',8,122,1.5],['Frac & Eau',19,357,2.5]],
+ close:[['Terra Restauration',6,67,1]]
+};
+const rnd=(seed,k)=>{let n=Math.imul(seed^Math.imul(k+17,2654435761),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296};
+const round=x=>Math.round(x*10)/10;
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+function createWell(idx,seed,id,name){
+ const c=sites[idx],z=c.z+Math.round((rnd(seed,1)-.5)*22)*10;
+ const m=c.method,sea=c.sea||0;
+ const w={contractDays:c.days,geoVersion:1,shoeOffset:0,id,name,idx,fluid:0,jobMode:0,bondRepairs:0,history:[],guided:false,guideShift:0,dip:(rnd(seed,33)>.5?1:-1)*Math.round(34+32*rnd(seed,34)),dipKnown:false,seed,stage:'plan',z,sea,shift:Math.round((rnd(seed,2)-.5)*(m===2?154:80)),
+  thickness:c.thick+Math.round(20*rnd(seed,3)-10),driftSign:rnd(seed,4)>.5?1:-1,
+  cash:c.cash,day:0,staff:[],ledger:[],events:[],md:0,bit:idx===0?0:1,wear:0,rig:sea?sea<200?3:4:([0,1,1,2][idx]??(c.resource==='heat'?2:z<1500?0:1)),firm:sea?2:0,
+  method:m,motor:m===0?0:m===2?2:1,landing:0,measured:false,lwd:false,crewDays:0,incident:null,steps:0,casing:[],ticks:0,
+  density:1.12,weight:55,rpm:105,pump:65,mud:100,pace:1,section:0,routeError:0,cored:false,logged:false,serviceLog:[],daysOff:0,
+  lower:Math.round(110+7*rnd(seed,7)),boundaries:[.25,.51,.73,.93].map((x,i)=>Math.round(z*(x+.04*rnd(seed,i+8)))),
+  rockIds:[0,3,rnd(seed,14)>.5?1:2,rnd(seed,16)>.5?2:3,1]};
+ w.density=windowFor(w).ideal;
+ event(w,'Dossier créé. Les équipes attendent votre programme.');
+ return w;
+}
+// Les cinq premières places sont réservées aux profils des sauvegardes v0.2.
+const métiers=['Géologie','Boues','Guidage','Maintenance','Logistique','Conduite du poste'];
+const profils=[
+ ['Lina Morel','Évaluation des couches',9,'Nina Roux','Étude des déblais','Malik Dumas','Corrélation des logs'],
+ ['Ilyes Benali','Fenêtre de densité',10,'Léa Perez','Contrôle des retours','Arun Roy','Recyclage des fluides'],
+ ['Sofia Marin','Placement du drain',12,'Jules Vernet','Mesures MWD','Aya Chen','Pilotage RSS'],
+ ['Hugo Vidal','Entretien préventif',8,'Nora Tran','Surveillance des outils','Émile Weber','Diagnostic mécanique'],
+ ['Ana Costa','Planification des livraisons',11,'Tom Girard','Gestion des stocks','Awa Diallo','Transport multimodal'],
+ ['Rami Weiss','Organisation des postes',9,'Zoé Fleury','Coordination du pont','Oscar Silva','Optimisation des manœuvres']
+];
+pros.push({name:'Rami Weiss',day:3,fee:13});
+for(let i=0;i<6;i++){
+ const p=pros[i],v=profils[i];
+ Object.assign(p,{job:i,years:v[2],focus:v[1],skill:1});
+ pros.push({job:i,name:v[3],years:2+i%3,focus:v[4],skill:.68,day:p.day*.65,fee:Math.ceil(p.fee*.55)});
+ pros.push({job:i,name:v[5],years:16+i,focus:v[6],skill:1.24,day:p.day*1.6,fee:p.fee*2});
+}
+const members=(w,k)=>w.staff.filter(i=>pros[i].job===k).sort((a,b)=>a-b);
+const hired=(w,k)=>w.staff.some(i=>pros[i].job===k);
+const seats=w=>[5,7,9,7,9][w.rig];
+const strain=(w,i)=>w.fatigue?.[i]||0;
+const lead=(w,k)=>members(w,k).sort((a,b)=>strain(w,a)-strain(w,b)||pros[b].skill-pros[a].skill)[0];
+function strength(w,k){
+ const skills=members(w,k).map(i=>pros[i].skill*(1-strain(w,i)*.003)).sort((a,b)=>b-a);
+ return skills.reduce((v,s,j)=>v+s*[1,.34,.15][j],0);
+}
+function crewLimit(w,i){
+ if(w.staff.includes(i))return '';
+ if(w.staff.length>=seats(w))return 'Capacité atteinte';
+ if(active(w)&&pros[i].fee>w.cash)return 'Fonds insuffisants';
+ return '';
+}
+function rotate(w,time){
+ w.fatigue??={};
+ const duty=[];
+ for(let k=0;k<6;k++){
+  const id=lead(w,k);
+  if(id==null)continue;
+  duty.push(id);
+  for(const i of members(w,k)){
+   const delta=id===i?18:-22;
+   w.fatigue[i]=clamp(Math.round(strain(w,i)+delta*time),0,100);
+  }
+ }
+ return duty;
+}
+const reliefCost=w=>Math.round(12/(1+strength(w,4)));
+const reliefTime=w=>round(.5/(1+.38*strength(w,5)));
+const steeringName=w=>pros[lead(w,2)]?.name.split(' ')[0]||'l’équipe';
+
+const active=w=>!['plan','end'].includes(w.stage);
+const dayRate=w=>rigs[w.rig].day+firms[w.firm].day+motors[w.motor].day+(w.lwd?5:0)+w.staff.reduce((n,i)=>n+pros[i].day,0);
+const headcount=w=>firms[w.firm].size+w.staff.length;
+const delivery=w=>[Math.round((w.sea?58:19)*fluids[w.fluid].delivery),round(Math.max(0,1-strength(w,4))*(w.sea?1:.5))];
+const savedLength=w=>w.method===3?650:w.sea;
+const targetDepth=w=>w.z+w.shift;
+function estimate(w){
+ const error=w.measured?0:hired(w,0)?Math.ceil(12/strength(w,0)):(w.method===2?80:40);
+ const mid=w.measured?targetDepth(w):hired(w,0)?targetDepth(w)+Math.round((rnd(w.seed,101)-.5)*2*error):w.z;
+ return {mid,error};
+}
+// Variation de cote progressive le long du drain, avec un palier avant et après le raccord.
+const smooth=t=>{const u=clamp(t,0,1);return u*u*(3-2*u)};
+const bedDrop=(w,x,show=true)=>sites[w.idx].method===2&&show?w.dip*smooth((x-w.z*.39-420)/410):0;
+function geometry(w){
+ const z=w.z,m=w.method,flat=m===2;
+ const level=z+w.landing+w.routeError;
+ const radius=flat?.39*z:.35*z;
+ const start=flat?level-radius:m===3?650:.38*z;
+ const angle=flat?Math.PI/2:Math.PI*55/180;
+ const arc=radius*angle;
+ const xc=radius*(1-Math.cos(angle)),zc=start+radius*Math.sin(angle);
+ const total=Math.round(m===0?z+116:start+arc+(flat?1520:(z+100-zc)/Math.cos(angle)));
+ function at(d){
+  if(m===0||d<=start)return [0,d];
+  if(d<start+arc){const a=(d-start)/radius;return [radius*(1-Math.cos(a)),start+radius*Math.sin(a)]}
+  const seg=d-start-arc;
+  if(flat&&w.guideShift&&seg>420){
+   // La longueur mesurée reste la somme des tronçons, même pendant la correction.
+   const run=Math.min(410,seg-420),dz=w.guideShift*run/410;
+   return [xc+seg-run+Math.sqrt(run*run-dz*dz),zc+dz];
+  }
+  return [xc+Math.sin(angle)*seg,zc+Math.cos(angle)*seg];
+ }
+ return {total,start,arc,at};
+}
+function zone(w,mid){
+ const type=sites[w.idx].type,lateral=['offset','reuse'].includes(type),thin=['tight','sea'].includes(type);
+ return [thin?w.z*.39:lateral?w.z*.46:-210,thin?w.z*.39+1470:lateral?w.z*.96:315,mid-w.thickness/2,mid+w.thickness/2];
+}
+function exposure(w,mid,limit,showDip=true){
+ const [x0,x1,y0,y1]=zone(w,mid),g=geometry(w);
+ let n=0;
+ for(let d=savedLength(w);d<Math.min(limit,g.total);d+=2){
+  const [x,z]=g.at(d+1);
+  const dz=bedDrop(w,x,showDip);
+  if(x>=x0&&x<=x1&&z>=y0+dz&&z<=y1+dz)n+=Math.min(2,limit-d,g.total-d);
+ }
+ return Math.round(n);
+}
+function stops(w){
+ const g=geometry(w);
+ return [Math.max(savedLength(w)+90,Math.round(w.z*.29)),Math.round(w.z*((w.method===2?.53:.66)+(w.shoeOffset||0)/100)),g.total];
+}
+const stopAt=w=>{
+ if(w.method===2&&w.section===2&&!w.guided){
+  const g=geometry(w);
+  return Math.round(g.start+g.arc+420);
+ }
+ return stops(w)[w.section];
+};
+// Nom, succession, pendage, amplitude du pli, rejet relatif, discordance, gradient °C/km.
+const basins=[
+ ['Vallée sédimentaire',[0,3,1,2,1],.015,.009,0,false,28],
+ ['Anticlinal enfoui',[0,1,3,0,1],.02,.051,0,false,31],
+ ['Marge littorale',[0,3,2,0,1],-.044,.014,.042,true,29],
+ ['Bassin plissé',[3,1,2,0,5],.036,.048,0,false,34],
+ ['Bloc marin faillé',[0,2,3,0,2],.03,.024,.05,false,30],
+ ['Plateau continental',[0,3,1,0,1],-.035,.027,0,true,33],
+ ['Piège sous couverture argileuse',[0,1,2,0,1],-.03,.038,-.036,false,32],
+ ['Fossé tectonique',[0,3,1,2,4],.047,.015,.057,true,43],
+ ['Massif ultramafique altéré',[0,3,1,0,6],.042,.034,0,true,24],
+ ['Couverture sur socle ancien',[1,3,2,0,1],-.04,.022,.035,true,26],
+ ['Aquifère captif',[0,1,3,0,7],-.018,.012,0,false,25]
+];
+rocks.push({name:'Granite fracturé',color:'#d99c99',rate:.75,wear:1.55},
+ {name:'Grès compact',color:'#cb935c',rate:.9,wear:1.28},
+ {name:'Serpentinite',color:'#68a891',rate:.8,wear:1.34},
+ {name:'Grès poreux',color:'#f4d28b',rate:1.08,wear:.88});
+function horizon(w,i,x,actual=false){
+ const [, ,slope,fold,throwRatio,erosion]=basins[w.idx];
+ const base=actual?w.boundaries[i]:w.z*[.27,.53,.75,.95][i];
+ if(!w.geoVersion)return base;
+ const f=x/w.z;
+ if(i===3)return (actual?targetDepth(w):estimate(w).mid)-w.thickness/2+bedDrop(w,x,actual||w.dipKnown);
+ const tilt=erosion&&i===0?0:slope*clamp(f,-1,1)+fold*Math.sin(f*5);
+ const offset=f>.28?throwRatio:0;
+ const surface=base+w.z*(tilt+offset)*(i===0?.45:1);
+ return Math.max(w.sea+10,Math.min(surface,horizon(w,3,x,actual)-20));
+}
+function properties(w,md,rock){
+ const [x,z]=geometry(w).at(md),b=basins[w.idx];
+ const fracture=!!(w.geoVersion&&((b[4]&&Math.abs(x/w.z-.28)<.045&&z>w.z*.27)||[4,6].includes(rock)));
+ const phi=clamp([31,17,7,19,3,6,4,26][rock]+(rnd(w.seed,803+rock)-.5)*5+1.5*Math.sin(md/65),1,38);
+ const perm=[.002,95,2,.08,.04,.16,.03,430][rock]*(phi/[31,17,7,19,3,6,4,26][rock])**3+(fracture?34:0);
+ const matrix=[2.6,2.65,2.71,2.67,2.69,2.65,2.55,2.65][rock];
+ const gradient=w.idx===7?30+21*rnd(w.seed,502):b[6];
+ return {phi:round(phi),perm:+perm.toPrecision(3),fracture,
+  temp:round((w.sea?6:13)+Math.max(0,z-w.sea)*gradient/1000),
+  pressure:round(.00981*z*((w.lower-6)/100+.25*clamp(z/w.z,0,1.04))),
+  rho:Math.round((matrix*(1-phi/100)+phi/100)*100)/100,
+  neutron:round(phi+([0,3].includes(rock)?6:0)),
+  sonic:round([70,55,48,62,51,55,57,55][rock]*(1-phi/100)+189*phi/100)};
+}
+function reservoirFactor(w){
+ if(!w.geoVersion)return 1;
+ const k=properties(w,w.md,basins[w.idx][1][4]).perm;
+ return clamp(.95+.09*Math.log10(k+1),.93,1.18);
+}
+function bid(w,i){
+ const f=firms[i],discount=round(f.fee*(.05+.22*rnd(w.seed,950+i)));
+ return {discount,fee:round(f.fee-discount)};
+}
+function footprint(w){
+ const fuel=Math.round(w.day*(w.sea?14500:1750)*(w.eco?.78:1));
+ return {fuel,carbon:round(fuel*.00268),water:Math.round(w.history.reduce((n,h)=>n+(h.to-h.from)*.062,0)+(w.stim?3400:0))};
+}
+
+function formation(w){
+ if(w.geoVersion){
+  const [x,z]=geometry(w).at(w.md);
+  let i=0;
+  while(i<4&&z>=horizon(w,i,x,true))i++;
+  return basins[w.idx][1][i];
+ }
+ const z=geometry(w).at(w.md)[1];
+ let n=w.boundaries.filter(v=>z>=v).length;
+ return w.rockIds[n];
+}
+// GeoExplorer fournit l'intersection des fenêtres sur toute la hauteur de trou ouvert.
+const intersectMud=typeof module==='undefined'?mudWindow:require('./mud-window.js').mudWindow;
+function pressureBand(w,from,to){
+ const g=geometry(w);
+ // Inclure le point haut ou bas du drain même si la trajectoire remonte.
+ const depths=[from,to];
+ if(w.method===2)depths.push(clamp(g.start+g.arc+420,from,to));
+ const tvd=depths.map(d=>g.at(d)[1]);
+ const z0=Math.min(...tvd),z1=Math.max(1,...tvd);
+ const gradient=z=>(w.lower-6)/100+.25*clamp(z/w.z,0,1.04);
+ const profile={gpPred:gradient,gfPred:z=>gradient(z)+.20,zopP:w.z*.42,u:.018};
+ const band=intersectMud(profile,z0,z1,.35/.65);
+ const low=Math.ceil((band.lower-1e-10)*100)/100;
+ const high=Math.floor((band.upper+1e-10)*100)/100;
+ return {low,high,ideal:Math.round((low+high)*50)/100,z0,z1,from,to,possible:low<=high};
+}
+function windowFor(w){
+ const from=w.casing[w.section-1]??savedLength(w);
+ const current=Math.max(from,w.md);
+ const next=w.stage==='drill'?bitEstimate(w).metres:0;
+ return pressureBand(w,from,current+next);
+}
+function forecastBands(w){
+ const ends=stops(w);
+ return ends.map((end,i)=>pressureBand(w,i?ends[i-1]:savedLength(w),end));
+}
+function shoeCost(w){return Math.round((w.shoeOffset||0)*w.z/100*(w.sea?.29:.11))}
+function planCost(w){
+ return (w.eco?(w.sea?110:25):0)-(w.tender?bid(w,w.firm).discount:0)+shoeCost(w)+fluids[w.fluid].fee+rigs[w.rig].fee+firms[w.firm].fee+motors[w.motor].fee+tools[w.bit].price+(w.lwd?48:0)+w.staff.reduce((s,i)=>s+pros[i].fee,0)+(w.method===3?80:0);
+}
+function planError(w){
+ const c=sites[w.idx],g=geometry(w);
+ if(w.staff.length>seats(w))return "Pas assez de places. Réduisez l’équipe ou changez de tour.";
+ if(w.method===3&&c.type!=='reuse')return 'Il faut un puits existant pour une reprise.';
+ if(c.type==='reuse'&&w.method!==3)return 'Le contrat impose de conserver le haut du puits.';
+ if(w.motor===0&&w.method!==0)return 'Cette trajectoire exige un système de guidage.';
+ if(g.total>rigs[w.rig].max)return 'La longueur mesurée dépasse la capacité de la tour.';
+ if(exposure(w,w.z,g.total,false)<c.need)return 'Le projet ne traverse pas assez de cible. Essayez un autre profil.';
+ if(forecastBands(w).some(b=>!b.possible))return 'Fenêtre fermée. Revoyez la profondeur du tubage intermédiaire.';
+ if(planCost(w)+dayRate(w)>w.cash)return 'La mobilisation dépasserait la trésorerie disponible.';
+ return '';
+}
+function event(w,text){w.events.unshift({time:w.day,text})}
+const spares=[
+ {id:'filter',name:'Toiles de tamis',cost:6,time:.3},
+ {id:'drive',name:'Kit de transmission',cost:18,time:.5}
+];
+function supply(w,i){
+ const part=spares[i],key=part.id;
+ const eta=w.orders?.[key];
+ return {...part,wear:w.machineWear?.[key]||0,stock:w.stock?.[key]||0,eta,
+  cost:part.cost+(w.sea?6:0),delay:round((w.sea?2:1)/(1+strength(w,4))),
+  time:round(part.time/(1+strength(w,3)))};
+}
+function install(w,i){
+ const part=supply(w,i);
+ w.stock[part.id]--;
+ (w.machineWear??={})[part.id]=0;
+ pay(w,'Montage sur stock · '+part.name,0,part.time,'Maintenance');
+}
+function pay(w,title,fixed=0,time=0,category='Opérations'){
+ const daily=round(time*dayRate(w)),sum=round(fixed+daily);
+ w.cash=round(w.cash-sum);w.day=round(w.day+time);
+ w.ledger.unshift({title,category,time,fixed:round(fixed),daily,sum,day:w.day});
+ for(const {id,name} of spares){
+  if(w.orders?.[id]<=w.day){
+   delete w.orders[id];
+   (w.stock??={})[id]=1;
+   event(w,'Livraison · '+name);
+  }
+ }
+ event(w,title);
+}
+function serviceQuote(w,key,k){
+ const [title,workers,fee,t]=services[key][k];
+ return {title,workers,fee:Math.round(fee*(w.sea?1.8:1)),t};
+}
+function duty(w,key,k){
+ const {title,workers,fee,t}=serviceQuote(w,key,k);
+ pay(w,title+' · '+workers+' intervenants',fee,t,'Sous-traitance');
+ w.serviceLog.push({key,title,workers,fee,day:w.day});
+}
+function bitEstimate(w){
+ const rock=formation(w),r=rocks[rock],b=tools[w.bit];
+ const group=[0,1,2,3,2,1,2,1][rock],optimum=[45,62,76,58][group],rpm=[130,115,75,105][group];
+ const match=clamp(1-Math.abs(w.weight-optimum)/190-Math.abs(w.rpm-rpm)/325,.51,1);
+ const lift=clamp(w.pump/(w.method===2&&w.section===2?80:58),.5,1);
+ const wearFactor=1-w.wear*.0035;
+ const steer=w.method===0?1:w.motor===2?.99:.9;
+ const perDay=(1+.09*strength(w,5)+(w.method===0?0:.05*strength(w,2)))*([0,3].includes(rock)?fluids[w.fluid].rate:1)*rigs[w.rig].rate*firms[w.firm].rate*r.rate*b.rate[group]*match*lift*wearFactor*steer;
+ const metres=Math.min(Math.max(0,stopAt(w)-w.md),Math.round(perDay*w.pace));
+ const time=Math.max(.1,Math.min(w.pace,Math.ceil(metres/perDay*10)/10));
+ const wear=Math.ceil((metres/15+time*2)*b.wear*r.wear*(.55+w.weight/140+w.rpm/440)*(1-.25*strength(w,3)));
+ const mud=Math.ceil((1-.14*strength(w,1))*fluids[w.fluid].usage*time*(6+w.pump/10)*(w.method===2?1.12:1));
+ const fee=Math.round(metres*(w.sea?.13:.052)+mud*.25);
+ return {metres,time,wear,mud,fee,perDay:Math.round(perDay),rock,match,lift};
+}
+function drillError(w){
+ const win=windowFor(w),p=bitEstimate(w);
+ if(!win.possible)return 'Fenêtre fermée sur ce poste.';
+ if(w.crewDays>=5&&w.firm===0)return 'Relève requise. L’équipe a atteint cinq postes.';
+ if(w.wear>=87)return 'Outil en fin de vie. Remontez le train de tiges pour le remplacer.';
+ if(w.mud<p.mud)return 'Réserve de boue insuffisante. Commandez une livraison.';
+ if(!hired(w,1)&&(w.density<win.low||w.density>win.high))return w.density<win.low?'Densité sous la fenêtre simulée. Risque de venue.':'Densité au-dessus de la fenêtre simulée. Risque de pertes.';
+ return '';
+}
+// Les observations sont attachées à une branche et à la longueur forée (MD).
+function sampleStart(w){return w.retried?w.casing[1]:savedLength(w)}
+function cuttings(w,rate){
+ const delayHours=.4+w.md/1800*65/w.pump;
+ const md=Math.floor(w.md-rate*delayHours/24);
+ if(md<sampleStart(w))return null;
+ return {md,rock:formation({...w,md}),delayHours:round(delayHours)};
+}
+function observed(w){
+ const last=w.history.at(-1),start=sampleStart(w);
+ if(!last||w.md<=start)return [];
+ const returned=last.sample?.md??start-1;
+ const logged=w.logged?w.md:w.lwd?w.md-12:start-1;
+ const end=Math.min(w.md,Math.max(returned,logged));
+ const data=[];
+ for(let md=start;md<=end;md=Math.min(md+10,end,logged>md?logged:end,returned>md?returned:end)){
+  const rock=formation({...w,md});
+  const signal=md<=logged;
+  data.push({md,...(signal?properties(w,md,rock):{}),rock:md<=returned?rock:null,
+   gr:signal?Math.round([115,37,22,82,92,42,18,32][rock]+(rnd(w.seed,md+1200)-.5)*16):null,
+   rt:signal?round([3,18,42,7,39,41,33,12][rock]*(.85+.3*rnd(w.seed,md+2200))):null});
+  if(md===end)break;
+ }
+ return data;
+}
+
+function runDay(w){
+ if(drillError(w))return;
+ const p=bitEstimate(w),previous=w.md,band=windowFor(w);
+ if(hired(w,1))w.density=band.ideal;
+ w.steps++;w.md+=p.metres;w.crewDays+=1;w.mud-=p.mud;w.wear=Math.min(100,w.wear+p.wear);
+ const wear=w.machineWear??={};
+ wear.filter=Math.min(100,(wear.filter||0)+Math.ceil(p.time*(p.lift<1?14:7)));
+ wear.drive=Math.min(100,(wear.drive||0)+Math.ceil(p.time*(w.wear>72?10:6)/(1+.3*strength(w,3))));
+ pay(w,'Forage · +'+p.metres+' m',p.fee,p.time);
+ w.last={...p,previous};
+ w.history.push({sample:cuttings(w,p.perDay),duty:rotate(w,p.time),band,from:previous,to:w.md,day:w.day,rock:p.rock,rate:p.perDay,bit:w.bit,density:w.density,wear:w.wear,branch:w.retried?2:1});
+ if(w.md>=stopAt(w)){
+  if(w.section<2) w.stage='casing';
+  else if(w.method===2&&!w.guided){w.stage='guide';w.dipKnown=w.lwd;event(w,'Point de contrôle du drain. Vérifiez le pendage de la couche.');}
+  else {w.stage='logs';w.measured=true;w.dipKnown=true;event(w,'Fond atteint. La coupe et les mesures de fin de trou sont disponibles.')}
+ }else if(!w.sea&&w.idx===0&&(w.steps===2||(w.tutorial&&w.steps===3&&!w.trainingFault))){
+  w.trainingFault=true;w.incident='filter';
+ }else if(w.sea&&!w.storm&&w.md>geometry(w).total*.42){
+  w.storm=true;w.incident='storm';
+ }else if(w.idx!==0&&properties(w,w.md,formation(w)).fracture&&rnd(w.seed,920+w.steps)<(hired(w,1)?.025:.14)){
+  w.incident='loss';
+ }else if(Math.max(wear.filter,wear.drive)>=100){
+  w.incident=wear.filter>=wear.drive?'filter':'drive';
+ }else if(rnd(w.seed,300+w.steps)<(.075+(p.lift<1?.16:0)+(w.wear>72?.09:0))&&w.idx!==0){
+  w.incident=p.lift<1?'filter':hired(w,1)||rnd(w.seed,700+w.steps)<.5?'drive':'loss';
+ }
+ if(hired(w,1))w.density=windowFor(w).ideal;
+}
+const incidents={
+ filter:['Tamis colmatés','Les déblais s’accumulent en surface. La circulation est suspendue.','Nettoyer avec l’équipe',8,1,'Équipe de filtration · 4 ouvriers',29,.5],
+ drive:['Transmission en défaut','Les vibrations remontent sur la tête motrice. Le chantier est consigné.','Réparer sur site',24,2,'Atelier mobile · 3 mécaniciens',63,.5],
+ loss:['Pertes de circulation','Le volume de retour baisse. La progression est bloquée pendant le diagnostic.','Expertise et traitement',42,1.5,'Service fluides · 5 techniciens',80,.5],
+ storm:['Coup de vent','Manutentions interrompues. Vous pouvez consacrer cette attente à la maintenance.','Attendre la réouverture',0,1.5,'Inspection et révision · 4 ouvriers',35,1.5]
+};
+const checks=[
+ ['filter','Inspecter les tamis','Les retours arrivent au débit attendu, mais la boue déborde sur les toiles et des déblais s’y accumulent.','Les toiles obstruées ralentissent la séparation des solides.','Les toiles sont dégagées.'],
+ ['drive','Examiner la transmission','À débit stable, les vibrations de la tête motrice augmentent et le carter chauffe.','La transmission présente un jeu anormal, cohérent avec les vibrations.','Le contrôle mécanique ne révèle aucun jeu anormal.'],
+ ['loss','Vérifier le bilan des fluides','À débit injecté stable, les retours diminuent et le volume des bacs baisse sans transfert en surface.','Le bilan confirme une perte de fluide vers la formation.','Le bilan des volumes est équilibré.']
+];
+function diagnosticQuote(w,k){
+ if(k!==3)return [checks[k][1],2,.2];
+ const job=w.incident==='loss'?1:3;
+ const expert=lead(w,job);
+ return expert==null?['Expertise externe · '+(job===1?'fluides':'mécanique'),w.sea?24:12,.2]:
+ ['Diagnostic de '+pros[expert].name,0,.1];
+}
+function incidentQuote(w,k){
+ const r=incidents[w.incident],i=k?5:2;
+ return [r[i],r[i+1],round(r[i+2]*(!k&&['filter','drive'].includes(w.incident)?1/(1+strength(w,3)):1))];
+}
+function sampleResult(w,option){
+ const c=sites[w.idx],metres=exposure(w,targetDepth(w),w.md);
+ if(c.resource)return {metres};
+ const permeability= c.type==='tight'?.11:1;
+ const factor=option===1?4.7:1;
+ const liquid=Math.round(730*(1-Math.exp(-metres/310))*(.64+rnd(w.seed,66)*.6)*permeability*factor*reservoirFactor(w));
+ const water=Math.round(liquid*(.09+.39*rnd(w.seed,72)));
+ return {metres,liquid,water,oil:liquid-water};
+}
+function contract(w){
+ const c=sites[w.idx];
+ const days=w.contractDays??(w.idx===3?43:c.days);return {...c,days:w.expert?Math.round(days*.8):days};
+}
+function lateRate(w){
+ return Math.min(.38,Math.max(0,w.day-contract(w).days)*.022);
+}
+function settlement(w,ok){
+ if(!ok)return {revenue:0,late:0,quality:0};
+ const c=contract(w),late=lateRate(w);
+ const quality=c.type==='core'?0:c.resource?w.result.quality:Math.min(.22,w.result.oil/1800);
+ return {revenue:Math.round(c.reward*(1-late+quality)),late,quality};
+}
+function finish(w,ok,reason){
+ const {revenue,late,quality}=settlement(w,ok);
+ if(revenue)pay(w,'Règlement du donneur d’ordre',-revenue,0,'Recette');
+ w.outcome={ok,reason,revenue,late,quality,margin:round(w.cash-sites[w.idx].cash)};
+ w.stage='end';w.incident=null;
+ event(w,reason);
+}
+function nextSection(w){
+ w.jobMode=0;
+ w.section++;
+ w.stage=w.section===2&&w.method===2?'survey':'drill';
+ event(w,'Étanchéité validée. Section suivante autorisée.');
+}
+function act(w,action,k=0){
+ if(w.stage==='end')return;
+ const stage=w.stage;
+ if(stage==='plan'&&action==='tender'&&(w.sea?[2,3]:[0,1]).includes(k)){w.firm=k;w.tender=true;return}
+ if(action==='sample'&&w.logged&&['complete','test','close'].includes(stage)&&!w.cored){
+  pay(w,'Carotte et lame mince',45,.5,'Études');w.cored=true;
+  if(w.cash<0)finish(w,false,'Budget épuisé.');
+  return;
+ }
+ if(action==='abandon'){
+  if(active(w))pay(w,'Mise en sécurité et repli',w.sea?330:84,1);
+  finish(w,false,'Contrat interrompu. Chantier mis en sécurité.');return;
+ }
+ if(w.incident){
+  if(w.incident!=='storm'&&!w.diagnosed){
+   if(action!=='diagnose'||![0,1,2,3].includes(k)||w.excluded?.includes(k))return;
+   const [label,cost,duration]=diagnosticQuote(w,k);
+   const cause=checks.find(c=>c[0]===w.incident);
+   w.diagnosed=k===3||checks[k][0]===w.incident;
+   if(!w.diagnosed)(w.excluded??=[]).push(k);
+   pay(w,label+' · '+(w.diagnosed?cause[3]:checks[k][4]),cost,duration,'Diagnostic');
+   if(w.cash<0)finish(w,false,'Budget épuisé pendant le diagnostic.');
+   return;
+  }
+  const index=spares.findIndex(p=>p.id===w.incident);
+  if(action!=='fix'||![0,1,2].includes(k))return;
+  if(k===2&&(index<0||!supply(w,index).stock))return;
+  delete w.diagnosed;
+  delete w.excluded;
+  if(index>=0)(w.machineWear??={})[w.incident]=0;
+  if(k===2){
+   install(w,index);
+  }else{
+  const [title,fee,t]=incidentQuote(w,k);
+  pay(w,title,fee,t,k?'Sous-traitance':'Opérations');
+  if(w.incident==='storm'&&k)w.wear=Math.max(0,w.wear-35);
+  }
+  w.incident=null;
+ }else if(stage==='drill'&&[0,1].includes(k)&&['order','maintain'].includes(action)){
+  const part=supply(w,k);
+  if(action==='order'){
+   if(part.stock||part.eta!=null||w.cash<part.cost)return;
+   (w.orders??={})[part.id]=round(w.day+part.delay);
+   pay(w,'Commande · '+part.name,part.cost,0,'Logistique');
+  }else if(part.stock&&part.wear>0)install(w,k);
+ }else if(action==='hire'&&pros[k]){
+  if(w.staff.includes(k)){w.staff=w.staff.filter(i=>i!==k);if(active(w))event(w,pros[k].name+' quitte le chantier.')}
+  else {if(crewLimit(w,k))return;w.staff.push(k);if(active(w))pay(w,'Arrivée de '+pros[k].name,pros[k].fee,0,'Personnel')}
+  if(pros[k].job===1&&hired(w,1))w.density=windowFor(w).ideal;
+ }else if(action==='start'&&stage==='plan'&&!planError(w)){
+  pay(w,'Mobilisation, équipement et personnel',planCost(w),1,'Mobilisation');
+  w.md=savedLength(w);w.stage='check';w.density=windowFor(w).ideal;
+ }else if(action==='check'&&stage==='check'){
+  pay(w,w.method===3?'Intégrité de l’ancien tubage et essai BOP':'Essai du bloc obturateur · BOP',w.sea?70:18,.5);
+  w.stage='drill';
+ }else if(action==='bore'&&stage==='drill')runDay(w);
+ else if(action==='relief'&&stage==='drill'&&w.firm===0&&w.crewDays){
+  pay(w,'Relève de 12 ouvriers',reliefCost(w),reliefTime(w),'Personnel');w.crewDays=0;w.fatigue={};
+ }else if(action==='rest'&&stage==='drill'&&w.staff.some(i=>strain(w,i)>0)){
+  pay(w,'Repos des spécialistes',0,.5,'Personnel');w.fatigue={};
+ }else if(action==='mud'&&stage==='drill'&&w.mud<100){
+  pay(w,'Livraison de fluide',...delivery(w),'Matériel');w.mud=100;
+ }else if(action==='tool'&&stage==='drill'&&tools[k]){
+  pay(w,'Manœuvre et outil · '+tools[k].name,tools[k].price,w.md>1600?1:.5,'Matériel');
+  w.bit=k;w.wear=0;
+ }else if(action==='case'&&stage==='casing'){
+  if(caseAdd(w))pay(w,'Contrôle du profil et centrage renforcé',caseAdd(w),.2,'Matériel');
+  duty(w,'cement',k);w.casing.push(w.md);w.stage='verify';
+ }else if(action==='verify'&&stage==='verify'){
+  pay(w,'Contrôle de cimentation et d’étanchéité',w.sea?43:13,.5);
+  if(w.idx!==0&&rnd(w.seed,160+w.section)<bondRisk(w).chance){
+   w.stage='repair';event(w,'Anomalie de liaison détectée. Nouvelle intervention obligatoire.');
+  }else nextSection(w);
+ }else if(action==='repair'&&stage==='repair'){
+  duty(w,'cement',k);
+  pay(w,'Contrôle indépendant après reprise de cimentation',w.sea?43:13,.5);
+  w.bondRepairs++;nextSection(w);
+ }else if(stage==='survey'&&action==='survey'&&!w.measured){
+  pay(w,'Mesures de calage en forage pilote',w.sea?98:49,1,'Études');w.measured=true;
+ }else if(stage==='survey'&&action==='steer'){
+  const drift=w.lwd&&hired(w,2)?0:motors[w.motor].drift*w.driftSign*(w.lwd?.5:1);
+  w.routeError=drift;
+  if(w.lwd&&hired(w,2)){w.landing=w.shift;w.measured=true}
+  else if(w.measured&&hired(w,2))w.routeError=0;
+  w.stage='drill';event(w,'Trajectoire engagée. Les mesures de direction actualisent la coupe.');
+ }else if(action==='interpret'&&stage==='guide'&&!w.dipKnown){
+  pay(w,'Relevé de pendage · équipe de diagraphie',w.sea?145:54,1,'Études');w.dipKnown=true;w.measured=true;
+ }else if(action==='guide'&&stage==='guide'){
+  if(w.lwd&&hired(w,2))w.guideShift=w.dip;
+  w.guided=true;w.stage='drill';
+  event(w,'Correction du drain · '+w.guideShift+' m en profondeur verticale.');
+ }else if(action==='log'&&stage==='logs'){
+  duty(w,'log',k);w.logged=true;
+  const c=sites[w.idx];w.result=sampleResult(w,0);
+  w.stage=w.result.metres<c.need?'miss':c.type==='core'?'core':'complete';
+ }else if(action==='retry'&&stage==='miss'&&w.method===2&&!w.retried){
+  pay(w,'Nouveau drain depuis la section tubée',w.sea?350:130,1.5,'Reprise');
+  w.md=w.casing.at(-1);w.retried=true;w.logged=false;w.landing=w.shift;w.routeError=0;w.guided=true;w.guideShift=w.dip;
+  w.wear=0;w.mud=100;w.stage='drill';
+ }else if(action==='core'&&stage==='core'){
+  pay(w,'Carottage latéral · prélèvement et analyse',72,1,'Études');w.cored=true;w.stage='close';
+ }else if(action==='assess'&&stage==='complete'&&sites[w.idx].resource&&!w.assessed){
+  pay(w,resources[sites[w.idx].resource].survey,35,.5,'Études');w.assessed=true;
+ }else if(action==='finish'&&stage==='complete'&&sites[w.idx].resource){
+  const q=resourceKit(w,k);
+  pay(w,q.title+' · '+q.workers+' intervenants',q.fee,q.time,'Sous-traitance');
+  w.kit=k;w.stage='test';
+ }else if(action==='finish'&&stage==='complete'&&(!k||sites[w.idx].type==='tight')){
+  duty(w,'finish',k);w.result=sampleResult(w,k);w.stim=k;w.stage='test';
+ }else if(action==='test'&&stage==='test'){
+  duty(w,'test',k);if(sites[w.idx].resource)w.result=resourceResult(w,w.kit);w.tested=true;w.stage='close';
+ }else if(action==='close'&&['miss','close'].includes(stage)){
+  duty(w,'close',0);
+  if(w.cash>=0)finish(w,stage==='close',stage==='miss'?'Contact insuffisant. Trou isolé et chantier restauré.':'Travaux réceptionnés et site remis au client.');
+ }
+ if(w.cash<0&&w.stage!=='end')finish(w,false,'Budget de chantier épuisé. Le donneur d’ordre reprend le site.');
+}
+if(typeof module!=='undefined')module.exports={contract,lateRate,properties,formation,basins,horizon,footprint,bid,supply,diagnosticQuote,checks,observed,cuttings,resources,resourceResult,members,pros,lead,strength,seats,pressureBand,forecastBands,sites,createWell,act,planError,exposure,geometry,windowFor,drillError,estimate,stopAt,dayRate,bitEstimate,planCost,settlement};
+
+</script>
+<script>// Dessin vectoriel autonome. Le sous-sol utilise des échelles horizontale et verticale distinctes.
+const svgLine=(d,c,w=2,props='')=>'<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+props+'/>';
+const box=(x,y,w,h,c,r=0)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'"/>';
+const dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
+const label=(x,y,t,c='#fff6e3',size=14,anchor='start')=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+c+'" text-anchor="'+anchor+'">'+t+'</text>';
+const ink='#152e38',gold='#ffc572',milk='#fff1cc',orange='#d96a36',steel='#53747b';
+function girder(x,y,width,height,rows){
+ let result='';
+ for(let i=0;i<rows;i++){
+  const y1=y+height*i/rows,y2=y+height*(i+1)/rows;
+  result+=svgLine('M'+x+' '+y1+'L'+(x+width)+' '+y2+'H'+x+'L'+(x+width)+' '+y1,ink,2);
+ }
+ return result+box(x-2,y,4,height,steel)+box(x+width-2,y,4,height,steel);
+}
+function worker(x,y){
+ return '<g transform="translate('+x+' '+y+')">'+box(-4,-10,3,10,ink)+box(1,-10,3,10,ink)+box(-5,-19,10,12,orange,2)+box(-5,-13,10,2,milk)+'<g class="arm">'+svgLine('M3 -17l5 4 4 -4',ink,3)+dot(12,-17,2,gold)+'</g>'+dot(0,-22,4,'#a56b47')+box(-5,-27,10,5,'#ffb83d',3)+box(-6,-24,13,2,gold)+'</g>';
+}
+function truck(x,y){
+ return '<g transform="translate('+x+' '+y+')">'+box(0,-19,101,12,ink,2)+box(29,-33,69,21,'#eee4c6',10)+box(43,-33,4,21,'#819390')+box(82,-33,4,21,'#819390')+box(0,-35,27,24,orange,3)+box(2,-32,15,10,ink)+box(1,-18,4,4,milk)+[11,66,85].map(i=>dot(i,-7,7,ink)+dot(i,-7,3,'#c9cebf')).join('')+'</g>';
+}
+function derrick(w,X,on){
+ let a='<g transform="translate('+X+' 0)">';
+ const y=w.sea?190:221;
+ const top=w.rig===0?62:25;
+ const base=y-29;
+ a+=girder(-51,base,102,29,3)+box(-58,base-6,116,8,ink)+box(-54,base-5,108,3,gold);
+ for(let j=0;j<7;j++){
+  const h=base-top,y0=top+j*h/7,y1=top+(j+1)*h/7,b0=10+j*3.4,b1=b0+3.4;
+  a+=svgLine('M-'+b0+' '+y0+'L'+b1+' '+y1+'H-'+b1+'L'+b0+' '+y0,ink,2.4);
+  for(const s of [-1,1])a+=svgLine('M'+s*b0+' '+y0+'L'+s*b1+' '+y1,ink,6)+svgLine('M'+s*b0+' '+y0+'L'+s*b1+' '+y1,j%2?'#f5e1b5':orange,3.8);
+ }
+ a+=box(-38,top+49,76,6,ink)+box(-37,top+49,74,3,orange)+box(-18,top-5,36,9,ink,1)+box(-14,top-7,28,5,gold)+dot(0,top-11,3,'#ed5c32');
+ a+=svgLine('M-6 '+top+'V'+base+'M6 '+top+'V'+base,ink,1.3);
+ a+='<g class="'+(on?'hook':'')+'">'+box(-7,top+29,14,20,ink,3)+box(-5,top+31,10,12,gold,2)+box(-2,top+48,4,base-top-48,ink)+'</g>';
+ return a+box(-8,base+5,16,24,ink)+box(-13,base+10,26,6,orange)+box(-9,base+20,18,4,orange)+'</g>';
+}
+// Les limites régionales sont les centres des plages de création du puits.
+// Ne jamais lire rockIds ni boundaries pour dessiner une prévision.
+function modelSection(w,px,py){
+ const basin=basins[w.idx],scale=px(1)-px(0);
+ let out='';
+ for(let i=0;i<5;i++){
+  const id=basin[1][i];
+  const curve=Array.from({length:121},(_,j)=>{
+   const x=(6*j-px(0))/scale;
+   return 6*j+' '+py(i?horizon(w,i-1,x):w.sea).toFixed(1);
+  }).join('L');
+  out+='<path d="M'+curve+'V555H0Z" fill="url(#facies'+id+')"/>';
+  if(i)out+=svgLine('M'+curve,i===1&&basin[5]?'#993717':'#263638',i===1&&basin[5]?3:1.6,'stroke-dasharray="7 4"');
+ }
+ if(basin[4]){
+  const x=px(w.z*.28);
+  out+=svgLine('M'+x+' '+py(w.z*.21)+'V'+py(w.z*.89),'#913520',3)+label(x+7,py(w.z*.45),'F','#692918',17);
+ }
+ return out;
+}
+
+function regional(w){
+ if(w.geoVersion)return basins[w.idx][1].map((id,i)=>({ids:[id],from:i?Math.round(horizon(w,i-1,0)):w.sea,to:i<4?Math.round(horizon(w,i,0)):w.z+350}));
+ const edges=[w.sea,...[.27,.53,.75,.95].map(f=>Math.round(f*w.z)),w.z+350];
+ return [[0],[3],[1,2],[2,3],[1]].map((ids,i)=>({ids,from:edges[i],to:edges[i+1]}));
+}
+const fabrics=[
+ 'M1 3h12m4 0h6M5 8h14M0 13h7m5 0h12',
+ 'M2 4h.3M10 2h.3M17 7h.3M6 11h.3M22 14h.3M13 14h.3',
+ 'M0 0H24M0 8H24M6 0V8M18 8V16',
+ 'M1 3h9m4 0h9M4 11h15M6 3v4m11 4v4',
+ 'M2 5h8M6 1v8M14 12h8M18 8v8',
+ 'M1 4h3m5 0h3m6 0h3M4 12h3m6 0h4',
+ 'M0 10Q6 1 12 9T24 8M0 15Q6 6 12 14T24 13',
+ 'M3 5h1M13 11h2M19 3h1'
+];
+function fabricDefs(prefix){
+ return fabrics.map((d,i)=>'<pattern id="'+prefix+i+'" width="24" height="16" patternUnits="userSpaceOnUse"><rect width="24" height="16" fill="'+rocks[i].color+'"/>'+svgLine(d,'#23383b',i===1?2.6:1.25,'opacity=".48"')+'</pattern>').join('');
+}
+function strata(w,py){
+ let out='';
+ for(const [i,layer] of regional(w).entries()){
+  const y=py(layer.from),h=py(layer.to)-y;
+  const [a,b]=layer.ids;
+  out+=box(0,y,720,h+.5,'url(#facies'+a+')');
+  if(b!=null){
+   out+=box(0,y,720,h,i===2?'#b9b9a5':'#adb0bf');
+   for(let x=14;x<720;x+=32)out+=svgLine('M'+x+' '+(y+5)+'l-10 10','#ffffff45',1.2);
+  }
+  for(let j=1;j<4;j++){
+   const v=y+h*j/4;
+   out+=svgLine('M0 '+v+'q100 -3 180 0t180 0t180 0t180 0','#fff9de44',1.3);
+  }
+  if(i)out+=box(0,y-3,720,6,'#fff8dc40')+svgLine('M0 '+y+'H720','#27383ac9',1.5,'stroke-dasharray="8 5"');
+ }
+ return out;
+}
+
+function scene(w){
+ const c=sites[w.idx],g=geometry(w),end=g.at(g.total),plan=w.stage==='plan',on=w.stage==='drill'&&!w.incident;
+ const X=w.method===0?300:w.method===2?164:202;
+ const sea=!!w.sea,sy=sea?218:224,depthMax=w.z+350;
+ const px=x=>X+x*(w.method===0?.37:Math.min(.33,(665-X)/Math.max(end[0],1100)));
+ const py=z=>sy+z*(288/depthMax);
+ const selected=estimate(w);
+ const [l,r,t,b]=zone(w,selected.mid);
+ const top=py(w.sea);
+ const festival=['#6595a0','#679cab','#6c93a8','#a97565','#568b9b','#557889','#477185','#b96c48','#55967d','#a17483','#4599bd'][w.idx];
+ let a=`<svg viewBox="0 0 720 554" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Coupe du puits, ${methods[w.method]}, profondeur mesurée ${w.md} mètres">
+ <defs>
+ <linearGradient id="sky" x2="0.15" y2="1"><stop stop-color="${festival}"/><stop offset="1" stop-color="#ffdead"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#308997"/><stop offset="1" stop-color="#103e57"/></linearGradient>
+ <linearGradient id="shade"><stop stop-color="#14282f" stop-opacity=".4"/><stop offset=".37" stop-color="#1b2b31" stop-opacity=".02"/><stop offset="1" stop-color="#14282f" stop-opacity=".36"/></linearGradient>
+ ${fabricDefs('facies')}
+ <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9L9 0" stroke="#b17433" stroke-width="2" opacity=".45"/></pattern>
+ </defs>`;
+ a+=box(0,0,720,230,'url(#sky)')+dot(579,79,49,'#ffeabd47')+dot(579,79,35,'#ffecb3');
+ for(let i=0;i<9;i++){
+  const u=rnd(w.seed,120+i)*760-45,v=30+rnd(w.seed,150+i)*90;
+  a+=box(u,v,55+rnd(w.seed,i)*115,4,'#ffffff70',4)+box(u+37,v-5,52,5,'#ffffff55',4);
+ }
+ if(!sea){
+  for(let n=0;n<3;n++){
+   let d='M0 225';
+   for(let i=0;i<=36;i++){
+    const y=(w.idx===1||w.idx===2?149:109)+n*(w.idx===1||w.idx===2?17:29)+Math.sin(i*.47+n)*(w.idx===3?27:13)+21*rnd(w.seed,n*41+i);
+    d+='L'+(i*20)+' '+y;
+   }
+   a+='<path d="'+d+'L720 225Z" fill="'+['#789294','#486e6d','#355851'][n]+'"/>';
+  }
+  for(let i=0;i<[61,18,6,9,0,0,0,24,45,9,62][w.idx];i++){
+   const u=720*rnd(w.seed,i+81),h=19+57*rnd(w.seed,i+62);
+   const v=212;
+   a+='<path d="M'+u+' '+(v-h)+'l-'+h*.19+' '+h+'h'+h*.38+'Z" fill="'+(i%2?'#264d48':'#1f413e')+'"/>';
+  }
+  if(w.idx===2)a+=box(0,173,720,36,'#5196a5')+box(402,184,147,3,'#b3d2c2');
+  a+=box(0,208,720,17,w.idx===3?'#ae7453':'#a8976b')+box(0,221,720,6,'#514e40')+truck(w.method===0?36:601,220);
+ }else{
+  a+=box(0,sy,720,top-sy,'url(#sea)');
+  for(let i=0;i<70;i++)a+=box(720*rnd(w.seed,i),sy+2+rnd(w.seed,i+23)*(top-sy-2),9+rnd(w.seed,i+31)*42,1.5,'#bee9d957',1);
+  a+='<g transform="translate(0 23)"><g class="ship">'+box(581,167,42,18,milk)+box(588,155,26,13,milk)+box(591,158,20,6,ink)+box(605,137,2,20,ink)+'<path d="M549 178H677L660 195H569Z" fill="#b85332"/>'+box(551,177,122,5,ink)+'</g></g>';
+  for(const i of [X-72,X+93,X+246]){
+   if(w.rig===4)a+=box(i,195,32,57,'#c47941',3)+box(i-20,246,74,13,ink,4);
+   else a+=girder(i,194,30,top-194);
+  }
+  a+=box(X-106,190,418,10,ink)+box(X-104,189,415,4,orange);
+  a+=box(X-3,190,6,top-190,steel);
+  a+=svgLine('M'+(X+206)+' 176v-60l122 -39v68',ink,3)+svgLine('M'+(X+206)+' 176v-46l122 -53',gold,7);
+  a+=box(X+192,125,32,49,orange)+box(X+197,129,20,12,ink);
+ }
+ const ground=sea?189:221;
+ a+=box(X+67,ground-43,103,43,'#263f47',3)+box(X+69,ground-41,99,36,milk)+box(X+75,ground-36,86,13,ink);
+ for(let j=0;j<4;j++)a+=box(X+78+j*21,ground-34,16,9,'#6896a1');
+ a+=box(X+67,ground-15,103,5,orange);
+ for(let j=0;j<2;j++)a+=box(X-98+j*25,ground-28,22,28,'#d86f36',4)+box(X-98+j*25,ground-24,22,5,gold);
+ a+='<g class="'+(on?'working':'')+'">'+surfaceDetails(w,X,ground,on)+derrick(w,X,on)+worker(X+57,ground)+'</g>';
+ if(w.staff.length)a+=worker(X+38,ground-34);
+ if(w.incident==='storm')a+=box(0,0,720,sy,'#0b213477');
+ a+=box(0,top,720,555-top,'url(#facies1)')+(w.geoVersion?modelSection(w,px,py):strata(w,py));
+ a+=box(0,top,720,555-top,'url(#shade)');
+ for(const [i,s] of regional(w).entries()){
+  if(s.ids.length===1)continue;
+  const y=py((s.from+s.to)/2);
+  {
+   const text=i===2?'Grès ou calcaire ?':'Calcaire ou marnes ?';
+   a+=box(529,y-11,181,22,'#1c3238dd',5)+label(620,y+5,text,milk,15,'middle');
+  }
+ }
+ const x=px(l),width=px(r)-x;
+ const bed=(z,reverse=false)=>Array.from({length:61},(_,i)=>{
+  const u=l+(r-l)*(reverse?60-i:i)/60;
+  return px(u).toFixed(1)+' '+py(z+bedDrop(w,u,w.dipKnown)).toFixed(1);
+ }).join('L');
+ const band=(u,v,paint)=>'<path d="M'+bed(u)+'L'+bed(v,true)+'Z" fill="'+paint+'"/>';
+ a+=band(t-selected.error,b+selected.error,'#ffd57538')+band(t,b,'#ffcc6c')+band(t,b,'url(#hatch)');
+ a+=svgLine('M'+bed(t-selected.error)+'M'+bed(b+selected.error),'#fff6b8',1.8,'stroke-dasharray="6 4"');
+ for(let z=0;z<=depthMax;z+=500){
+  const y=py(z);if(y>506)continue;
+  a+=svgLine('M0 '+y+'H720','#fff5dc44',1,'stroke-dasharray="3 7"')+box(6,y-9,77,19,'#162e34dd',4)+label(45,y+5,fmt(z)+' m',milk,13,'middle');
+ }
+ const route=(limit)=>{
+  const point=d=>{const [u,v]=g.at(d);return px(u).toFixed(2)+' '+py(v).toFixed(2)};
+  let d='M'+point(0);
+  for(let m=12;m<limit;m+=12)d+='L'+point(m);
+  return d+'L'+point(limit);
+ };
+ a+=svgLine(route(g.total),ink,5,'opacity=".4"')+svgLine(route(g.total),'#fff9e2',2.4,'stroke-dasharray="7 7"');
+ if(w.method===3)a+=svgLine('M'+X+' '+py(650)+'V'+py(w.z+104),'#d0dadf',5,'stroke-dasharray="4 7"');
+ if(!plan){
+  w.casing.forEach((v,i)=>{a+=svgLine(route(v),ink,16-i*4)+svgLine(route(v),'#bacdd0',12-i*4)});
+  for(const d of observed(w)){
+   if(d.rock===null)continue;
+   const [dx,dz]=g.at(d.md);
+   const [x0,z0]=g.at(Math.max(0,d.md-1)),angle=Math.atan2(py(dz)-py(z0),px(dx)-px(x0));
+   const u=px(dx)+14*Math.sin(angle),v=py(dz)-14*Math.cos(angle);
+   a+=dot(u,v,5,ink)+dot(u,v,3.7,rocks[d.rock].color);
+  }
+  const [u,v]=g.at(w.md);
+  a+=svgLine(route(w.md),ink,7)+svgLine(route(w.md),gold,3.5,'class="drilledPath"');
+  if(on)a+=svgLine(route(w.md),milk,2,'class="circulation" stroke-dasharray="4 14"');
+  a+=dot(px(u),py(v),8,ink)+dot(px(u),py(v),4,'#ff9957');
+  if(w.stim)for(let f=.2;f<=.95;f+=.105){
+   const mx=px(geometry(w).at(g.total-1520*(1-f))[0]);
+   a+=svgLine('M'+mx+' '+(py(v)-12)+'l4 14 -6 14','#9ef4f1',2)
+  }
+ }
+ const tagX=clamp(x+width*.73,224,446),tagY=py(t)-38;
+ a+=box(tagX-75,tagY-3,150,26,'#1b3037ed',6)+label(tagX,tagY+15,selected.error?'Cible ± '+selected.error+' m':'Centre · '+fmt(selected.mid)+' m',gold,14,'middle');
+ a+=box(0,520,720,34,'#112931')+label(15,542,'┄ Projet',milk,14)+label(122,542,'━ Foré',gold,14)+label(215,542,'╍ Tubage','#c1dcdf',14)+label(702,542,'Prévision · TVD en m','#c1dcdf',14,'end');
+ return a+'</svg>';
+}
+
+// Les mêmes modules servent au paysage et aux vues de détail.
+function skid(kind,running){
+ const move=running?'moving':'';
+ let s=box(0,81,180,9,ink,2)+box(5,81,170,3,gold);
+ if(kind===1){
+  s+=box(8,38,66,43,'#285864',5)+box(81,26,65,55,orange,5);
+  for(let i=0;i<6;i++)s+=box(14+i*6,42,3,33,steel);
+  s+=box(60,47,47,19,ink)+box(137,39,33,37,steel,4);
+  for(let i=0;i<3;i++)s+=box(142+i*9,34,6,46,milk,2);
+  s+=dot(96,55,26,ink)+dot(96,55,21,steel)+'<g class="wheel '+move+'">'+svgLine('M96 35v40M76 55h40M82 41l28 28M82 69l28 -28',milk,4)+dot(96,55,6,orange)+'</g>';
+  s+=svgLine('M151 33V14h28',ink,8)+dot(133,15,12,ink)+dot(133,15,9,milk)+svgLine('M133 15l4 -6',orange,2);
+ }else if(kind===2){
+  s+=box(21,51,139,30,'#346071',3)+box(27,59,126,17,'#162f39');
+  s+='<g class="screen '+move+'">'+svgLine('M16 21L165 48',ink,12)+svgLine('M16 19L165 46',gold,6);
+  for(let j=0;j<20;j++)s+=dot(23+j*7,16+j*1.27,2+j%3,'#90563c');
+  s+='</g>'+box(14,3,27,19,orange,3)+dot(96,39,12,ink)+dot(96,39,8,orange);
+  for(let j=0;j<5;j++)s+=svgLine('M'+(37+j*24)+' 62v12','#67d8c4',3,running?'class="circulation" stroke-dasharray="4 5"':'');
+ }else{
+  s+=box(83,0,14,90,steel)+box(86,0,3,90,milk);
+  for(let i=0;i<3;i++){
+   const y=6+i*25;
+   s+=box(57,y,66,23,orange,4)+box(52,y,76,4,ink)+box(52,y+19,76,4,ink);
+   for(const x of [19,123])s+=box(x,y+5,38,13,ink,3)+box(x+6,y+6,25,11,'#638494',2);
+  }
+  s+=svgLine('M87 3V80',ink,7);
+ }
+ return s;
+}
+function surfaceDetails(w,x,y,on){
+ const sea=!!w.sea;
+ let s='<g transform="translate('+x+' '+y+')">';
+ for(let j=0;j<6;j++)s+=box(72+j*16,-56,2,13,ink);
+ s+=box(72,-56,82,2,gold)+box(118,-74,3,31,ink)+dot(119,-75,3,'#ff6542');
+ const line='M-76 -28v-11h31v-29q0 -22 27 -22H0';
+ s+=svgLine(line,ink,5)+svgLine(line,'#68e5d6',2,on?'class="circulation" stroke-dasharray="6 7"':'');
+ s+='<g transform="translate(-104 -29) scale(.31)">'+skid(1,on)+'</g>';
+ s+='<g transform="translate(214 -42) scale(.46)">'+skid(2,on)+'</g>';
+ s+=svgLine('M0 -12H48V-6H207V-38H224',ink,4);
+ if(!sea){
+  for(let i=0;i<4;i++)s+=box(-154+i*11,-57,8,57,'#364c54',2)+box(-153+i*11,-54,2,47,milk);
+  s+=box(-162,-12,56,12,ink);
+ }
+ s+='<g class="'+(on?'patrol':'')+'">'+worker(183,0)+'</g>';
+ return s+'</g>';
+}
+
+function isoSite(w){
+ const sea=!!w.sea,on=w.stage==='drill'&&!w.incident;
+ const p=(x,y,z=0)=>[360+24*(x-y),292+13.856*(x+y)-z];
+ let s='<svg viewBox="0 0 720 554" aria-label="Chantier en projection isométrique" role="img"><defs><linearGradient id="terrain" x2=".3" y2="1"><stop stop-color="'+(sea?'#174763':'#647e59')+'"/><stop offset="1" stop-color="'+(sea?'#34979a':'#b4b979')+'"/></linearGradient></defs>'+box(0,0,720,554,'url(#terrain)');
+ function face(points,c){s+='<polygon points="'+points.map(a=>p(...a).join(',')).join(' ')+'" fill="'+c+'"/>'}
+ function line(points,c,width=2,props=''){s+=svgLine('M'+points.map(a=>p(...a).join(' ')).join('L'),c,width,props)}
+ function block(x,y,a,b,z,h,top,l,r){
+  const u=x+a,v=y+b,t=z+h;
+  face([[x,v,z],[u,v,z],[u,v,t],[x,v,t]],l);
+  face([[u,y,z],[u,v,z],[u,v,t],[u,y,t]],r);
+  face([[x,y,t],[u,y,t],[u,v,t],[x,v,t]],top);
+ }
+ for(let i=0;i<240;i++){
+  const x=rnd(w.seed,i)*720,y=rnd(w.seed,i+800)*554;
+  s+=box(x,y,5+rnd(i,2)*30,2,sea?'#b2f6ec42':'#40582f35',1);
+  if(!sea&&i%3===0&&Math.abs(x-360)/335+Math.abs(y-292)/205>1.17){
+   s+=box(x-2,y-14,4,14,'#5d4739')+'<path d="M'+x+' '+(y-49)+'l-14 40h28Z" fill="#204e43"/><path d="M'+x+' '+(y-49)+'v40h14Z" fill="#38705a"/>';
+  }
+ }
+ if(sea){
+  for(const x of [-5,4])for(const y of [-5,4]){
+   block(x,y,1,1,-80,73,steel,orange,'#923e2e');
+   block(x,y,1,1,-38,10,milk,gold,'#e89538');
+   if(w.rig===4)block(x-.65,y-.65,2.3,2.3,-82,17,steel,ink,'#293943');
+  }
+  s+='<g transform="translate(52 394)"><g class="ship"><path d="M0 0h111l-17 19H22Z" fill="#ab4031"/>'+box(11,-12,83,12,milk)+box(24,-32,34,22,milk)+box(27,-28,28,8,ink)+box(38,-52,3,21,ink)+'</g></g>';
+ }else face([[-15,22],[-11,22],[2,5],[-2,5]],'#a69572');
+ block(-6.5,-6.5,13,13,sea?-19:-6,sea?19:6,sea?'#587884':'#c7b695',sea?'#d46530':'#948164',sea?'#743e32':'#816b54');
+ for(let i=-6;i<=6;i++){
+  line([[i,-6],[i,6]],'#fff9da29',1);line([[-6,i],[6,i]],'#fff9da29',1);
+ }
+ for(const v of [-6.25,6.25]){
+  line([[-6.25,v],[6.25,v]],gold,3);line([[v,-6.25],[v,6.25]],gold,3);
+ }
+ function cabin(x,y){
+  block(x+.4,y,3.8,2.1,0,1,'#172c373d',ink,ink);
+  block(x,y,3.5,2,0,43,'#fff1ce','#e6dec3','#9eb3aa');
+  block(x-.08,y-.08,3.66,2.16,43,5,'#faf4df',orange,'#ac5032');
+  for(let i=0;i<4;i++)line([[x+.25+i*.82,y+2,24],[x+.83+i*.82,y+2,24]],ink,11);
+  line([[x+3.5,y+.6,16],[x+3.5,y+1.4,16]],'#355863',25);
+  block(x+.4,y+.45,1,.8,48,8,'#92b2af',steel,ink);
+ }
+ cabin(-5,-5);cabin(1,-5);
+ for(let i=0;i<3;i++){
+  const [x,y]=p(-5+i*1.45,-1.8);
+  s+=box(x-18,y-39,36,39,'#355361')+'<ellipse cx="'+x+'" cy="'+y+'" rx="18" ry="9" fill="#355361"/>'+box(x-18,y-24,36,6,orange)+'<ellipse cx="'+x+'" cy="'+(y-39)+'" rx="18" ry="9" fill="#aecbc5"/>'+dot(x,y-39,4,ink);
+ }
+ if(sea){
+  line([[5,-4],[5,-4,88],[7,-6,131]],gold,10);
+  line([[5,-4,60],[7,-6,131],[7,-6,55]],ink,2);
+  block(4.5,-4.5,1,1,40,22,gold,orange,ink);
+ }
+ for(let i=0;i<7;i++)line([[4+i*.28,-1,6],[4+i*.28,2,6]],i%2?steel:ink,6);
+ for(const [path,c] of [[[[-5,-1,6],[-5,2,6],[-3,2,6],[-3,0,6],[0,0,6]],'#42ebdc'],[[[0,0,7],[2,0,7],[2,3,7],[-2,3,7],[-2,2,7]],gold]]){
+  line(path,ink,8);line(path,c,3,on?'class="circulation" stroke-dasharray="9 6"':'');
+ }
+ block(-1,-1,2,2,0,32,'#597b80',ink,'#284855');
+ block(-1.3,-1.3,2.6,2.6,32,8,milk,orange,'#ae4930');
+ const height=w.rig===0?194:226;
+ for(let j=0;j<8;j++){
+  const z=40+j*height/8,t=z+height/8,a=1-j*.094,b=a-.094;
+  for(const k of [-1,1]){
+   const A=[a*k,a,z],B=[b*k,b,t],C=[a,a*k,z],D=[b,b*k,t];
+   line([A,[-b*k,b,t],B],ink,2.6);line([C,[b,-b*k,t],D],ink,2.6);
+   for(const edge of [[A,B],[C,D]]){line(edge,ink,6);line(edge,j%2?milk:orange,4)}
+  }
+ }
+ line([[0,0,42],[0,0,height+38]],ink,5);
+ block(-.46,-.46,.92,.92,height+40,7,gold,orange,ink);
+ s+='<g class="'+(on?'hook':'')+'">'+box(352,300-height,16,24,gold,3)+box(355,304-height,10,9,ink)+'</g>';
+ for(const [i,x,y] of [[1,-3,1],[2,2,2]]){
+  block(x-1,y-.7,2,1.4,0,10,steel,ink,'#304653');
+  const [u,v]=p(x,y,10);
+  s+='<g transform="translate('+(u-38)+' '+(v-55)+') matrix(.42 .242 0 .45 0 0)">'+skid(i,on)+'</g>';
+ }
+ for(const [x,y] of [[-2,-2],[3,1],[-1,2],[1,4]]){
+  const [u,v]=p(x,y);
+  s+='<g class="'+(on?'walkingIso working':'')+'">'+worker(u,v)+'</g>';
+ }
+ if(!sea)s+='<g transform="translate(73 353) matrix(.94 .54 0 1 0 0)">'+truck(0,0)+'</g>';
+ else{
+  const [u,v]=p(0,4.7);
+  s+='<ellipse cx="'+u+'" cy="'+v+'" rx="44" ry="24" fill="#367973" stroke="#ffe59f" stroke-width="3"/>'+label(u,v+8,'H',milk,26,'middle');
+ }
+ return '<div class="iso">'+s+'</svg>'+[[360,84],[230,231],[404,361],[318,299]].map(([x,y],i)=>'<button data-act="inspect" data-k="'+i+'" aria-label="'+['Mât','Pompe','Tamis','Obturateur'][i]+'" style="left:'+x/7.2+'%;top:'+y/5.54+'%">'+(i+1)+'</button>').join('')+'</div>';
+}
+</script>
+<script>'use strict';
+const $=q=>document.querySelector(q);
+const root=$('#root'),dlg=$('#dialog');
+const numbers=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+const fmt=x=>numbers.format(x);
+const money=x=>fmt(round(x))+' k€';
+const meters=x=>fmt(Math.round(x))+' m';
+const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const btn=(a,t,cls='',k=0,disabled=false)=>'<button data-act="'+a+'" data-k="'+k+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+t+'</button>';
+const pair=(title,v)=>'<div class="between"><span>'+title+'</span><b>'+v+'</b></div>';
+const actions=(...a)=>'<div class="actions">'+a.join('')+'</div>';
+const quote=(...a)=>'<div class="quote">'+a.join('')+'</div>';
+const details=(name,s)=>'<details><summary>'+name+'</summary>'+s+'</details>';
+const stat=(key,t)=>'<div><small>'+key+'</small><b>'+t+'</b></div>';
+const note=(text,hot=false)=>'<div class="'+(hot?'notice':'note')+'">'+text+'</div>';
+const option=(key,title,items,disabled=false)=>'<label>'+title+'<select data-key="'+key+'" '+(disabled?'disabled':'')+'>'+items.map(([v,name])=>'<option value="'+v+'" '+(w[key]===v?'selected':'')+'>'+name+'</option>').join('')+'</select></label>';
+const progress=(n,hot=false)=>'<div class="progress '+(hot?'hot':'')+'"><i style="width:'+clamp(n,0,100)+'%"></i></div>';
+const price=(fixed=0,d=0)=>money(fixed+dayRate(w)*d)+(d?' · '+fmt(d)+' j':'');
+const sub=(t,p)=>t+'<span class="cost">'+p+'</span>';
+const prefix='chef-forage.v1.';
+const records=new Map();
+const bundled=document.getElementById('dossier');
+let local=true,w=null,tab='work',timer;
+try{
+ for(let i=0;i<localStorage.length;i++){
+  const k=localStorage.key(i);
+  if(!k.startsWith(prefix))continue;
+  try{
+   const data=JSON.parse(localStorage.getItem(k));
+   if(k===prefix+data.id&&sites[data.idx]&&Array.isArray(data.events))records.set(data.id,data);
+  }catch{}
+ }
+}catch{local=false}
+function save(){
+ w.updated=Date.now();
+ records.set(w.id,w);
+ try{localStorage.setItem(prefix+w.id,JSON.stringify(w))}catch{local=false}
+}
+function toast(text){
+ $('#toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2900);
+}
+function modal(title,body){
+ dlg.innerHTML='<div class="between"><h2>'+title+'</h2>'+btn('dismiss','Fermer')+'</div>'+body;
+ if(!dlg.open)dlg.showModal();
+}
+function newId(){return 'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function openWell(record){
+ dlg.close();toast('');openJobs=new Set([0]);w=record;tab='work';render();window.scrollTo(0,0);
+}
+function downloadable(){
+ const html=document.documentElement.cloneNode(true);
+ for(const id of ['root','dialog','toast'])html.querySelector('#'+id).replaceChildren();
+ html.querySelector('#dialog').removeAttribute('open');
+ html.querySelector('#dossier')?.remove();
+ const data=document.createElement('script');
+ data.type='application/json';data.id='dossier';
+ data.textContent=JSON.stringify({...w,id:newId()}).replaceAll('<','\\u003c');
+ html.querySelector('body').prepend(data);
+ const url=URL.createObjectURL(new Blob(['<!doctype html>\n',html.outerHTML],{type:'text/html;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='Forage-'+w.name.replace(/[^\p{L}0-9-]+/gu,'-')+'.html';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),2000);
+ toast('Copie jouable du puits exportée.');
+}
+const titleFor={plan:'Programme',check:'Contrôle initial',drill:'Forage',casing:'Tubage',verify:'Intégrité',repair:'Reprise du ciment',survey:'Calage du drain',guide:'Géoguidage',logs:'Diagraphies',miss:'Cible manquée',core:'Carottage',complete:'Complétion',test:'Essai de puits',close:'Repli',end:'Bilan'};
+const briefs=[
+ 'Le client veut observer directement le grès de la vallée. Traversez les couches superficielles, isolez-les et comparez les mesures du puits à la carotte. Prévoyez le coût du rebouchage.',
+ 'Un réservoir pétrolier est attendu sous la plaine. Vérifiez la hauteur de roche traversée avant de financer la complétion. Le débit mesuré lors de l’essai déterminera la valeur du puits.',
+ 'Le site de surface est décalé pour préserver le littoral. Une trajectoire déviée permet de rejoindre la cible sous la zone protégée. La longueur à forer dépasse la profondeur verticale, ce qui augmente la durée et les frais.',
+ 'Le pétrole circule difficilement dans cette roche peu perméable. Suivez le banc horizontalement pour augmenter la longueur de contact. Comparez ensuite le coût et les besoins en eau des complétions proposées.',
+ 'Depuis une plateforme fixe, réutilisez la partie supérieure d’un ancien puits pétrolier. Contrôlez son intégrité avant de dévier vers le compartiment voisin. Une journée d’arrêt en mer pèse lourd dans le bilan.',
+ 'Le banc visé est mince et incliné sous le fond marin. Ajustez le drain avec les mesures en cours de forage. Anticipez les livraisons avant la traversée du réservoir et surveillez le coût du semi-submersible.',
+ 'Une plateforme existante donne accès à une nouvelle cible gazière. Réalisez une reprise latérale puis comparez le débit brut et la part de gaz valorisable. Le volume de gaz seul ne suffit pas à estimer la recette.',
+ 'Le projet vise à fournir de la chaleur à partir d’eau profonde. Le puits injecteur existe déjà. Comparez le débit et la température de production au retour à 45 °C pour comprendre la puissance thermique disponible.',
+ 'Les roches ultramafiques peuvent produire de l’hydrogène lors de réactions avec l’eau. Sa présence dans le sous-sol ne garantit aucune accumulation exploitable. Mesurez la teneur du mélange et estimez la masse récupérable.',
+ 'L’hélium issu de la désintégration radioactive peut migrer du socle vers une roche réservoir. Même un bon débit de gaz peut fournir peu d’hélium. Comparez la teneur et le rendement de séparation.',
+ 'Un aquifère gréseux est recherché pour alimenter un captage. Isolez les horizons traversés et observez la baisse du niveau d’eau pendant l’essai de pompage. Le débit seul ne permet pas de conclure à la potabilité.'
+];
+function projectCard(i){
+ const c=w?contract(w):sites[i];
+ modal(c.name,'<div class="kicker">'+c.district+' · '+c.role+'</div><p>'+briefs[i]+'</p><h3>Mission</h3><p>'+c.desc+'</p>'+
+ quote(pair('Profondeur cible estimée',meters(c.z))+pair('Contact demandé',meters(c.need))+pair('Délai',c.days+' j')+pair('Budget initial',money(c.cash))+pair('Prime de base',money(c.reward)))+
+ (!w?actions(btn('create','Ouvrir ce chantier','primary',i)):''));
+}
+function coach(){
+ const panel=root.querySelector('.panel-body');
+ const pick=(a,k)=>panel.querySelector('[data-act="'+a+'"]'+(k==null?'':'[data-k="'+k+'"]')+':not(:disabled)');
+ let target=pick(({plan:'start',check:'check',casing:'case',verify:'verify',logs:'log',core:'core',close:'close'})[w.stage]);
+ let tip={
+  plan:'Conservez les réglages proposés. Comparez le coût de mobilisation au budget disponible, puis engagez le chantier.',
+  check:'Le contrôle vérifie les équipements de sécurité avant le premier poste. Lancez-le.',
+  casing:'Le tubage soutient le trou. Le ciment isole les couches. Comparez les devis et choisissez un prestataire.',
+  verify:'Vérifiez que le ciment isole bien la section avant de reprendre le forage.',
+  logs:'Les diagraphies mesurent les propriétés des roches le long du trou. Choisissez une équipe pour vérifier le contact avec le grès.',
+  core:'Une carotte est un cylindre de roche. Commandez le prélèvement pour le client.',
+  close:'Le prélèvement est terminé. Faites reboucher le trou et remettre le site en état.',
+  end:'Examinez le bilan. Comparez les dépenses à la recette pour comprendre la marge du contrat.'
+ }[w.stage];
+ if(w.stage==='drill'){
+  target=panel.querySelector('button.primary:not(:disabled)');
+  tip={bore:'Comparez la longueur prévue au prochain arrêt. Lancez un poste, puis regardez la progression du puits sur la coupe.',adjust:'La densité est hors de la fenêtre proposée. Recentrez-la avant de forer.',relief:'L’équipe a atteint sa limite. Organisez la relève.',mud:'La réserve de boue ne suffit plus pour un poste. Commandez une livraison.',tab:'Le trépan est usé. Ouvrez le parc matériel pour le remplacer.'}[target?.dataset.act];
+  if(w.incident){
+   target=w.diagnosed?pick('fix'):pick('diagnose',0);
+   tip=w.diagnosed?'Comparez le prix total et la durée des réparations. Une équipe externe peut réduire le temps perdu.':'Les retours arrivent mais les toiles débordent. Vérifiez si les tamis sont obstrués.';
+  }
+ }
+ if(tab!=='work'){
+  target=tab==='material'&&w.wear>=87?pick('tool',w.bit):pick('tab',0);
+  tip=target?.dataset.act==='tool'?'Remplacez le trépan usé pour retrouver une bonne vitesse de forage.':'Vous pouvez consulter les coûts, les profils et le stock à tout moment. Revenez au chantier pour poursuivre.';
+ }
+ if(w.idx!==0&&tab==='work'){
+  const c=sites[w.idx];
+  if(w.stage==='plan')tip=briefs[w.idx]+(w.method===2?' Activez le LWD et engagez une foreuse directionnelle dans Équipe.':' Comparez les entreprises avant de mobiliser.');
+  if(w.incident){
+   target=w.incident==='storm'||w.diagnosed?pick('fix',1):pick('diagnose',3);
+   tip=w.incident==='storm'?'Le vent suspend les opérations. Comparez attente et maintenance.':'Faites confirmer la cause, puis comparez les durées des interventions.';
+  }else if(['repair','survey','guide','complete','test','miss'].includes(w.stage)){
+   const lessons={
+    repair:['repair','La liaison du ciment est insuffisante. Reprenez la cimentation.'],
+    survey:[w.measured?'steer':'survey','Réduisez l’incertitude avant de placer le drain. Utilisez les mesures pour ajuster la trajectoire.'],
+    guide:[w.dipKnown?'guide':'interpret','Mesurez le pendage, puis adaptez la correction du drain à la variation verticale.'],
+    complete:[c.resource&&!w.assessed?'assess':'finish',briefs[w.idx]+' Comparez les options et leurs coûts.'],
+    test:['test',c.resource?resources[c.resource].hint:'Mesurez les débits et la production d’eau avant la livraison.'],
+    miss:[pick('retry')?'retry':'close','Le contact est trop court. Comparez le coût d’une reprise au budget disponible.']
+   };
+   const lesson=lessons[w.stage];target=pick(lesson[0])||pick('guide')||pick('steer');tip=lesson[1];
+  }
+ }
+ const quiz=tab==='work'&&w.steps>0&&!w.learned&&w.stage!=='end'&&!w.incident;
+ const box=document.createElement('aside');
+ box.className='coach';
+ box.innerHTML='<div class="between"><b>Atelier · '+titleFor[w.stage]+'</b>'+btn('pauseGuide','Masquer')+'</div>'+
+ (quiz?'<p>La coupe indique une roche loin du puits. Est-elle confirmée par ce forage ?</p>'+actions(btn('answer','Oui','',0),btn('answer','Non','',1))+(w.quizRetry?'<p>Le fond de coupe est une prévision régionale. Les observations suivent le trajet du puits. Réessayez.</p>':''):
+ '<p>'+(tip||'Consultez les indications du chantier et choisissez une action disponible.')+'</p>'+(target?btn('locate','Repérer la commande ↓'):''));
+ panel.prepend(box);
+ if(!quiz&&target)target.classList.add('guided');
+}
+
+function home(fresh=false){
+ w=null;toast('');dlg.close();
+ const saved=[...records.values()].sort((a,b)=>b.updated-a.updated);
+ if(!saved.length)fresh=true;
+ const items=fresh?sites.map((c,i)=>createWell(i,76+i,'',c.name)):saved;
+ root.innerHTML='<div class="heading"><div><div class="kicker">'+(fresh?'Contrats disponibles':'Archives locales')+'</div><h1>'+(fresh?'Choisir un nouveau forage':'Mes forages')+'</h1></div>'+
+ (fresh&&saved.length?btn('home','Retour aux dossiers'):!fresh?btn('new','＋ Ouvrir un chantier','primary'):'')+'</div>'+
+ '<p class="dim">'+(fresh?'Chaque contrat crée un puits indépendant, avec sa propre géologie et son financement. Pour débuter, choisissez Les Aulnes.':'Reprenez un puits à son dernier poste. Aucun transfert de trésorerie, d’équipement ou de personnel entre les dossiers.')+'</p>'+
+ '<div class="pills">'+btn('tutorial','Démarrer le tutoriel · Les Aulnes','primary')+'</div>'+
+ (fresh?'<div class="pills filters">'+['Tous','Pétrole',...Object.values(resources).map(p=>p.name),'Carottage'].map((name,i)=>btn('filter',name,i?'':'primary',i)).join('')+'</div>':'')+
+ career()+'<div class="contracts">'+items.map((b,i)=>{
+  const c=sites[b.idx];
+  return (fresh?'<div class="project">':'')+'<button class="contract dossier" data-act="'+(fresh?'create':'open')+'" data-k="'+(fresh?i:b.id)+'"><div class="cover">'+scene(b)+'</div><div class="text"><div class="kicker">'+esc(c.district)+'</div><h2>'+esc(b.name)+'</h2><b>'+(!c.resource&&c.type!=='core'?'Pétrole · ':'')+c.role+'</b>'+
+   '<p>'+(fresh?c.desc:esc(c.name)+' · Jour '+fmt(b.day)+' · '+meters(b.md)+'<br>'+titleFor[b.stage]+' · '+esc(b.events[0].text))+'</p>'+
+   '<span class="tag">'+(fresh?'Budget '+money(c.cash):money(b.cash)+' restants')+'</span></div><div class="between"><span>'+(fresh?'Prime de base '+money(c.reward):'Dossier '+b.id.slice(-6).toUpperCase())+'</span><span>'+(fresh?'Choisir':b.stage==='end'?'Voir le bilan':'Reprendre')+' →</span></div></button>'+(fresh?btn('brief','Lire la fiche · '+c.name,'',i)+'</div>':'')
+ }).join('')+'</div><footer><span>Simulation pédagogique · tarifs et terrains fictifs · 1 k€ = 1 000 €</span>'+btn('help','Comment jouer ?')+'</footer>';
+ window.scrollTo(0,0);
+}
+function startDossier(idx,tutorial=false){
+ let n=1;
+ while([...records.values()].some(d=>d.name===sites[idx].name+' – '+String(n).padStart(2,'0')))n++;
+ const name=sites[idx].name+' – '+String(n).padStart(2,'0');
+ w=createWell(idx,crypto.getRandomValues(new Uint32Array(1))[0],newId(),name);
+ w.tutorial=tutorial;save();openWell(w);
+ if(innerWidth<=900)document.querySelector('.tabset').scrollIntoView({block:'start'});
+}
+function help(){
+ modal('Guide du chef de forage',`<p>Vous pilotez une entreprise sous contrat pour un seul puits. Le temps avance uniquement quand vous engagez une opération. Chaque dossier possède sa trésorerie et ses propres équipes.</p>
+ <h3>1 · Préparer</h3><p>Choisissez une tour capable de supporter toute la longueur mesurée (MD). La profondeur verticale (TVD) est plus courte en trajectoire déviée. Le moteur orientable ou le RSS permet de quitter la verticale. La reprise utilise le haut d’un trou existant.</p>
+ <h3>2 · Constituer l’équipe</h3><p>Le foreur sous contrat amène ses ouvriers. Dans Équipe, recrutez des spécialistes en plus. Le tarif journalier de tous les personnels et des machines continue pendant les arrêts. Le prix sur chaque bouton inclut la durée annoncée.</p>
+ <h3>3 · Forer par postes</h3><p>Après contrôle du bloc obturateur, adaptez la boue à la fenêtre affichée. La charge, la rotation et la circulation changent le rendement et l’usure. Contrôlez les réserves et la fatigue. Le tubage, la cimentation puis le contrôle isolent chaque section. Les quantités de boue sont exprimées en pourcentage de la réserve de chantier.</p>
+ <h3>4 · Garder la cible</h3><p>La bande jaune est une interprétation. Les pointillés indiquent l’incertitude. Un calage de profondeur ou le couple spécialiste directionnel et LWD (diagraphies en cours de forage) aide à suivre un banc mince. Une longueur de contact ne prédit pas seule le débit.</p>
+ <h3>5 · Livrer et vérifier la marge</h3><p>Le client règle à la réception. Le retard réduit la prime de 2,2 % par jour, avec un plafond de 38 %. La performance mesurée pour la ressource visée apporte jusqu’à 22 % de bonus. La marge correspond au règlement moins les dépenses. Une trésorerie négative avant réception provoque l’arrêt du chantier.</p>
+ <h3>Sauvegardes</h3><p>Chaque action est enregistrée localement si le navigateur le permet. « Exporter ce puits » crée une copie HTML autonome du dossier à ouvrir dans un navigateur. Deux copies restent indépendantes.</p>
+ <p class="notice">Modèle ludique simplifié. Valeurs, méthodes et incidents fictifs. Ne pas utiliser pour dimensionner, régler ou exploiter un chantier réel.</p>`);
+}
+function headerStats(){
+ const c=contract(w);
+ return '<div class="heading"><div><div class="kicker">'+c.district+(w.expert?' · Défi délai':'')+' · '+w.id.slice(-6).toUpperCase()+'</div><h1>'+esc(w.name)+'</h1></div><div class="statrow">'+stat('Trésorerie',money(w.cash))+stat('Frais fixes / jour',w.stage==='end'?'—':money(dayRate(w)))+stat('Jour / délai',fmt(w.day)+' / '+c.days)+'</div></div>';
+}
+const lithology=[
+ ['Sédiment fin','Les particules très fines freinent souvent la circulation de l’eau. Certaines argiles gonflent au contact de l’eau.','Des déblais fins peuvent charger les tamis. Surveillez la circulation.'],
+ ['Roche détritique','Des grains de sable sont liés par un ciment minéral. Le ciment peut réduire les pores et les connexions entre eux.','La présence de grès ne garantit aucun débit. Comparez les mesures et les essais.'],
+ ['Roche carbonatée','La calcite domine. La dissolution et les fractures peuvent créer des conduits dans une roche par ailleurs compacte.','Dans ce modèle, le calcaire ralentit la progression et accélère l’usure du trépan.'],
+ ['Roche mixte','Un mélange d’argile et de carbonate forme les marnes. La proportion des deux composants varie.','Un signal gamma intermédiaire est plausible. Comparez-le aux déblais pour affiner votre interprétation.']
+];
+const cursorLine='<line class="readLine" x1="4" x2="546" y1="47" y2="47" stroke="#ff9258" stroke-width="2" stroke-dasharray="6 3"/>';
+function readDepth(rows,i){
+ const d=rows[i],tvd=geometry(w).at(d.md)[1];
+ const depth=47+283*(d.md-rows[0].md)/Math.max(1,rows.at(-1).md-rows[0].md);
+ dlg.querySelectorAll('.readLine').forEach(l=>{l.setAttribute('y1',depth);l.setAttribute('y2',depth)});
+ const values=[['Gamma',d.gr,'API'],['Résistivité',d.rt,'Ω·m'],['Densité',d.rho,'g/cm³'],['Neutron',d.neutron,'%'],['Sonique',d.sonic,'µs/ft'],['Température',d.temp,'°C'],['Pression',d.pressure,'MPa']];
+ dlg.querySelector('#reading').innerHTML='<div class="between"><b>MD '+meters(d.md)+'</b><b>TVD '+meters(tvd)+'</b></div><div class="readGrid">'+
+ stat('Déblais',rocks[d.rock]?.name??'En transit')+values.map(([k,v,u])=>stat(k,v==null?'—':fmt(v)+' '+u)).join('')+'</div>';
+}
+function linkLogs(){
+ const slider=dlg.querySelector('#logDepth');
+ if(!slider)return;
+ const rows=observed(w);
+ slider.oninput=()=>readDepth(rows,+slider.value);
+ for(const graph of dlg.querySelectorAll('.logPlot')){
+  graph.onclick=e=>{
+   const matrix=graph.getScreenCTM();
+   if(!matrix)return;
+   const y=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).y;
+   const md=rows[0].md+clamp((y-47)/283,0,1)*(rows.at(-1).md-rows[0].md);
+   slider.value=rows.reduce((best,d,j)=>Math.abs(d.md-md)<Math.abs(rows[best].md-md)?j:best,0);
+   slider.oninput();
+  };
+ }
+ slider.oninput();
+}
+function budgetGauge(){
+ const c=contract(w),spent=round(c.cash-w.cash+(w.outcome?.revenue||0));
+ const late=lateRate(w),available=round(c.reward*(1-late)-spent);
+ return '<div class="budget">'+pair('Budget consommé',fmt(round(100*spent/c.cash))+' %')+
+ progress(100*spent/c.cash,spent>.85*c.cash)+pair('Délai contractuel',fmt(w.day)+' / '+c.days+' j')+
+ progress(100*w.day/c.days,late>0)+
+ (w.outcome?pair('Marge finale',money(w.outcome.margin)):pair('Solde sur prime de base',money(available))+
+ '<small>Prime après retard actuel, moins dépenses engagées. Hors bonus et travaux à venir. '+(available<0?'Les dépenses dépassent déjà cette prime.':'')+'</small>')+'</div>';
+}
+
+function extraTracks(signals,y){
+ if(!signals.length)return '';
+ let body=box(0,0,550,360,ink,10)+label(10,26,'MD');
+ for(const d of new Set(Array.from({length:5},(_,i)=>signals[Math.round(i*(signals.length-1)/4)]))){
+  body+=label(8,y(d)+4,meters(d.md),milk,11)+svgLine('M70 '+y(d)+'H540','#385761',1);
+ }
+ for(const [i,[key,min,max,title,color]] of [
+  ['rho',1.8,3,'Densité · g/cm³',gold],['neutron',0,50,'Neutron · %','#88e0c3'],['sonic',40,140,'Sonique · µs/ft','#b8dafa']
+ ].entries()){
+  const x=76+i*157;
+  body+=label(x,26,title,color,13)+label(x,350,fmt(min),milk,12)+label(x+124,350,fmt(max),milk,12);
+  body+=svgLine(signals.map((d,j)=>(j?'L':'M')+(x+134*clamp((d[key]-min)/(max-min),0,1))+' '+y(d)).join(''),color,2);
+ }
+ return '<h3>Propriétés physiques</h3><svg class="logPlot" viewBox="0 0 550 360">'+body+cursorLine+'</svg><p>Le neutron répond à l’hydrogène, y compris dans les argiles. Le sonique indique le temps de parcours, qui augmente quand la vitesse diminue.</p>'+
+ details('Température et pression de pore estimées','<table><tr><th>MD</th><th>°C</th><th>MPa</th></tr>'+signals.map(d=>'<tr><td>'+meters(d.md)+'</td><td>'+fmt(d.temp)+'</td><td>'+fmt(d.pressure)+'</td></tr>').join('')+'</table>');
+}
+function specimens(){
+ const g=geometry(w),zoneBounds=zone(w,targetDepth(w));
+ return observed(w).filter(d=>{
+  const [x,z]=g.at(d.md),v=z-bedDrop(w,x);
+  return x>=zoneBounds[0]&&x<=zoneBounds[1]&&v>=zoneBounds[2]&&v<=zoneBounds[3];
+ });
+}
+function laboratory(i=0,polar=false){
+ const rows=specimens();
+ if(!rows.length)return modal('Carothèque',note('Aucun échantillon de la cible sur cette branche.'));
+ const d=rows[clamp(i,0,rows.length-1)],rock=formation({...w,md:d.md}),p=properties(w,d.md,rock);
+ const random=j=>rnd(w.seed,d.md*900+j);
+ let art='<svg viewBox="0 0 560 268" role="img" aria-label="Carotte et lame mince schématiques"><defs>'+fabricDefs('lab')+'<clipPath id="scope"><circle cx="365" cy="127" r="115"/></clipPath></defs>'+box(0,0,560,268,ink,12);
+ art+=box(49,25,90,196,'url(#lab'+rock+')',20)+box(59,29,18,187,'#ffffff38',9)+box(116,29,19,187,'#10252a40',9);
+ art+='<g clip-path="url(#scope)">'+box(245,7,240,240,polar?'#151829':'#b1cfde');
+ for(let j=0;j<310;j++){
+  const x=245+240*random(j*5),y=8+240*random(j*5+1),r=6+11*random(j*5+2);
+  const c=polar?['#dedbba','#626979','#c6d9db','#3c4248','#988ab7']:['#fff0cc','#d0b596',rocks[rock].color,'#f8f2d9','#c9bc95'];
+  if([2,4,6].includes(rock)){
+   const points=Array.from({length:6},(_,n)=>{
+    const angle=n*Math.PI/3+random(j*5+3),size=r*(.85+.28*random(5000+j*6+n));
+    return (x+size*Math.cos(angle)).toFixed(1)+','+(y+size*Math.sin(angle)).toFixed(1);
+   });
+   art+='<polygon points="'+points.join(' ')+'" stroke="#514848" fill="'+c[Math.floor(5*random(j*5+4))]+'"/>';
+   continue;
+  }
+  art+='<ellipse cx="'+x+'" cy="'+y+'" rx="'+r+'" ry="'+r*.69+'" transform="rotate('+180*random(j*5+3)+' '+x+' '+y+')" stroke="#50483e" fill="'+c[Math.floor(5*random(j*5+4))]+'"/>';
+ }
+ for(let j=0;j<p.phi*2;j++)art+=dot(250+230*random(3000+j),12+230*random(4000+j),3.7,'#159fc3');
+ if(p.fracture)art+=svgLine('M292 25L352 89L344 116L401 151L435 226','#183136',7);
+ art+='</g>'+label(94,252,'Carotte',milk,15,'middle')+label(365,260,'Lame mince',milk,15,'middle')+'</svg>';
+ modal('Carothèque · '+rocks[rock].name,art+actions(btn('slice','Précédent','',i-1,i<=0),btn('slice','Suivant','',i+1,i>=rows.length-1),btn('polar',polar?'Lumière naturelle':'Nicols croisés','',i))+
+ quote(pair('Position MD',meters(d.md))+pair('Porosité',fmt(p.phi)+' %')+pair('Perméabilité',p.perm+' mD')+pair('Fracturation simulée',p.fracture?'Présente':'Faible')+pair('Température',fmt(p.temp)+' °C')+pair('Pression de pore',fmt(p.pressure)+' MPa'))+
+ '<p>Reconstitution virtuelle le long du contact. Le bleu symbolise les pores. Les couleurs et les grains sont illustratifs, sans valeur de mesure optique.</p>');
+ dlg.dataset.polar=polar?'1':'0';
+}
+function animateOperation(action){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const path=root.querySelector('.visual .drilledPath');
+ if(!path||!w.md)return;
+ const svg=path.ownerSVGElement,ns='http://www.w3.org/2000/svg';
+ const glyph=document.createElementNS(ns,'g');
+ const length=path.getTotalLength(),up=['test','tool','core','sample'].includes(action);
+ const from=action==='bore'?clamp((w.last?.previous||0)/w.md,0,1):0;
+ glyph.innerHTML=action==='test'?dot(0,0,6,'#6cf1d2')+dot(15,0,4,'#c7ffeb'):
+  box(-13,-6,26,12,ink,3)+box(-11,-4,22,8,action==='log'?'#45e2cc':gold,2)+box(-4,-5,3,10,ink)+box(5,-5,3,10,ink);
+ svg.append(glyph);
+ const start=performance.now();
+ function frame(t){
+  if(!glyph.isConnected)return;
+  const f=clamp((t-start)/1950,0,1),d=length*(up?1-f:from+f*(1-from));
+  const p=path.getPointAtLength(d),q=path.getPointAtLength(d+1);
+  glyph.setAttribute('transform','translate('+p.x+' '+p.y+') rotate('+Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI+')');
+  if(f<1)requestAnimationFrame(frame);else glyph.remove();
+ }
+ requestAnimationFrame(frame);
+}
+
+function career(){
+ const done=[...new Map([...records.values()].filter(r=>r.outcome?.ok).map(r=>[r.idx+":"+r.seed,r])).values()];
+ const xp=done.reduce((sum,r)=>sum+10+(r.outcome.margin>=0?5:0)+(r.eco?2:0)+(r.expert&&r.outcome.margin>0&&!r.outcome.late?5:0),0);
+ return note('Réputation · '+xp+' pts · '+(xp>=60?'Direction de chantier':xp>=25?'Chef confirmé':'Chef junior')+' · '+done.length+' livraison(s). +10 par livraison, +5 si rentable, +2 avec motorisation hybride.');
+}
+function environmentReport(){
+ const f=footprint(w);
+ return details('Bilan environnemental · '+fmt(f.carbon)+' t CO₂',quote(pair('Gazole',fmt(f.fuel)+' L')+pair('Eau de chantier',fmt(f.water)+' m³'))+'<p>Scénario fictif de combustion directe à 2,68 kg CO₂/L. Eau estimée selon la longueur forée et la stimulation. Hors chaîne logistique et exploitation future.</p>');
+}
+function tenderPanel(){
+ return details('Appel d’offres · deux entreprises',(w.sea?[2,3]:[0,1]).map(i=>{
+  const f=firms[i],q=bid(w,i);
+  return '<div class="item"><b>'+f.name+' · '+f.size+' personnes</b><p>'+f.info+'</p>'+pair('Mobilisation négociée',money(q.fee))+pair('Tarif journalier',money(f.day))+btn('tender',w.tender&&w.firm===i?'Offre retenue':'Retenir · économie '+money(q.discount),'',i)+'</div>';
+ }).join(''))+'<label class="check"><input type="checkbox" data-key="eco" '+(w.eco?'checked':'')+'>Motorisation hybride · −22 % de gazole · '+money(w.sea?110:25)+'</label>';
+}
+
+lithology.push(
+ ['Roche magmatique','Le granite contient notamment quartz et feldspaths.','Les fractures peuvent permettre une circulation hydrothermale.'],
+ ['Roche détritique','Cimentation et compaction réduisent les pores connectés.','Le débit dépend aussi de la longueur de contact.'],
+ ['Roche métamorphique','Elle résulte de l’hydratation de roches ultramafiques.','La serpentinisation peut produire de l’hydrogène sans garantir son accumulation.'],
+ ['Roche détritique','Les pores entre grains peuvent communiquer.','Le débit et la qualité de l’eau doivent être vérifiés.']);
+function columnPanel(){
+ const g=geometry(w),samples=observed(w).filter(d=>d.rock!=null);
+ const intervals=[];
+ for(const d of samples){
+  const last=intervals.at(-1);
+  if(last?.rock===d.rock)last.end=d.md;
+  else intervals.push({rock:d.rock,start:d.md,end:d.md});
+ }
+ const layers=regional(w);
+ const swatch=i=>'<svg width="48" height="32" aria-hidden="true">'+box(0,0,48,32,'url(#keyrock'+i+')',4)+'</svg>';
+ const key=rocks.map((r,i)=>'<details class="rockInfo"><summary>'+swatch(i)+r.name+'</summary><p><b>'+lithology[i][0]+'</b> · '+lithology[i][1]+'</p>'+note(lithology[i][2])+'</details>').join('');
+ const diagram=scene(w).replace('0 0 720 554','0 206 720 348').replace(/id="([\w-]+)"/g,'id="zoom$1"').replaceAll('url(#','url(#zoom');
+ return '<div class="sectionZoom">'+diagram+'</div><svg width="0" height="0" style="position:absolute"><defs>'+fabricDefs('keyrock')+'</defs></svg>'+
+ '<p>La bande dorée indique la cible. Les tirets marquent les contacts prévus. Un point d’interrogation indique deux roches possibles. Les échelles horizontale et verticale diffèrent.</p>'+
+ '<h3>Déblais de cette branche</h3>'+
+ (samples.length?'<p>Les points près du puits suivent les échantillons remontés. Les limites entre échantillons restent incertaines.</p><table><tr><th>Roche</th><th>Trajet MD (m)</th><th>Verticale TVD (m)</th></tr>'+
+ intervals.map(d=>{
+  const span=(a,b)=>Math.round(a)===Math.round(b)?fmt(Math.round(a)):fmt(Math.round(a))+' → '+fmt(Math.round(b));
+  return '<tr><td>'+rocks[d.rock].name+'</td><td>'+span(d.start,d.end)+'</td><td>'+span(g.at(d.start)[1],g.at(d.end)[1])+'</td></tr>';
+ }).join('')+'</table>':note('Aucun déblai remonté. Les prévisions restent à vérifier.'))+
+ '<p>MD suit le trajet du puits. TVD mesure la profondeur verticale depuis '+(w.sea?'le niveau marin':'la surface')+'.</p>'+
+ '<h3>Prévision à la verticale du chantier · TVD</h3>'+ (w.geoVersion?note(basins[w.idx][0]+(basins[w.idx][4]?' · F indique une faille à rejet vertical.':'')+(basins[w.idx][5]?' · Le trait rouille marque une discordance angulaire.':'')+' Les trois premiers contacts varient de ± '+meters(w.z*.02)+'. Le toit profond suit l’estimation de la cible.'):'')+
+ layers.map((s,i)=>pair(i===4?'À partir de '+meters(s.from):fmt(s.from)+' – '+meters(s.to),s.ids.map(j=>rocks[j].name).join(' ou '))).join('')+
+ '<h3>Lire les figurés</h3><p>Ouvrez une roche pour comprendre son origine et son effet possible sur le forage.</p>'+key+actions(btn('geo','Voir les diagraphies'));
+}
+
+function geoPanel(){
+ const rows=observed(w),sample=w.history.at(-1)?.sample;
+ let html='<p>Le fond de coupe représente une prévision régionale. Les observations concernent seulement le trajet foré de ce dossier. MD désigne la longueur le long du puits.</p>';
+ if(!rows.length)return html+note('Aucun échantillon disponible sur cette branche. Avancez le forage pour obtenir les premiers retours.');
+ const signals=rows.filter(d=>d.gr!=null);
+ if(sample)html+=note('Derniers déblais · '+rocks[sample.rock].name+' à '+meters(sample.md)+' MD. Temps de remontée estimé à '+fmt(sample.delayHours)+' h.');
+ const y=d=>47+283*(d.md-rows[0].md)/Math.max(1,rows.at(-1).md-rows[0].md);
+ let plot='<defs>'+fabricDefs('trace')+'</defs>'+box(0,0,550,360,ink,10)+label(16,28,'MD')+label(99,28,'Déblais')+label(197,28,'Gamma · API',gold)+label(376,28,'Résistivité · Ω·m','#9ae3cb');
+ for(const d of new Set(Array.from({length:6},(_,i)=>rows[Math.round(i*(rows.length-1)/5)]))){
+  plot+=svgLine('M80 '+y(d)+'H530','#44616b',1)+label(11,y(d)+4,meters(d.md),milk,12);
+ }
+ rows.forEach((d,i)=>{if(d.rock!==null)plot+=box(99,y(d),57,Math.max(2,y(rows[i+1]||d)-y(d)+.5),'url(#trace'+d.rock+')')});
+ for(const [key,x,max,color] of [['gr',189,150,gold],['rt',369,50,'#9ae3cb']]){
+  plot+=label(x,350,'0',milk,12)+label(x+145,350,max,milk,12);
+  if(signals.length)plot+=svgLine(signals.map((d,i)=>(i?'L':'M')+(x+145*d[key]/max)+' '+y(d)).join(''),color,2.4);
+  else plot+=label(x+12,184,'En attente','#c9dadb');
+ }
+ html+='<div class="depthReader"><div id="reading" aria-live="polite"></div><input id="logDepth" aria-label="Position le long du puits" type="range" min="0" max="'+(rows.length-1)+'" value="'+(rows.length-1)+'"></div><small>Déplacez le curseur ou touchez une courbe. Un tiret indique une mesure indisponible.</small>';
+ html+='<svg class="logPlot" viewBox="0 0 550 360" role="img" aria-label="Déblais et diagraphies par profondeur mesurée">'+plot+cursorLine+'</svg>';
+ html+='<p>'+rocks.map(r=>'<span style="display:inline-block;margin-right:8px"><i style="background:'+r.color+';display:inline-block;width:11px;height:11px"></i> '+r.name+'</span>').join('')+'</p>';
+ html+=note(w.logged?'Diagraphies de fin de trou acquises.':w.lwd?'LWD actif. Les capteurs restent 12 m derrière le trépan.':'Les courbes seront disponibles après les diagraphies de fin de trou. Le LWD permet de les suivre en cours de forage.');
+ return html+extraTracks(signals,y)+'<p>Un signal gamma élevé suggère souvent des argiles. Une forte résistivité peut aussi correspondre à une roche compacte. Ces signaux simulés ne prouvent pas la présence d’hydrocarbures.</p>'+
+ details('Mesures par profondeur','<table><tr><th>MD</th><th>Déblais</th><th>API</th><th>Ω·m</th></tr>'+rows.slice().reverse().map(d=>'<tr><td>'+meters(d.md)+'</td><td>'+(rocks[d.rock]?.name??'—')+'</td><td>'+(d.gr??'—')+'</td><td>'+(d.rt??'—')+'</td></tr>').join('')+'</table>');
+}
+
+function drillingLog(){
+ if(!w.history.length)return '';
+ return '<h3>Relevés par poste</h3><p class="dim">Longueur mesurée, déblais remontés, vitesse estimée, densité et usure en fin de poste.</p><table><thead><tr><th>MD (m)</th><th>Terrain</th><th>m/j</th><th>g/cm³</th><th>Usure</th></tr></thead><tbody>'+
+ w.history.slice().reverse().map(d=>'<tr><td>'+fmt(d.to)+'</td><td>'+(d.sample?rocks[d.sample.rock].name:'—')+'<br><small>'+tools[d.bit].name+'</small>'+(d.duty?.length?'<br><small>'+d.duty.map(id=>pros[id].name).join(', ')+'</small>':'')+'</td><td>'+d.rate+'</td><td>'+fmt(d.density)+(d.band?'<br><small>'+fmt(d.band.low)+'–'+fmt(d.band.high)+'</small>':'')+'</td><td>'+d.wear+' %</td></tr>').join('')+'</tbody></table>';
+}
+function journal(limit=5){
+ return '<ol>'+w.events.slice(0,limit).map(e=>'<li><b>J '+fmt(e.time)+'</b><span>'+esc(e.text)+'</span></li>').join('')+'</ol>';
+}
+function inspectRig(k){
+ const on=w.stage==='drill'&&!w.incident;
+ const names=['Mât','Pompe','Tamis','Obturateur'];
+ const text=[
+ 'Le mât supporte le système de levage. La tête motrice transmet la rotation aux tiges qui entraînent le trépan.',
+ 'La pompe envoie la boue dans les tiges. Elle remonte entre les tiges et la paroi en transportant les déblais. Le trait turquoise montre le départ du circuit.',
+ 'Les tamis vibrants séparent les fragments de roche de la boue de retour. Des toiles colmatées interrompent la circulation.',
+ 'Le bloc obturateur permet d’isoler le puits en cas de venue de fluide. Le premier contrôle du chantier vérifie les barrières de sécurité.'
+ ];
+ const stats=[
+ pair('Appareil',rigs[w.rig].name)+pair('Usure de transmission',supply(w,1).wear+' %')+pair('Rotation réglée',w.rpm+' tr/min'),
+ pair('Circulation réglée',w.pump+' %')+pair('Réserve de boue',w.mud+' %')+pair('Densité',fmt(w.density)+' g/cm³'),
+ pair('Usure des toiles',supply(w,0).wear+' %')+pair('Jeu de rechange',supply(w,0).stock?'Disponible':'Aucun'),
+ pair('Contrôle initial',w.stage==='plan'||w.stage==='check'?'À effectuer':w.stage==='end'?'Dossier clos':'Effectué')+pair('Colonnes posées',w.casing.length)
+ ];
+ const drawing=k===0?derrick(w,160,on):'<g transform="translate(43 37) scale(1.3)">'+skid(k,on)+'</g>';
+ modal('Équipements de surface',actions(...names.map((n,i)=>btn('inspect',n,i===k?'primary':'',i)))+
+ '<svg class="rigFocus" role="img" aria-label="'+names[k]+'" viewBox="0 0 320 '+(k?178:227)+'">'+drawing+'</svg>'+
+ '<div class="between"><h3>'+names[k]+'</h3><span class="tag">'+(w.incident?'Arrêt technique':titleFor[w.stage])+'</span></div><p>'+text[k]+'</p>'+quote(stats[k])+'<small>Schéma fonctionnel hors échelle. La vitesse des animations est illustrative.</small>');
+ dlg.scrollTop=0;
+}
+
+function left(){
+ const g=geometry(w),plan=w.stage==='plan',md=plan?g.total:w.md,depth=g.at(md)[1],e=estimate(w);
+ return '<div class="left"><div class="visual"><div class="ribbon"><span>'+methods[w.method]+' · '+rigs[w.rig].name+'</span><span class="tag">'+(w.incident?'Arrêt technique':titleFor[w.stage])+'</span></div><div class="switchView">'+btn('projection','Coupe géologique',w.iso?'':'primary',0)+btn('projection','Site isométrique',w.iso?'primary':'',1)+'</div>'+(w.iso?isoSite(w):scene(w))+
+ '<div class="instruments">'+stat(plan?'MD prévue':'MD forée',meters(md))+stat(plan?'TVD prévue':'TVD actuelle',meters(depth))+stat('Toit estimé',meters(e.mid-w.thickness/2))+stat(plan?'Équipe prévue':'Personnel',w.stage==='end'?'Replié':headcount(w)+' pers.')+'</div></div>'+
+ actions(btn('inspect','Équipements'),btn('column','Coupe et roches'),btn('geo','Déblais et diagraphies'))+
+ (w.cored?actions(btn('lab','Carotte et lame mince')):w.logged&&['complete','test','close'].includes(w.stage)?actions(btn('sample','Carottage et lame · '+price(45,.5))):'')+
+ '<div class="card events"><div class="between"><h3>Journal de chantier</h3>'+btn('history','Tout voir')+'</div>'+journal(3)+'</div></div>';
+}
+const costOfCrew=()=>firms[w.firm].day+w.staff.reduce((n,i)=>n+pros[i].day,0);
+function pressurePlan(){
+ const ends=stops(w);
+ const options=[-14,0,w.method===2?1:7].map(offset=>{
+  const trial={...w,shoeOffset:offset};
+  return [offset,meters(stops(trial)[1])+' MD · '+(offset===0?'standard':(offset>0?'+':'')+money(shoeCost(trial)))];
+ });
+ const rows=forecastBands(w).map((b,i)=>'<tr><td>'+columns[i].name+'</td><td>'+meters(b.to)+'</td><td>'+(b.possible?fmt(b.low)+' – '+fmt(b.high):'Fermée')+'</td></tr>').join('');
+ return '<div class="item">'+option('shoeOffset','Profondeur du deuxième tubage',options)+
+ '<table><thead><tr><th>Section</th><th>Fin MD</th><th>g/cm³</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+ '<small>Prévision par section. Un tubage plus profond isole davantage de terrain pour la suite, mais prolonge la section précédente.</small></div>';
+}
+function pressureGauge(b){
+ const pos=v=>clamp((v-1)*100/.56,0,100);
+ return '<div class="gauge" aria-hidden="true"><i style="left:'+pos(b.low)+'%;width:'+(pos(b.high)-pos(b.low))+'%"></i><b style="left:'+pos(w.density)+'%"></b></div>'+
+ '<small>Trait noir · boue à '+fmt(w.density)+' g/cm³. Trou ouvert prévu de '+meters(b.z0)+' à '+meters(b.z1)+' TVD.</small>';
+}
+function planning(){
+ const c=contract(w),g=geometry(w),error=planError(w);
+ const rigsHere=w.sea?[w.sea<200?3:4]:[0,1,2];
+ return '<h2>'+c.role+'</h2><p>'+c.desc+'</p>'+
+ '<div class="pills"><span class="tag">Contact requis · '+c.need+' m</span><span class="tag">Contrat · '+money(c.reward)+'</span></div>'+
+ actions(btn('start',sub('Mobiliser le chantier →',price(planCost(w),1)),'primary',0,!!error))+
+ (error?note(error,true):'')+
+ '<label style="margin-top:12px">Nom du puits (modifiable)<input id="wellName" maxlength="52" value="'+esc(w.name)+'"></label>'+
+ '<div class="fields">'+option('method','Trajectoire',methods.map((s,i)=>[i,s]).filter(([i])=>i!==3||c.type==='reuse'))+
+ option('rig','Appareil de forage',rigsHere.map(i=>[i,rigs[i].name]),!!w.sea)+
+ option('motor','Entraînement',motors.map((s,i)=>[i,s.name]))+
+ option('bit','Outil initial',tools.map((s,i)=>[i,s.name]))+'</div>'+
+ '<div class="challenge"><label class="check"><input data-key="expert" type="checkbox" '+(w.expert?'checked':'')+'>Défi délai · '+contract({...w,expert:true}).days+' jours</label><small>Délai raccourci de 20 % environ. Même tarif, +5 points de réputation si la livraison est rentable et à temps.</small></div>'+
+ tenderPanel()+pressurePlan()+option('firm','Entreprise de forage', (w.sea?[2,3]:[0,1]).map(i=>[i,firms[i].name+' · '+firms[i].size+' personnes · '+money(firms[i].day)+'/j']))+
+ '<label class="check"><input data-key="lwd" type="checkbox" '+(w.lwd?'checked':'')+'>Diagraphies en forage · LWD (+48 k€ puis 5 k€/j)</label>'+
+ '<div class="between">'+btn('tab','Équipe · '+w.staff.length+' spécialiste(s)','',1)+btn('tab','Comparer les outils','',2)+'</div>'+
+ quote(pair('Capacité de la tour',meters(rigs[w.rig].max))+pair('Contact prévu au centre estimé',meters(exposure(w,w.z,g.total,false)))+pair('Mobilisation + 1er jour',price(planCost(w),1)))+
+ (error?note(error,true):note(c.method===2?'En couche mince, associez un spécialiste du guidage au LWD pour corriger le drain, ou prévoyez un calage au virage.':'La proposition initiale est compatible. Vous pouvez ajuster votre équipe avant ou pendant le chantier.'))+
+ actions(btn('start','Mobiliser le chantier →','primary',0,!!error));
+}
+function team(){
+ const f=firms[w.firm],plan=w.stage==='plan',closed=w.stage==='end';
+ const effects=['Précision sur la profondeur et interprétation des observations.','Densité automatique et baisse de consommation de boue.','Avance en trajectoire guidée et suivi automatique avec LWD.','Usure réduite et réparations sur site plus rapides.','Réduction du délai de livraison et du coût des relèves.','Avance accélérée et relèves plus courtes.'];
+ const effect=(k,s)=>[
+  s?'± '+Math.ceil(12/s)+' m':'Sans avis',
+  '−'+fmt(Math.round(s*14))+' % de boue',
+  '+'+fmt(Math.round(s*5))+' % en dévié',
+  '−'+fmt(Math.round(s*25))+' % d’usure',
+  'Relève à '+money(Math.round(12/(1+s))),
+  '+'+fmt(Math.round(s*9))+' % d’avance'
+ ][k];
+ return '<h2>Équipe de forage</h2><p>'+f.name+' · '+f.size+' personnes. '+f.info+'</p>'+
+ quote(pair('Places de spécialistes',w.staff.length+' / '+seats(w))+pair('Personnel par jour',money(costOfCrew()))+pair('Frais d’arrivée '+(plan?'prévus':'des profils en poste'),money(w.staff.reduce((n,i)=>n+pros[i].fee,0))))+
+ (w.staff.length>seats(w)?note('Capacité dépassée. Retirez des profils avant la mobilisation.',true):'')+
+ '<p class="dim">Jusqu’à trois profils par métier. Le moins fatigué prend le poste. Les renforts apportent 34 % puis 15 % de leur compétence effective. Tous sont rémunérés.</p>'+
+ (w.stage==='drill'&&!w.incident&&w.staff.some(i=>strain(w,i))?actions(btn('rest','Repos collectif · '+price(0,.5))):'')+
+ métiers.map((job,k)=>{
+  const ids=members(w,k),leader=lead(w,k);
+  return '<details class="crew" data-job="'+k+'" '+(openJobs.has(k)?'open':'')+'><summary>'+job+' · '+ids.length+'/3 <span class="tag">'+effect(k,strength(w,k))+'</span></summary><p>'+effects[k]+'</p>'+
+  [6+k*2,k,7+k*2].map(i=>{
+   const p=pros[i],yes=ids.includes(i),limit=crewLimit(w,i);
+   const preview={...w,staff:yes?w.staff.filter(j=>j!==i):[...w.staff,i]};
+   return '<div class="item '+(yes?'chosen':'')+'"><div class="between"><b>'+p.name+'</b>'+
+   btn('hire',yes?(plan?'Retirer':'Fin de mission'):limit||(plan?'Sélectionner':'Engager'),yes?'':'primary',i,!!limit||!!w.incident||closed)+'</div>'+
+   '<p>'+p.focus+' · '+p.years+' ans d’expérience</p><small>'+money(p.fee)+' à l’arrivée · '+money(p.day)+'/jour</small>'+
+   (yes?'<p>'+(closed?'Dernière équipe':leader===i?'Prochain poste':'Relève')+' · fatigue '+strain(w,i)+' %</p>'+progress(strain(w,i),strain(w,i)>70):'')+
+   (closed||limit?'':'<p class="good">'+(yes?'Sans ce profil':'Avec ce profil')+' · '+effect(k,strength(preview,k))+'</p>')+'</div>';
+  }).join('')+'</details>';
+ }).join('');
+}
+let openJobs=new Set([0]);
+root.addEventListener('toggle',e=>{
+ const d=e.target;
+ if(d.isConnected&&d.matches('details.crew'))openJobs[d.open?'add':'delete'](+d.dataset.job);
+},true);
+function storeRoom(){
+ const enabled=w.stage==='drill'&&!w.incident;
+ return '<h3>Maintenance et pièces</h3><p>Une place par référence. Les livraisons avancent pendant les travaux. À 100 % d’usure, un arrêt est déclenché en cours de section.</p>'+
+ spares.map((_,i)=>{
+  const p=supply(w,i);
+  return '<div class="item">'+pair(p.name,'Usure '+p.wear+' %')+progress(p.wear,p.wear>=70)+
+   (p.stock?'<p>1 en stock · utilisable aussi après diagnostic</p>'+btn('maintain','Remplacer · '+price(0,p.time),'',i,!enabled||!p.wear):
+    p.eta!=null?'<p>En transit · livraison J '+fmt(p.eta)+' dans '+fmt(p.eta-w.day)+' j</p>':
+    '<p>Stock vide · '+(w.sea?'Navire':'Camion')+' sous '+fmt(p.delay)+' j</p>'+btn('order','Commander · '+money(p.cost),'',i,!enabled||p.cost>w.cash))+'</div>';
+ }).join('');
+}
+function material(){
+ const rig=rigs[w.rig],plan=w.stage==='plan';
+ return '<h2>Parc matériel</h2><p>'+rig.name+' · capacité '+meters(rig.max)+' · '+money(rig.day)+'/j. '+motors[w.motor].name+' · '+money(motors[w.motor].day)+'/j.</p>'+
+ 
+ (plan?'':storeRoom())+
+ '<div class="item"><h3>Fluides et circulation</h3>'+ 
+  option('fluid','Circuit de boue',fluids.map((f,i)=>[i,f.name+' · '+money(f.fee)]),!plan)+
+  '<p>'+fluids[w.fluid].info+'</p><small>Prochaine livraison · '+price(...delivery(w))+'</small></div>'+
+  '<h3 style="margin-top:16px">Outils de fond</h3>'+
+ tools.map((t,i)=>'<div class="item '+(w.bit===i?'chosen':'')+'"><div class="between"><b>'+t.name+'</b><b>'+money(t.price)+'</b></div><p>'+['Polyvalent en calcaire. Économique mais usure plus rapide.','Très rapide dans les argiles et grès. Pénalisé en calcaire dur.','Bonne longévité et avance élevée en roche dure.'][i]+'</p>'+
+ (w.bit===i?'<div class="tiny">Usure actuelle · '+w.wear+' %</div>'+progress(w.wear,w.wear>72):'')+
+ (plan&&w.bit!==i?btn('equip','Choisir cet outil','',i):w.stage==='drill'?btn('tool',(i===w.bit?'Remplacer':'Monter')+' · '+price(t.price,w.md>1600?1:.5),'',i,!!w.incident):'')+'</div>').join('')+
+ details('Guidage, boue et tubages','<p>Le RSS permet d’orienter la trajectoire en rotation et réduit la dérive. Le moteur orientable est moins coûteux. Un contrôle de la boue limite les risques de venue ou de pertes. Deux colonnes sont cimentées et contrôlées avant le réservoir.</p><p>'+w.casing.map((d,i)=>'Colonne '+(i+1)+' · '+meters(d)).join(' — ')+'</p>');
+}
+function finance(){
+ const c=contract(w),total=round(w.ledger.reduce((a,e)=>a+Math.max(0,e.sum),0)),left=c.days-w.day;
+ return '<h2>Compte de chantier</h2><p>Unité monétaire · 1 k€ = 1 000 €. Paiement du client à la livraison.</p>'+
+ quote(pair('Enveloppe initiale',money(c.cash))+pair('Dépenses engagées',money(total))+pair('Prime contractuelle de base',money(c.reward))+pair('Trésorerie actuelle',money(w.cash)))+
+ (w.stage==='end'?note('Marge finale · '+money(w.outcome.margin),w.outcome.margin<0):note((left>=0?'Délai restant · '+fmt(left)+' j':'Retard · '+fmt(-left)+' j')+'. Pénalité de 2,2 % par jour de retard, plafonnée à 38 %. Bonus de performance jusqu’à 22 %.'))+
+ budgetGauge()+environmentReport()+'<table><thead><tr><th>Frais fixes</th><th>k€ / jour</th></tr></thead><tbody>'+
+ [['Tour',rigs[w.rig].day],['Personnel',costOfCrew()],['Guidage et LWD',motors[w.motor].day+(w.lwd?5:0)]].map(([n,v])=>'<tr><td>'+n+'</td><td>'+v+'</td></tr>').join('')+'</tbody></table>'+
+ (w.ledger.length?'<h3>Factures et recettes</h3><table><thead><tr><th>Poste</th><th>Jours</th><th>Fixes</th><th>Net k€</th></tr></thead><tbody>'+w.ledger.map(e=>'<tr><td>'+esc(e.title)+'</td><td>'+fmt(e.time)+'</td><td>'+fmt(e.daily)+'</td><td>'+fmt(-e.sum)+'</td></tr>').join('')+'</tbody></table>':'<p>Les premières dépenses seront inscrites à la mobilisation.</p>');
+}
+function dashboard(){
+ const p=bitEstimate(w),win=windowFor(w),error=drillError(w),auto=hired(w,1);
+ const spare=w.mud<p.mud,relief=w.firm===0&&w.crewDays>=5;
+ const span=(a,b,step,suffix)=>Array.from({length:Math.round((b-a)/step)+1},(_,i)=>[a+i*step,fmt(a+i*step)+suffix]);
+ if(auto)w.density=win.ideal;
+ const densityOptions=Array.from({length:57},(_,i)=>[(100+i)/100,fmt((100+i)/100)+' g/cm³']);
+ const choices=option('density',auto?'Boue · automatique':'Densité de boue',densityOptions,auto)+option('pace','Durée du poste',[[.5,'Demi-journée'],[1,'Journée']])+
+ option('weight','Charge sur l’outil',span(25,85,10,' kN'))+option('rpm','Rotation',span(65,145,20,' tr/min'))+
+ option('pump','Circulation',span(45,95,10,' %'));
+ const flowHint=p.lift<1?'Débit de circulation faible. Les déblais remontent moins bien.':p.match<.82?'La charge ou la rotation pénalise la vitesse. Comparez les réglages.':'Le régime convient au terrain simulé.';
+ const tip=error?note(error,true):note(flowHint);
+ const band=win.low<=w.density&&w.density<=win.high;
+ const meter=(key,n,hot)=>'<div>'+pair(key,fmt(n)+' %')+progress(n,hot)+'</div>';
+ const keyBtn=relief?btn('relief','Organiser la relève · '+price(reliefCost(w),reliefTime(w)),'primary'):
+  w.wear>=87?btn('tab','Changer d’outil →','primary',2):spare?btn('mud','Réapprovisionner · '+price(...delivery(w)),'primary'):
+  !band?btn('adjust','Régler au milieu de la fenêtre','primary'):
+  btn('bore',sub('Forer '+p.metres+' m →',price(p.fee,p.time)),'primary',0,!!error);
+ return '<h2>'+['Trou de surface','Section intermédiaire','Section réservoir'][w.section]+'</h2>'+
+ '<p>'+tools[w.bit].name+' '+columns[w.section].hole+' · prochain arrêt à '+meters(stopAt(w))+' MD.</p>'+
+ progress(100*w.md/stopAt(w))+
+ '<div class="duo">'+meter('Usure',w.wear,w.wear>72)+meter('Boue',w.mud,w.mud<24)+'</div>'+
+ '<div class="note">'+pair('Prochain poste · g/cm³',fmt(win.low)+' à '+fmt(win.high))+pressureGauge(win)+
+ (w.history.at(-1)?.sample&&w.md>sampleStart(w)?'<p>Déblais · '+rocks[w.history.at(-1).sample.rock].name+' à '+meters(w.history.at(-1).sample.md)+' MD</p>':'')+'</div>'+
+ '<div class="fields">'+choices+option('bit','Outil en place',tools.map((t,i)=>[i,t.name]),true)+'</div>'+
+ (spares.some((_,i)=>supply(w,i).wear>=70)?note('Usure élevée · consultez Matériel pour anticiper un arrêt.',true):'')+
+ quote(pair('Vitesse prévue',p.perDay+' m/j')+pair('Usure et consommation','+'+p.wear+' % · −'+p.mud+' %'))+tip+
+ actions(keyBtn)+
+ '<div class="actions">'+btn('tab','Outils','',2)+(spare?'':btn('mud','Boue · '+price(...delivery(w)),'',0,w.mud===100))+
+ (w.firm===0&&!relief?btn('relief','Relève '+w.crewDays+'/5 · '+price(reliefCost(w),reliefTime(w)),'',0,!w.crewDays):'')+'</div>'+
+ details('Lire la console','<p>La charge appliquée au trépan et la vitesse de rotation influencent le rendement. Une charge élevée et une rotation rapide accélèrent l’usure. Le débit de circulation emporte les déblais. Les valeurs sont des paramètres de jeu.</p><p>Une arrivée au fond de section écourte le poste. Les frais fixes sont proratisés au dixième de jour.</p>');
+}
+function offers(key,action,options=[0,1]){
+ return options.map(k=>{
+  const q=serviceQuote(w,key,k);
+  const added=action==='repair'?(w.sea?43:13):action==='case'?caseAdd(w):0;
+  const duration=q.t+(action==='repair'?.5:added?.2:0);
+  return '<div class="item"><div class="between"><b>'+q.title+'</b><span class="tag">'+q.workers+' personnes</span></div><p>Intervention · '+money(q.fee)+(added?' · préparation ou contrôle '+money(added):'')+'<br>Immobilisation · '+fmt(duration)+' j à '+money(dayRate(w))+'/j</p>'+
+  (key==='finish'?'<p>'+(k?'Stimulation hydraulique prévue. Besoins en eau et traitement des retours inclus au forfait.':'Complétion classique, sans stimulation.')+'</p>':'')+
+  actions(btn(action,'Mandater · '+price(q.fee+added,duration),'primary',k))+'</div>';
+ }).join('');
+}
+function task(title,text,body){
+ return '<h2>'+title+'</h2><p>'+text+'</p>'+body;
+}
+function resourceReport(p,r){
+ return '<div class="note">'+r.measures.map(([title,n,u])=>pair(title,fmt(n)+' '+u)).join('')+
+ pair('Production estimée',fmt(r.value)+' '+p.unit)+pair('Objectif de prime',p.goal+' '+p.unit)+progress(100*r.value/p.goal)+
+ pair('Excédent estimé',fmt(Math.round(r.daily))+' €/j')+'</div>'+
+ '<p class="dim">Scénario à '+p.price+' '+({heat:'€/MWh thermique',gas:'€/millier de Nm³ de CH₄',he:'€/Nm³ de He',h2:'€/kg de H₂',water:'€/m³'})[sites[w.idx].resource]+'. Exploitation continue, hors investissement et fiscalité. Ce montant ne finance pas le chantier.</p>';
+}
+function chooseResource(p){
+ return task('Choisir l’équipement · '+p.name,p.hint,
+  note('Le client accorde jusqu’à 22 % de prime pour '+p.goal+' '+p.unit+'. Le contrat rémunère aussi les travaux si le débit est inférieur.')+
+  (w.assessed?'<h3>Prévisions du spécialiste</h3>':actions(btn('assess',sub(p.expert+' · '+p.survey,price(35,.5)))))+
+  [0,1].map(k=>{
+   const q=resourceKit(w,k),r=resourceResult(w,k);
+   return '<div class="item"><h3>'+q.title+'</h3><small>'+q.workers+' intervenants · '+fmt(q.time)+' j</small>'+
+   (w.assessed?note('Estimation avant essai · '+fmt(Math.round(r.value*.85))+' à '+fmt(Math.round(r.value*1.15))+' '+p.unit):'')+
+   actions(btn('finish','Mandater · '+price(q.fee,q.time),'primary',k))+'</div>';
+  }).join(''));
+}
+
+function work(){
+ const c=sites[w.idx];
+ if(w.incident){
+  const [title,why]=incidents[w.incident];
+  const cause=checks.find(c=>c[0]===w.incident);
+  if(cause&&!w.diagnosed){
+   return task('Arrêt technique · diagnostic',cause[2],
+    note('Quelle hypothèse vérifier ? Chaque contrôle prend du temps. Les prix incluent les salaires et la location.')+
+    (w.excluded||[]).map(i=>note(checks[i][4])).join('')+
+    [0,1,2,3].filter(i=>!w.excluded?.includes(i)).map(i=>{
+     const [label,fee,t]=diagnosticQuote(w,i);
+     return actions(btn('diagnose',sub(label,price(fee,t)),i===3?'primary':'',i));
+    }).join('')+note('Un spécialiste identifie directement la cause. Session de simulation fictive.'));
+  }
+  const idx=spares.findIndex(p=>p.id===w.incident);
+  const part=idx>=0?supply(w,idx):null;
+  return task(title,cause?cause[3]:why,note('La progression est suspendue. La location et les salaires continuent.',true)+
+   (part?.stock?actions(btn('fix',sub('Utiliser le stock · '+part.name,price(0,part.time)),'primary',2)):'')+[0,1].map(k=>{
+   const [label,fee,t]=incidentQuote(w,k);
+   return actions(btn('fix',sub(label,price(fee,t)),k?'':'primary',k));
+  }).join('')+(w.incident==='storm'?note('La révision retire 35 points d’usure pendant l’attente.'):''));
+ }
+ switch(w.stage){
+  case 'plan':return planning();
+  case 'drill':return dashboard();
+  case 'check':return task('Valider les barrières','L’équipe est sur place. Un contrôle du bloc obturateur (BOP) est obligatoire avant la progression.'+(w.method===3?' La reprise exige aussi le contrôle des 650 m d’ouvrage conservés.':''),
+   quote(pair('Effectif permanent',headcount(w)+' personnes')+pair('Départ mesuré',meters(w.md))+pair('Premier tubage',meters(stopAt(w))))+
+   actions(btn('check',sub('Faire contrôler l’installation',price(w.sea?70:18,.5)),'primary')));
+  case 'casing':{
+   const col=columns[w.section],risk=bondRisk(w);
+   return task('Tuber et cimenter','À '+meters(w.md)+', posez la colonne de '+col.pipe+' dans le trou de '+col.hole+'. Le ciment doit isoler les formations traversées.',
+    (w.idx===0?note('Chantier d’initiation. Comparez les coûts, le contrôle d’intégrité sera toujours concluant.'):
+     option('jobMode','Préparation de la cimentation',[[0,'Programme courant'],[1,'Contrôle du profil et centrage renforcé']])+
+     note('Profil '+(risk.irregular?'irrégulier':'régulier')+' · risque simulé de reprise '+fmt(risk.chance*100)+' %. Une anomalie suspendra le forage jusqu’au nouveau contrôle.',risk.chance>.3))+
+     offers('cement','case'));
+  }
+  case 'repair':return task('Reprendre la cimentation','Le contrôle signale une liaison insuffisante. Le chantier reste à l’arrêt. Choisissez une équipe pour reprendre la cimentation et faire vérifier la colonne.',
+     note('Le devis inclut un nouveau contrôle d’étanchéité.',true)+offers('cement','repair'));
+  case 'verify':return task('Vérifier l’étanchéité','La colonne est en place. Le contrôle de cimentation et d’intégrité est indépendant du choix du prestataire.',
+   quote(pair('Colonne '+w.casing.length,meters(w.md))+pair('Prochaine section',meters(stops(w)[w.section+1])))+
+   actions(btn('verify','Faire contrôler · '+price(w.sea?43:13,.5),'primary')));
+  case 'survey':{
+   const center=estimate(w),auto=w.lwd&&hired(w,2);
+   return task('Placer le drain','L’épaisseur estimée est de '+meters(w.thickness)+'. Comparez l’incertitude de profondeur au contact demandé de '+meters(c.need)+'.',
+    quote(pair('Centre estimé',meters(center.mid)+' ± '+center.error+' m')+pair('Dérive possible',auto||w.measured&&hired(w,2)?'Corrigée':'± '+fmt(motors[w.motor].drift*(w.lwd?.5:1))+' m'))+
+    (auto?note(steeringName(w)+' et le LWD corrigeront le drain à partir des mesures en cours de forage.'):('<div class="fields">'+
+     option('landing','Décalage vertical',Array.from({length:21},(_,i)=>[i*10-100,(i>10?'+':'')+(i*10-100)+' m']))+
+     '<div><small>Profondeur prévue</small><h2>'+meters(w.z+w.landing)+'</h2></div></div>'+
+     note('Un décalage positif place le drain plus bas. Le calage précise la profondeur de la couche, le guidage peut encore dévier.')+
+     (!w.measured?actions(btn('survey',sub('Caler la profondeur',price(w.sea?98:49,1)))):actions(btn('align','Viser le centre mesuré')))))+
+     actions(btn('steer','Engager la trajectoire →','primary')));
+  }
+  case 'guide':{
+   const auto=w.lwd&&hired(w,2);
+   const shift=w.dipKnown?fmt(w.dip)+' m':'inconnu';
+   return task('Suivre la couche','Après 420 m de drain, faut-il garder la trajectoire ou corriger la profondeur ? Le toit peut varier sur le reste du parcours.',
+    quote(pair('Variation verticale estimée',shift)+pair('Contact exigé',meters(c.need)))+
+    (w.dipKnown?note('La coupe montre le pendage interprété. Une valeur positive indique que la couche descend.'):note('Sans mesure, la couche est représentée horizontale. Vous pouvez commander une diagraphie ou conserver le cap.',true))+
+    (!w.dipKnown?actions(btn('interpret',sub('Mesurer le pendage',price(w.sea?145:54,1)))):'')+
+    (auto?note(steeringName(w)+' suivra le banc grâce au LWD.'):('<div class="fields">'+option('guideShift','Correction du drain',Array.from({length:17},(_,i)=>[(i-8)*10,((i>8)?'+':'')+(i-8)*10+' m']))+'</div>'))+
+    actions(btn('guide',auto?'Confier le guidage à '+steeringName(w):'Confirmer la trajectoire','primary')));
+  }
+  case 'logs':return task('Acquérir les diagraphies','Le fond est atteint. Faites mesurer la colonne et valider le contact avant de décider de la suite.',offers('log','log'));
+  case 'miss':return task('Contact insuffisant','La trajectoire traverse '+meters(w.result.metres)+' de cible. Le contrat impose '+meters(c.need)+'.',
+   (w.method===2&&!w.retried?actions(btn('retry',sub('Reprendre le drain depuis le tubage',price(w.sea?350:130,1.5)),'primary')):'')+
+   note((w.method===2&&!w.retried?'La reprise comprend un outil neuf et une livraison de boue. ':'')+'Le repli sans livraison du puits ne rapporte aucune prime.',true)+offers('close','close',[0]));
+  case 'core':return task('Prélever la carotte','Le client demande un échantillon de la formation traversée. Ce puits de reconnaissance ne sera pas mis en production.',
+   quote(pair('Épaisseur traversée',meters(w.result.metres))+pair('Profondeur de prélèvement',meters(targetDepth(w))))+
+   actions(btn('core','Commander le carottage · '+price(72,1),'primary')));
+  case 'complete':if(c.resource)return chooseResource(resources[c.resource]);return task('Équiper le puits','Les diagraphies confirment '+meters(w.result.metres)+' de contact.'+(c.type==='tight'?' La roche est peu perméable. La stimulation augmente les besoins en eau et les coûts.':' La complétion conventionnelle est retenue pour ce réservoir.'),offers('finish','finish',c.type==='tight'?[0,1]:[0]));
+  case 'test':if(c.resource)return task(resources[c.resource].test,resourceKit(w,w.kit).title+'. '+c.desc,offers('test','test'));return task('Essai de production','Un essai mesure les débits de liquide, d’huile et d’eau. Le client verse une prime liée au débit d’huile.',offers('test','test'));
+  case 'close':return task(w.cored?'Reboucher et restaurer':'Repli et remise au client',w.cored?'Carotte et diagraphies réceptionnées. Le rebouchage reste à effectuer.':'L’essai est terminé. La remise au client déclenche le règlement.',resultBox()+offers('close','close',[0]));
+  case 'end':{
+   const o=w.outcome;
+   return task(o.ok?'Puits livré':'Chantier arrêté',o.reason,
+   resultBox()+career()+environmentReport()+quote(pair('Règlement',money(o.revenue))+pair('Total dépensé',money(round(c.cash-w.cash+o.revenue)))+pair('Marge du chantier',money(o.margin)))+
+   note((w.expert?(o.ok&&o.margin>0&&!o.late?'Défi réussi · +5 pts. ':'Défi manqué. '):'')+(o.ok?'Bonus '+fmt(o.quality*100)+' % · pénalités '+fmt(o.late*100)+' %. ':'')+(o.margin>=0?'Contrat rentable.':'Résultat déficitaire. Consultez les factures et la durée des immobilisations.'),o.margin<0)+
+   actions(btn('new','Nouveau forage','primary'),btn('home','Mes dossiers')));
+  }
+ }
+}
+function resultBox(){
+ let rows=pair('Temps écoulé',fmt(w.day)+' j')+pair('Reprises de cimentation',w.bondRepairs)+pair('Longueur de puits',meters(w.md));
+ if(w.result&&w.logged)rows+=pair('Contact réel',meters(w.result.metres));
+ if(w.cored)rows+=pair('Carotte analysée','Grès · porosité '+fmt(12+12*rnd(w.seed,201))+' %');
+ if(w.tested&&sites[w.idx].resource)return '<div class="note">'+rows+'</div>'+resourceReport(resources[sites[w.idx].resource],w.result);
+ if(w.tested)rows+=pair('Huile',w.result.oil+' bbl/j')+pair('Eau',w.result.water+' bbl/j');
+ return '<div class="note">'+rows+'</div>';
+}
+const tabs=['work','team','material','finance'];
+function render(){
+ const oldY=window.scrollY;
+ if(w.shoeOffset==null)w.shoeOffset=0;
+ const index=({plan:0,check:1,drill:2+w.section,casing:2+w.section,verify:2+w.section,repair:2+w.section,survey:4,logs:5,core:5,miss:5,guide:4,complete:6,test:6,close:7,end:8})[w.stage];
+ const section=tab==='work'?'<div class="steps">'+Array.from({length:8},(_,i)=>'<span class="'+(i<index?'done':i===index?'now':'')+'"></span>').join('')+'</div><div class="kicker">'+(w.stage==='end'?'Contrat clos':'Étape '+Math.min(index+1,8)+' / 8 · '+titleFor[w.stage])+'</div>'+work():tab==='team'?team():tab==='material'?material():finance();
+ root.innerHTML=headerStats()+(local?'':note('Stockage local indisponible. Exportez ce puits avant de fermer la page.',true))+
+ '<nav class="jump">'+btn('jump','Coupe', '',0)+btn('jump','Commandes','',1)+btn('readLogs','Mesures')+'</nav><div class="layout">'+left()+'<section class="panel"><div class="tabset">'+['Chantier','Équipe','Matériel','Finances'].map((t,i)=>'<button data-act="tab" data-k="'+i+'" aria-pressed="'+(tabs[i]===tab)+'">'+t+'</button>').join('')+'</div><div class="panel-body">'+section+
+ (tab!=='work'?actions(btn('tab','← Retour au chantier','primary',0)):'')+'</div></section></div>'+
+ '<footer><span>'+(local?'Enregistré sur cet appareil':'Session en mémoire')+' · Dossier '+w.id.slice(-6).toUpperCase()+' · Simulation fictive</span><div class="pills">'+btn('history','Journal')+btn('export','Exporter ce puits')+(w.stage!=='end'?btn('stop','Abandonner','warn'):'')+'</div></footer>';
+ const panel=root.querySelector('.panel-body');
+ if(w.tutorial)coach();
+ else panel.insertAdjacentHTML('afterbegin','<div class="pills">'+btn('brief','Fiche du projet','',w.idx)+btn('resumeGuide','Tutoriel · '+sites[w.idx].name)+'</div>');
+ window.scrollTo(0,oldY);
+}
+root.oninput=e=>{
+ if(e.target.id!=='wellName'||!w)return;
+ const name=e.target.value.trim();
+ if(name){w.name=name;root.querySelector('h1').textContent=name;save()}
+};
+root.onchange=e=>{
+ if(e.target.id==='wellName'&&w){e.target.value=w.name;return}
+ const key=e.target.dataset.key;if(!key||!w)return;
+ w[key]=e.target.type==='checkbox'?e.target.checked:Number(e.target.value);
+ if(key==='firm')w.tender=false;
+ if(key==='method'&&w.method!==0&&w.motor===0)w.motor=1;
+ save();render();
+ root.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true});
+};
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button[data-act]');if(!button||button.disabled)return;
+ const a=button.dataset.act,k=Number(button.dataset.k);
+ if(a==='projection'){w.iso=!!k;save();render();return}
+ if(a==='inspect')return inspectRig(k);
+ if(a==='jump')return root.querySelector(k?'.tabset':'.visual').scrollIntoView({block:'start'});
+ if(a==='dismiss')return dlg.close();
+ if(a==='tutorial')return startDossier(0,true);
+ if(a==='brief')return projectCard(k);
+ if(a==='locate'){
+  const target=root.querySelector('.guided');
+  target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});return;
+ }
+ if(w&&['pauseGuide','resumeGuide','answer'].includes(a)){
+  if(a==='answer'){w.learned=!!k;w.quizRetry=!k}
+  else w.tutorial=a==='resumeGuide';
+  save();render();
+  if(w.learned&&a==='answer')modal('Bonne réponse','<p>Seules les mesures le long de ce puits renseignent directement sur les roches traversées. Le reste de la coupe est une prévision.</p>');
+  return;
+ }
+ if(a==='help')return help();
+ if(a==='home'||a==='new')return home(a==='new');
+ if(a==='open')return openWell(records.get(button.dataset.k));
+ if(a==='filter'){
+  const keys=['','oil',...Object.keys(resources),'core'];
+  for(const item of root.querySelectorAll('.contract')){
+   const site=sites[+item.dataset.k];
+   item.parentElement.hidden=item.hidden=k!==0&&(site.resource||(site.type==='core'?'core':'oil'))!==keys[k];
+  }
+  for(const f of root.querySelectorAll('.filters button'))f.classList.toggle('primary',f===button);
+  return;
+ }
+ if(a==='create'&&!w)return startDossier(k);
+ if(!w)return;
+ if(a==='export')return downloadable();
+ if(a==='column'||a==='geo'||a==='readLogs'){if(a==='column')modal('Coupe géologique',columnPanel());else {modal('Suivi géologique',geoPanel());linkLogs()}dlg.scrollTop=0;return}
+ if(a==='lab'||a==='slice'||a==='polar')return laboratory(k,a==='lab'?false:a==='polar'?dlg.dataset.polar!=='1':dlg.dataset.polar==='1');
+ if(a==='history')return modal('Journal du puits',drillingLog()+'<div class="events" style="display:block">'+journal(9999)+'</div>');
+ if(a==='stop')return modal('Interrompre ce forage ?','<p>Seul le dossier <b>'+esc(w.name)+'</b> sera clôturé. Vous perdrez la prime.'+(active(w)?' Mise en sécurité et repli · '+price(w.sea?330:84,1)+'.':'')+'</p>'+actions(btn('dismiss','Continuer le forage'),btn('abandon','Clôturer définitivement','warn')));
+ if(a==='abandon')dlg.close();
+ if(tab==='team')openJobs=new Set([...root.querySelectorAll('details.crew[open]')].map(d=>+d.dataset.job));
+ const lastStage=w.stage,lastEvent=w.events[0],lastTab=tab,incident=w.incident;
+ if(a==='tab')tab=tabs[k];
+ else if(a==='equip'){w.bit=k;tab='work'}
+ else if(a==='adjust')w.density=windowFor(w).ideal;
+ else if(a==='align')w.landing=w.shift;
+ else {act(w,a,k);if(!['order','maintain','hire','rest'].includes(a)||w.stage==='end')tab='work'}
+ save();render();
+ if(lastEvent!==w.events[0]&&['bore','case','log','tool','core','sample','test'].includes(a)){
+  const visual=root.querySelector('.visual');
+  const overlay=document.createElement('span');overlay.className='operation';
+  overlay.textContent={bore:'Rotation · circulation',case:'Descente du tubage',log:'Passage des sondes',tool:'Manœuvre du trépan',core:'Carottage',sample:'Prélèvement',test:'Essai de débit'}[a];
+  animateOperation(a);visual.append(overlay);setTimeout(()=>overlay.remove(),2200);
+ }
+ if(a==='bore'&&lastEvent!==w.events[0]&&innerWidth<=900)toast(w.events[0].text);else toast('');
+ if(w.tutorial||innerWidth<=900&&(lastStage!==w.stage||incident!==w.incident||tab!==lastTab)){
+  document.querySelector('.tabset').scrollIntoView({block:'start'});
+ }
+});
+if(bundled){
+ const data=JSON.parse(bundled.textContent);
+ w=records.get(data.id)||data;save();openWell(w);
+}else home();
+</script>
+</body></html>
