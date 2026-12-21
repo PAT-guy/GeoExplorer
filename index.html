@@ -4155,10 +4155,14 @@ function generateGeology(gridSize, basinType, offshore, seed){
     // Probabilité géologique de succès par la méthode de Rose, standard de l'exploration : Pg = P(piège) × P(réservoir) × P(couverture) × P(charge).
     // Chaque facteur est la probabilité que l'élément existe et fonctionne ; la charge vient du bilan de masse. Plus de classement par rang sur la carte.
     const trueProbability = primaryRoseP(b.trapFactor, b.resFactor, b.sealFactor, b.srcFactor);
+    // V5.285 : présence d'huile du réservoir principal fixée une fois pour toutes à la génération,
+    // même principe que c.seedKey pour les réservoirs secondaires (computeSystems) : carotte, log et
+    // puits lisent tous la même vérité, qu'elle soit observée avant ou après le forage.
+    const charged = makeRng(seedToInt(seed+'|charge|'+b.id))() < trueProbability;
     return {
       id:b.id, x:b.x, y:b.y,
       el: null,
-      trueProbability, trueQuality:b.trueQuality, isGas:b.isGas, res:b.res, chan:b.chan || null,
+      trueProbability, charged, trueQuality:b.trueQuality, isGas:b.isGas, res:b.res, chan:b.chan || null,
       horizons:b.horizons, systems:b.systems, preTops:b.preTops, esPlane:b.esPlane,
       topOfReservoir:b.topOfReservoir, tempAtRes:b.tempAtRes, tempAtSrc:b.tempAtSrc, pressureRes:b.pressureRes,
       maturity:b.maturity, maturityClass:b.maturityClass,
@@ -4599,12 +4603,11 @@ const STUDIES = {
       const ri = coreRi(b), res = b.horizons[ri];   // V5.180 : réservoir carotté choisi (cible désignée, système profond trouvé, sinon réservoir principal), plus le premier de la liste par défaut
       if(!res || res.thicknessLocal < 3) return { noReservoir:true };
       const primRi = b.horizons.findIndex(h=>isMainRes(h)), sysQ = ri!==primRi && Array.isArray(b.systems) ? b.systems.find(q=>q.ri===ri) : null;
-      // Ce que la carotte montre dépend du contenu RÉEL du bloc foré : des
-      // hydrocarbures sont présents si le puits produit, ou si la géologie
-      // était bonne mais le forage a échoué techniquement. Avant, les seuils
-      // comparaient une qualité sur 0-100 à des valeurs 0-1, si bien que des
-      // hydrocarbures s'affichaient presque toujours, même sur un puits sec.
-      const hcPresent = sysQ ? !!(sysQ.hc && (b.well || b.dryHoleInfo?.techFail)) : (!!b.well || !!b.dryHoleInfo?.techFail);
+      // Ce que la carotte montre dépend du contenu RÉEL du réservoir carotté, pas de l'état du puits au
+      // moment du carottage : b.charged (réservoir principal) et sysQ.hc (réservoir secondaire) sont fixés
+      // à la génération de la carte (V5.285), donc une carotte prise avant même un forage complet (sur un
+      // simple sondage stratigraphique) montre la même vérité qu'une carotte prise après un puits producteur.
+      const hcPresent = sysQ ? !!sysQ.hc : b.charged;
       const q = b.trueQuality; // 0-100
       const hcSat = sysQ ? sysQ.so*100 : hcSaturationOf(b)*100, gasHere = sysQ ? !!sysQ.gas : !!b.isGas;
       return {
@@ -5875,6 +5878,21 @@ function addCompletion(w,ri,gas,q0){
   if(!w.comps) w.comps=[{q0:w.production,t0:w.monthsActive||0}];
   w.comps.push({ri,phase:gas?'gas':'oil',q0,t0:w.monthsActive||0,cumulative:0});
 }
+// V5.285 : les sauvegardes d'avant la charge géologique fixée (b.charged) n'ont pas ce champ sur
+// leurs blocs. On le reconstitue à partir de l'historique réel du bloc plutôt que de le tirer au
+// hasard, pour ne jamais contredire un puits déjà joué.
+function migrateBlockCharge(blocksArr, game){
+  const seed = game.seedNum ?? 'x';
+  for(const b of blocksArr){
+    if(b.charged !== undefined) continue;
+    if(b.well){ b.charged = true; continue; }
+    if(b.dryHole && b.dryHoleInfo && !b.dryHoleInfo.techFail && !b.wrongTarget){ b.charged = false; continue; }
+    // Bloc jamais résolu, ou sec pour une raison qui ne dit rien de la géologie (panne technique,
+    // mauvais horizon visé) : la vérité réelle n'a jamais été observée en jeu, on la tire avec la
+    // même formule qu'à la génération de la carte.
+    b.charged = makeRng(seedToInt(seed+'|charge|'+b.id))() < b.trueProbability;
+  }
+}
 function migrateProductionLedger(game){
   for(const w of game.wells){
     if(w.res || w.material) continue;
@@ -6693,16 +6711,21 @@ function resolveDrillingCore(d){
   if(!d.reentry || b.td===undefined) b.td = wellTdDefault(b);   // V5.81
   const rd = SR('drill', `${d.blockId}|${d.method}` + (d.reentry ? '|re' : ''));   // reprise : nouveau tirage pour la panne, pas de seconde chance sur la géologie
   const isFrac = d.method==='frac', sh = isFrac ? shaleTrue(b) : null;
-  const wsgP = (!isFrac && d.wsg) ? d.wsg.p : 1;   // V5.153 : suivi par le géologue de sonde (même nombre de tirages, seule la chance change)
-  let geoOk  = isFrac ? (rd(), sh.ok) : rd() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
+  // V5.285 : la présence d'huile du réservoir principal est fixée à la génération (b.charged), plus
+  // tirée ici. discoveryBoost reste un effet d'estimation affichée (clamp sur est.prob plus bas dans
+  // le fichier), plus un effet sur le résultat réel. wsgP (suivi du géologue de sonde) devient purement
+  // technique : il n'agit plus
+  // que sur la fiabilité du matériel (voir techRel plus bas), jamais sur la présence d'huile.
+  const wsgP = (!isFrac && d.wsg) ? d.wsg.p : 1;
+  let geoOk  = isFrac ? (rd(), sh.ok) : (rd(), b.charged);   // rd() quand même consommé : ne décale pas les tirages suivants (techRoll, fz)
   const firstSure = !isFrac && b.trueProbability > 0 && !d.reentry && G.simple && G.firstPickId === b.id && !blocks.some(o=>o!==b && (o.well || o.dryHole));   // V5.266 : premier puits guidé de la Découverte, réussi à coup sûr (géologie et matériel)
-  if(firstSure) geoOk = true;
+  if(firstSure){ geoOk = true; b.charged = true; }   // V5.285 : la garantie force aussi la vérité géologique, sinon carotte/log contrediraient ensuite ce puits
   if(d.reentry){
     if(d.priorTechFail && !b.wrongTarget){
       // Les anciennes sauvegardes n’enregistraient que la panne technique.
       geoOk = b.dryHoleInfo?.geoConfirmed ?? true;
     } else {
-      geoOk = SR('drill', `${d.blockId}|${d.method}`)() < clamp(b.trueProbability*discoveryBoost(b)*wsgP, 0, 0.95);
+      geoOk = (SR('drill', `${d.blockId}|${d.method}`)(), b.charged);
     }
   }
   if(d.wsg && !isFrac) addLog(TR(`🪨 Suivi par le géologue de sonde : chances ×${d.wsg.p.toFixed(2).replace('.',',')}, risque d'éruption ×${d.wsg.bo.toFixed(1).replace('.',',')}.`,`🪨 Wellsite geologist follow-up: chances ×${d.wsg.p.toFixed(2)}, blowout risk ×${d.wsg.bo.toFixed(1)}.`), d.wsg.p>=1?'ev':'bad');
@@ -6713,7 +6736,7 @@ function resolveDrillingCore(d){
   // trou foré, on règle l'écart avec la profondeur réelle (dépassement ou
   // économie), et un matériel trop faible pour la vraie profondeur échoue.
   const trueDepth = isFrac ? (b.srcTopDepth || b.topOfReservoir) : (G.labPick!=null && b.horizons[G.labPick]) ? b.horizons[G.labPick].top : b.topOfReservoir;
-  const techRel = eqReliability(eq, d.prog ? trueDepth*(1 + PROG_LOAD*d.prog.shoes.length) : trueDepth), techRoll = rd() < techRel || firstSure;
+  const techRel = clamp(eqReliability(eq, d.prog ? trueDepth*(1 + PROG_LOAD*d.prog.shoes.length) : trueDepth) * wsgP, 0.3, 0.99), techRoll = rd() < techRel || firstSure;
   const settleDelta = (trueDepth - d.depth) * eq.costM * (d.mcm ?? me.costMult) * siteCost(b, d.cf ?? 1);
   const fs = d.farm ? d.farm.share : 0;   // V5.154 : le partenaire supporte sa part des écarts de coût
   if(Math.abs(settleDelta) > 1000){
@@ -9664,7 +9687,7 @@ function renderGeoPanel(b){
   const coreHz = (!e?.horizons && b.strati && labCored(b) && b.horizons) ? b.horizons.filter(h=>h.top < wellTd(b)) : null;
   const hzList = e?.horizons || coreHz;
   if(hzList){
-    const hcHere = !!b.well || !!b.dryHoleInfo?.techFail;
+    const hcHere = b.charged;   // V5.285 : vérité géologique fixée à la génération, lisible dès la carotte ou le sondage
     const firstResIdx = hzList.findIndex(h=>isMainRes(h)); let uncShown = false;
     html+=`<div class="ps-section">${coreHz ? TR(`Log géologique de la carotte`,`Geological log from the core`) : TR(`Log stratigraphique`,`Stratigraphic log`)}</div>`;
     html+=`<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">${coreHz ? TR(`Toit → Base, lithologie de la carotte (sans courbes de diagraphie)`,`Top → Base, core lithology (no wireline curves)`) : TR(`Toit → Base, données log de puits`,`Top → Base, well log data`)}</div>`;
@@ -9917,7 +9940,7 @@ function wlGrid(b, zoom){
   }
   const n = 420, dz = (z1-z0)/n;
   const rng = makeRng(((b.id+1)*7919) ^ 0x5bd1e995);
-  const hcPresent = !!b.well || !!b.dryHoleInfo?.techFail;
+  const hcPresent = b.charged;   // V5.285 : vérité géologique fixée à la génération, pas l'état du puits
   const firstRes = H.findIndex(h=>isMainRes(h));
   const gradient = (b.tempAtRes-14)/Math.max(0.3, b.topOfReservoir/1000);
   const Rw25 = 0.12;                           // Ω·m à 25 °C (eau de formation salée)
@@ -14474,7 +14497,7 @@ const AUTO_KEY = 'geoexplorer_autosave';
 function buildPayload(){
     const pk = packBlocks();
     return {
-      version: 4,
+      version: 5,
       savedAt: Date.now(),
       ADV: { ...ADV },
       G: { ...G },
@@ -14559,7 +14582,7 @@ function importGameCheck(p){
   if(p.blocks.some(b=>!b || typeof b!=='object')) return TR('Blocs invalides.','Invalid blocks.');
   const invalid = TR('Sauvegarde incohérente ou version incompatible.','Inconsistent save or unsupported version.');
   const validId = id => Number.isInteger(id) && id>=0 && id<p.blocks.length;
-  if(![1,2,3,4].includes(p.version ?? 1) || !Number.isInteger(p.GS) || p.GS<1 ||
+  if(![1,2,3,4,5].includes(p.version ?? 1) || !Number.isInteger(p.GS) || p.GS<1 ||
      p.GS*p.GS!==p.blocks.length || !Array.isArray(p.STRAT) ||
      !Number.isFinite(p.G.budget) || !Number.isInteger(p.G.month) || p.G.month<0 ||
      !Array.isArray(p.G.wells) || p.G.wells.some(w=>!w || !validId(w.blockId)) ||
@@ -14571,7 +14594,8 @@ function importGameCheck(p){
   const quantity = n => Number.isFinite(n) && n>=0;
   if(p.G.wells.some(w=>w.comps!=null &&
     (!Array.isArray(w.comps) || w.comps.some(c=>!record(c) || !quantity(c.q0) || !quantity(c.t0))))) return invalid;
-  if(p.version===4){
+  if(p.blocks.some(b=>b.charged!=null && typeof b.charged!=='boolean')) return invalid;
+  if(p.version>=4){
     const validHorizon = (b,ri) => Number.isInteger(ri) && ri>=0 && ri<(b._hz ?? b.horizons).length;
     const validMonth = month => Number.isInteger(month) && month>=0 && month<=p.G.month;
     const validSeries = (series,width) => {
@@ -14671,6 +14695,7 @@ function applyPayload(payload, persist){
   nextGame.lastOperationsFlows ??= null;
   advMigrate(nextGame);
   if((payload.version ?? 1)<4) migrateProductionLedger(nextGame);
+  if((payload.version ?? 1)<5) migrateBlockCharge(nextBlocks, nextGame);
   for(const w of nextGame.wells){
     if(w.deepSystem==null || !w.rd) continue;
     const ctx = reservoirContext(nextBlocks[w.blockId],w.deepSystem);
@@ -17455,7 +17480,7 @@ function _doStartGame(){
         if(!ok.length) continue;
         const b = ok[Math.floor(Math.random()*ok.length)];
         const hc = fluid!=='eau';
-        b.well = hc ? {status:'producing'} : null; b.dryHole = !hc; b.dryHoleInfo = hc ? null : {techFail:false};
+        b.well = hc ? {status:'producing'} : null; b.dryHole = !hc; b.dryHoleInfo = hc ? null : {techFail:false}; b.charged = hc;   // V5.285 : la présence d'huile se lit sur b.charged, à forcer avec l'état simulé
         b.isGas = fluid==='gaz'; // le fluide est imposé : la géologie de cette manche est jetée juste après
         wlZoom = false;
         const g = wlGrid(b, false); if(!g || g.firstRes<0) continue;
@@ -17755,7 +17780,7 @@ function _doStartGame(){
         const ok = blocks.filter(b=>!b.inSalt && b.topOfReservoir<4600 && b.horizons.some(h=>h.role==='reservoir' && (h.thicknessLocal??h.thickness)>=40 && ['sandstone','limestone','dolomite'].includes(wlLithClass(h))));
         if(!ok.length) continue;
         const b = ok[Math.floor(Math.random()*ok.length)], hc = fluid!=='eau';
-        b.well = hc ? {status:'producing'} : null; b.dryHole = !hc; b.dryHoleInfo = hc ? null : {techFail:false}; b.isGas = fluid==='gaz'; wlZoom = true;
+        b.well = hc ? {status:'producing'} : null; b.dryHole = !hc; b.dryHoleInfo = hc ? null : {techFail:false}; b.charged = hc; b.isGas = fluid==='gaz'; wlZoom = true;
         const g = wlGrid(b, true); if(!g || g.firstRes<0) continue;
         const hr = g.H[g.firstRes], thr = hr.thicknessLocal ?? hr.thickness, lith = wlLithClass(hr);
         if(!['sandstone','limestone','dolomite'].includes(lith) || thr<40) continue;
@@ -19751,7 +19776,7 @@ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
         const mk = dr => ({ TD, maxZ, drain:dr, resTop:res.top, resPred:res.pred, resUnc:res.unc, gr:grAt, zop, ramp, Gmax, delta, layers:all, layerAt, gs, gp, gpPred, gf, gfPred, ucs: z => clamp(1277*Math.exp(-0.036*layerAt(z).dt), 15, 300), blockName:TR(`bloc (${b.x}, ${b.y})`,`block (${b.x}, ${b.y})`), blockId: real ? real.id : null });
         if(real) return mk(null);
         // ---- drain horizontal : réservoir et contact connus au talon (le puits vertical vient de les traverser), structure latérale inconnue ----
-        b.well = {status:'producing'}; b.dryHole = false; b.isGas = false; wlZoom = false;
+        b.well = {status:'producing'}; b.dryHole = false; b.isGas = false; b.charged = true; wlZoom = false;   // V5.285 : la présence d'huile se lit sur b.charged, à forcer avec l'état simulé
         const gg = wlGrid(b, false); if(!gg || gg.firstRes<0 || gg.hcBase===null) continue;
         const hrr = gg.H[gg.firstRes], thR = hrr.thicknessLocal ?? hrr.thickness, topR = hrr.top, zc = gg.hcBase, baseR = topR + thR;
         if(thR < 40 || zc - topR < 28) continue;

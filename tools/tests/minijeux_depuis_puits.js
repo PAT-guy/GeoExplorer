@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const r = await pg.evaluate(async()=>{ const o={};
     menuConfig.mode='expert'; menuConfig.gridSize=12; document.getElementById('geoSeed').value='11'; menuConfig.seed='11'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0);
-    G.mgHint = null; const b = blocks.find(x=>!x.isOffshore); b.trueProbability = 0; b.sealFactor = 0.01; b.trapFactor = 0.9; b.resFactor = 0.9; b.srcFactor = 0.9; b.studyLevel = 1; G.budget = 1e9;
+    G.mgHint = null; const b = blocks.find(x=>!x.isOffshore); b.trueProbability = 0; b.charged = false; b.sealFactor = 0.01; b.trapFactor = 0.9; b.resFactor = 0.9; b.srcFactor = 0.9; b.studyLevel = 1; G.budget = 1e9;
     drillBlock(b.id, 'vertical', Object.keys(EQUIPMENT)[Object.keys(EQUIPMENT).length-1]); const d = G.drilling.find(x=>x.blockId===b.id); if(d) resolveDrilling(d);
     o.dry = !!b.dryHole; o.hint = G.mgHint && G.mgHint.key; o.html = mgTrainHtml(b);
     await new Promise(r=>setTimeout(r,2600));

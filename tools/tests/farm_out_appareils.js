@@ -23,7 +23,7 @@ const { chromium } = require('playwright'); const path = require('path');
     // marché tendu : attente
     G.svcPrice = 130; G.price = 130; const b3 = blocks[ids[2]]; b3.studyLevel = 2; G.budget = 5e7; drillBlock(b3.id,'vertical','standard',null,null); const dC = G.drilling.find(x=>x.blockId===b3.id); o.waitTight = dC.rigWait; o.waitSame = rigWaitFor(b3.id) === rigWaitFor(b3.id);
     // cas productif : réussite forcée, part de 25 % détenue à 75 %, revenus et coûts mensuels réduits à la part détenue
-    const b4 = blocks[ids[3]]; b4.estimate = { ...(b4.estimate||{}), prob:0.4 }; b4.trueProbability = 0.99; b4.studyLevel = 2; G.price = 80; G.svcPrice = 80; G.budget = 5e7; farmSet(b4.id, 0.25); drillBlock(b4.id,'vertical','standard',null,null);
+    const b4 = blocks[ids[3]]; b4.estimate = { ...(b4.estimate||{}), prob:0.4 }; b4.trueProbability = 0.99; b4.charged = true; b4.studyLevel = 2; G.price = 80; G.svcPrice = 80; G.budget = 5e7; farmSet(b4.id, 0.25); drillBlock(b4.id,'vertical','standard',null,null);
     const dD = G.drilling.find(x=>x.blockId===b4.id); G.month = dD.endMonth + 1; resolveDrilling(dD); o.prodOk = !!b4.well; o.wi4 = b4.well ? b4.well.wi : null;
     if(b4.well){ const w = b4.well; w.status='producing'; w.wi = 1; G.wells = [w]; G.drilling = []; const m0 = G.budget; monthTick(); const full = G.budget - m0; G.budget = 5e7; w.wi = 0.75; const m1 = G.budget; monthTick(); const part = G.budget - m1; o.shareRatio = +(part/full).toFixed(2); }
     // appétit et exclusivité (V5.155)

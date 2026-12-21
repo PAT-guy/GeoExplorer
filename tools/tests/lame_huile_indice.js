@@ -6,7 +6,8 @@ const { chromium } = require('playwright'); const path = require('path');
   await pg.goto('file://'+path.resolve(__dirname,'../../index.html')); await pg.waitForTimeout(500);
   const R = await pg.evaluate(async()=>{ const wait = ms=>new Promise(r=>setTimeout(r,ms)); const o = {};
     document.getElementById('geoSeed').value='2'; menuConfig.mode='sandbox'; menuConfig.basinType='gulf_coast'; menuConfig.seed='2'; menuConfig.gridSize=12; labOptLaunch(); await wait(400); setSpeed(0);
-    const b = blocks[1]; b.well = { status:'producing' }; performStudy(b.id,'core'); lmOpen(b.id); await wait(1500);
+    const b = blocks[1]; b.well = { status:'producing' }; b.charged = true;   // V5.285 : la présence d'huile du réservoir principal se lit sur b.charged, plus sur b.well
+    performStudy(b.id,'core'); lmOpen(b.id); await wait(1500);
     o.oil = LM.P.hc>0 && !LM.P.gas; o.ppl = document.getElementById('lmText').textContent; o.btns = [...document.querySelectorAll('#lmModes button')].map(x=>x.textContent);
     lmMode('fluid'); await wait(300); o.fluid = document.getElementById('lmText').textContent; return o; });
   ok(R.oil, 'bloc à huile avec carotte');
