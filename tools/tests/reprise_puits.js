@@ -46,6 +46,7 @@ const { chromium } = require('playwright'); const path = require('path');
       !G.drilling.some(drill=>drill.blockId===block.id));
     if(!b) return false;
     b.trueProbability=0;
+    b.charged=false;   // V5.285 : la présence d'huile est lue sur b.charged, plus tirée depuis trueProbability
     G.labPick=null;
     LABOPT.pick=false;
     const d = {blockId:b.id,method:'vertical',equip:'renforce',cost:3e6,

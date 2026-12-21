@@ -7,7 +7,7 @@ const { chromium } = require('playwright'); const path = require('path');
   const R = await pg.evaluate(async()=>{ const o={}; const wait=ms=>new Promise(r=>setTimeout(r,ms));
     const start=async(mode,basin,off)=>{ document.getElementById('geoSeed').value='5'; menuConfig.mode=mode; menuConfig.basinType=basin; menuConfig.gridSize=14; menuConfig.offshore=off; menuConfig.financeMode=false; labOptLaunch(); await wait(800); setSpeed(0); G.budget=1e9; checkEndConditions=function(){}; };
     const fresh = (dist,off)=>blocks.filter(b=>!b.inSalt && !b.well && !b.dryHole && b.isOffshore===off && b.x>=2 && b.y>=2 && b.x<G.gridSize-2 && b.y<G.gridSize-2).filter(b=>{ const nb=blocks.filter(q=>q.id!==b.id && Math.max(Math.abs(q.x-b.x),Math.abs(q.y-b.y))<=dist && !q.inSalt && q.isOffshore===off && !q.well); return nb.length>=3; });
-    const prod=async(b)=>{ b.studyLevel=3; b.trueProbability=1; drillBlock(b.id,'vertical','standard',null); for(let i=0;i<40 && !b.well;i++){ monthTick(); } return !!b.well; };
+    const prod=async(b)=>{ b.studyLevel=3; b.trueProbability=1; b.charged=true; drillBlock(b.id,'vertical','standard',null); for(let i=0;i<40 && !b.well;i++){ monthTick(); } return !!b.well; };
     for(const off of [false,true]){
       await start('expert', off?'north_sea':'paris', true);
       const tag = off?'mer':'terre'; const cands = fresh(2, off); let b=null; for(const c of cands){ if(await prod(c)){ b=c; break; } }
@@ -24,7 +24,7 @@ const { chromium } = require('playwright'); const path = require('path');
       // coût réel d'un satellite comparé à un horizontal sans RIG
       nb1.studyLevel=3; const depth=drillDepthEstimate(nb1), eq=EQUIPMENT.standard; const plain = depth*eq.costM*METHODS.horizontal.costMult*siteCost(nb1);
       const bb=G.budget; drillBlock(nb1.id,'horizontal','standard',null); o[tag+'_satCost']=bb-G.budget; o[tag+'_plainCost']=plain; const dr=G.drilling.find(x=>x.blockId===nb1.id); o[tag+'_satRigWait']=dr ? dr.rigWait : -1; o[tag+'_drRig']=!!(dr && dr.rig);
-      nb1.trueProbability=1; for(let i=0;i<40 && !nb1.well;i++) monthTick();
+      nb1.trueProbability=1; nb1.charged=true; for(let i=0;i<40 && !nb1.well;i++) monthTick();
       o[tag+'_satWell']=!!nb1.well && nb1.well.rigId===rg.id;
       const e=wellEconomicsRaw(nb1.well); o[tag+'_satFixed']=e.opex>=0 ? (nb1.well.offshore ? e.opex : null) : null; o[tag+'_fixedOp']=wellEconomicsRaw(nb1.well).fixedOp;
       const dw=wellEconomicsRaw(b.well).fixedOp; o[tag+'_discFixed']=dw;

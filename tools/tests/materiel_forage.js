@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const path = require('path');
   // 2. le tirage du jeu utilise cette fiabilité, exactement
   await pg.click('#startBtn'); await pg.click('#labOptGo'); await pg.waitForTimeout(500);
   const g = await pg.evaluate(()=>{ setSpeed(0); G.budget = 1e9; G.labPick = null; const res=[]; const realRandom=Math.random;
-    const run = (equip, depth, x, bidx)=>{ const b=blocks.filter(z=>!z.inSalt&&!z.well&&!z.dryHole)[bidx]; b.topOfReservoir=depth; b.horizons.forEach(h=>{ if(h.role==='reservoir') h.top = depth; }); b.trueProbability=0.9;
+    const run = (equip, depth, x, bidx)=>{ const b=blocks.filter(z=>!z.inSalt&&!z.well&&!z.dryHole)[bidx]; b.topOfReservoir=depth; b.horizons.forEach(h=>{ if(h.role==='reservoir') h.top = depth; }); b.trueProbability=0.9; b.charged=true;   // V5.285 : la présence d'huile est lue sur b.charged, plus tirée ici
       const q=[0.0001, x]; const realSR = window.SR; window.SR = ()=> (()=> q.length ? q.shift() : realRandom());
       try { resolveDrilling({blockId:b.id, method:'vertical', equip, depth, cost:1e6, cf:1, startMonth:0, endMonth:0}); } finally { window.SR = realSR; }
       return { well: !!b.well, dry: !!b.dryHole, tech: b.dryHoleInfo && b.dryHoleInfo.techFail, detail: b.dryHoleInfo && b.dryHoleInfo.techDetail }; };

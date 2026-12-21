@@ -13,7 +13,7 @@ const { chromium } = require('playwright'); const path = require('path');
     document.getElementById('miniGamesModal').style.display='none';
     // partie : un puits sec par couverture
     menuConfig.mode='expert'; menuConfig.gridSize=12; document.getElementById('geoSeed').value='11'; menuConfig.seed='11'; labOptLaunch(); await new Promise(r=>setTimeout(r,500)); setSpeed(0);
-    G.mgHint = null; const b = blocks.find(x=>!x.isOffshore); b.trueProbability = 0; b.sealFactor = 0.01; b.trapFactor = 0.9; b.resFactor = 0.9; b.srcFactor = 0.9; b.studyLevel = 1; G.budget = 1e9;
+    G.mgHint = null; const b = blocks.find(x=>!x.isOffshore); b.trueProbability = 0; b.charged = false; b.sealFactor = 0.01; b.trapFactor = 0.9; b.resFactor = 0.9; b.srcFactor = 0.9; b.studyLevel = 1; G.budget = 1e9;
     drillBlock(b.id, 'vertical', Object.keys(EQUIPMENT)[Object.keys(EQUIPMENT).length-1]); const d = G.drilling.find(x=>x.blockId===b.id); if(d) resolveDrilling(d);
     o.hint = G.mgHint ? { key:G.mgHint.key, x:G.mgHint.x } : null; o.dry = !!b.dryHole;
     document.getElementById('miniGamesModal').style.display='flex'; quickRefresh(); o.next = document.getElementById('mgNext').textContent;

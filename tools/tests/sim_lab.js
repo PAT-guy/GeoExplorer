@@ -51,7 +51,7 @@ const LABO = 'file://' + require('path').resolve(__dirname, '../../index.html');
       if(typeof ADV!=='undefined') ADV.drillCostMult = drillMult ? +drillMult : 1;
       METHODS.vertical.prodMult = prodMult ? +prodMult : 1;
       _doStartGame(); setSpeed(0);
-      if(EX.probMult) blocks.forEach(b=>{ b.trueProbability = Math.min(0.92, b.trueProbability*EX.probMult); });
+      if(EX.probMult) blocks.forEach(b=>{ b.trueProbability = Math.min(0.92, b.trueProbability*EX.probMult); b.charged = makeRng(seedToInt(G.seedNum+'|charge|'+b.id))() < b.trueProbability; });   // V5.285 : la charge est refixée avec la probabilité relevée, même formule qu'à la génération
       if(EX.price) G.price = EX.price;
       const resIdx = STRAT.findIndex(l=>l.role==='reservoir' && !l.upperSys);
       const acc = strat.startsWith('guide') ? (/^guide\d+$/.test(strat) ? +strat.slice(5)/100 : 1) : strat==='sismB' ? 1 : strat.startsWith('sism') ? +strat.slice(4)/100 : strat==='oracle' ? 1 : 0;
