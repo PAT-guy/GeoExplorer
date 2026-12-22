@@ -1324,7 +1324,7 @@ body.mobile-layout:not([data-mscreen="map"]) #guideBar{display:none;}
    elle n'apparaît que pour les outils qui demandent deux clics ; le pourcentage de zoom disparaît (les boutons suffisent) ; la carte d'étape et les barres sont resserrées ; la grille peut défiler sous le bouton calculatrice. */
 input[type="checkbox"]{accent-color:var(--ink);}
 body.mobile-layout #toolLabel.idle, body.mobile-layout #zoomLbl{display:none;}
-body.mobile-layout #operationsButton{display:none;}   /* l'en-tête est déjà à son budget de largeur sur téléphone (tactile_mobile, carte_mobile_compacte) ; la vue Exploitation reste un outil de bureau pour l'instant */
+body.mobile-layout #operationsButton,body.mobile-layout #gisementsOpsBtn{display:none;}   /* l'en-tête est déjà à son budget de largeur sur téléphone (tactile_mobile, carte_mobile_compacte) ; la vue Exploitation reste un outil de bureau pour l'instant */
 body.mobile-layout .map-toolbar{padding:6px 12px; gap:6px 8px;}
 body.mobile-layout #guideBar{padding:8px 12px; gap:6px; margin:6px 12px 0;}
 body.mobile-layout .guide-mini{min-height:28px;}
@@ -8206,7 +8206,8 @@ function renderGisementsPanel(){
   const waterCard = (!G.simple && producing.some(w=>w.wp)) ? waterCardHtml() + (producing.some(w=>w.fp) ? fluidCardHtml() : '') + infraCardHtml() : '';
   const statusLabel = {producing:'● Producteur', closed:TR('🔧 Fermé','🔧 Closed'), depleted:TR('✕ Épuisé','✕ Depleted'), blowout:'💥 Blowout'};
   const statusColor = {producing:'var(--green)', closed:'var(--muted)', depleted:'var(--muted)', blowout:'var(--red)'};
-  let html = waterCard + `<div class="ps-section" style="margin-top:${waterCard?'14px':'0'};">${TR(`${TR(`Gisements (`,`Fields (`)}`,`Fields (`)}${wells.length}${TR(`${TR(` puits, `,` wells, `)}`,` wells, `)}${producing.length}${TR(`${TR(` actifs)`,` active)`)}`,` active)`)}</div>`;
+  const opsBtn = (typeof operationsView!=='undefined' && operationsView) ? `<button type="button" id="gisementsOpsBtn" class="btn" style="padding:2px 10px;font-size:12px;text-transform:none;letter-spacing:normal;font-weight:500;" onclick="operationsView.open()">${TR('🏗 Exploitation','🏗 Operations')}</button>` : '';
+  let html = waterCard + `<div class="ps-section" style="margin-top:${waterCard?'14px':'0'};display:flex;justify-content:space-between;align-items:center;gap:8px;"><span>${TR(`${TR(`Gisements (`,`Fields (`)}`,`Fields (`)}${wells.length}${TR(`${TR(` puits, `,` wells, `)}`,` wells, `)}${producing.length}${TR(`${TR(` actifs)`,` active)`)}`,` active)`)}</span>${opsBtn}</div>`;
   wells.slice().sort((a,z)=>(z.status==='producing')-(a.status==='producing')).forEach(w=>{
     const b = blocks[w.blockId];
     if(!b) return;
