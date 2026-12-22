@@ -1091,7 +1091,7 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 #alertTitle{font-size:16px;font-weight:bold;letter-spacing:1px;margin-bottom:8px;color:var(--red);}
 #alertMsg{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:16px;}
 #drillRevealBox{background:var(--panel);border:1px solid var(--line);padding:28px;max-width:420px;width:100%;text-align:center;border-radius:12px;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;}
-#drillRevealBox #drillRevealCloseBtn,#drillRevealBox #drillRevealSkipBtn{position:sticky;bottom:0;background:var(--panel);margin-top:12px;padding-top:10px;}
+#drillRevealBox #drillRevealCloseBtn,#drillRevealBox #drillRevealSkipBtn{position:sticky;bottom:-28px;width:calc(100% + 56px);margin:12px -28px -28px;padding:14px 28px;background:var(--panel);border:0;border-top:1px solid var(--line);border-radius:0;}
 #drillRevealIcon{font-size:42px;margin-bottom:10px;transition:transform .15s;}
 #drillRevealIcon.pulse{animation:drillPulse 0.6s ease-in-out infinite;}
 @keyframes drillPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.15);}}
@@ -10817,7 +10817,7 @@ function secSmoothPath(pts, faultPx){
   const n = pts.length; let d = '';
   const f = v => v.toFixed(1);
   // V5.117 : dans l'intervalle d'une faille détectée, toutes les limites sont coupées par le plan, même celles dont le saut est petit (sinon : triangles vides entre une limite coupée et une limite lissée)
-  const spanOf = (a,b) => SEC_FAULT_SPANS.find(sp => (Math.abs(a.x-sp[0]) < 1.5 && Math.abs(b.x-sp[1]) < 1.5) || (Math.abs(a.x-sp[1]) < 1.5 && Math.abs(b.x-sp[0]) < 1.5));
+  const spanOf = (a,b) => SEC_FAULT_SPANS.find(sp => !(sp[7] !== undefined && Math.min(a.y, b.y) >= sp[7] - 0.5) /* sous le décollement : la couche n'est plus coupée */ && ((Math.abs(a.x-sp[0]) < 1.5 && Math.abs(b.x-sp[1]) < 1.5) || (Math.abs(a.x-sp[1]) < 1.5 && Math.abs(b.x-sp[0]) < 1.5)));
   const isFault = (a,b) => (Math.abs(b.y-a.y) > faultPx && !(a.tr || b.tr)) || !!spanOf(a,b);   // V5.263 : les points d'un biseau de changement de faciès (tr) se raccordent en courbe : la flexure en S les dessinait en marches d'escalier
   for(let i=0;i<n-1;i++){
     const p0 = pts[i], p1 = pts[i+1];
@@ -11391,17 +11391,24 @@ function labSeismicImage(dispData, dMin, dMax){
     // colonne couverte seulement entre deux blocs consécutifs ayant des données
     let cov = false; for(let k=0;k<idx.length-1;k++){ if(idx[k+1]===idx[k]+1 && t>=ts[k]-1e-9 && t<=ts[k+1]+1e-9) cov = true; }
     if(!cov) continue; has[c] = 1;
-    // couches de la colonne
+    // couches de la colonne. Dans l'intervalle d'une faille détectée, chaque compartiment garde ses réflecteurs à plat jusqu'au plan (même géométrie que les horizons) : l'interpolation continue les faisait passer en rampe à travers la faille.
+    // Sous le décollement (faille amortie dans le sel), les réflecteurs restent continus.
     const near = (()=>{ let k=0; while(k<ts.length-1 && t>(ts[k]+ts[k+1])/2) k++; return k; })();
-    const layers = [];
+    const kf = ts.findIndex((v,k)=>k<ts.length-1 && idx[k+1]===idx[k]+1 && t>=v && t<=ts[k+1]), fsp = kf >= 0 ? SEC_FAULT_SPANS.find(sp=>sp[5]===idx[kf]) : null;
+    const yPx = z => SEC_FAULT_Y0 + clamp((z-dMin)/(dMax-dMin), 0, 1)*SEC_FAULT_PH, xPx = fsp ? fsp[0] + (fsp[1]-fsp[0])*(t-ts[kf])/(ts[kf+1]-ts[kf]) : 0;
+    const under = li => fsp[7] !== undefined && Math.min(yPx(tops[li][kf]), yPx(tops[li][kf+1])) >= fsp[7] - 0.5;
+    let mult = null;
+    (fsp ? [kf, kf+1, null] : [null]).forEach(side=>{
+    const ref = side ?? near, tc = side===null ? t : ts[side], layers = [];
+    const keep = L => !fsp || (side===null ? under(L.li) : !under(L.li) && (side===kf ? xPx <= secFaultPlaneX(fsp, yPx(L.top)) : xPx >= secFaultPlaneX(fsp, yPx(L.top))));
     for(let li=0; li<nL; li++){
-      const a = acou[li][near]; if(!a) continue;
-      const top = labInterp(tops[li].map((v,k)=>isNaN(v)?tops[li][near]:v), ts, t), base = labInterp(bases[li].map((v,k)=>isNaN(v)?bases[li][near]:v), ts, t);
+      const a = acou[li][ref]; if(!a) continue;
+      const top = labInterp(tops[li].map(v=>isNaN(v)?tops[li][ref]:v), ts, tc), base = labInterp(bases[li].map(v=>isNaN(v)?bases[li][ref]:v), ts, tc);
       if(base-top < 1) continue; layers.push({top, base, a, li});
     }
     layers.sort((p,q)=>p.top-q.top);
-    const sCol = sBlk.length ? labInterp(sBlk, ts, t) : 0; let mult = null;
-    for(let k=1;k<layers.length;k++){
+    const sCol = sBlk.length ? labInterp(sBlk, ts, tc) : 0;
+    for(let k=1;k<layers.length;k++){ if(!keep(layers[k])) continue;
       const A = layers[k-1].a, B = layers[k].a, z0 = layers[k].top, V = (A.v+B.v)/2;
       let R = (B.z-A.z)/(B.z+A.z);
       if(layers[k].li===resLi && sCol>0.001) R = R*(1+1.4*sCol) - 0.4*sCol; // tache brillante : l'impédance chute au toit du réservoir chargé
@@ -11410,6 +11417,7 @@ function labSeismicImage(dispData, dMin, dMax){
       const c0 = Math.round((z0-dMin)/dz);
       for(let j=Math.max(0,c0-half); j<=Math.min(nz-1,c0+half); j++){ const dzm = (j-c0)*dz; amp[c*nz+j] += R*ricker(2*dzm/V); }
     }
+    });
     if(LABOPT.real && mult && Math.abs(mult.R) > 0.10){ const zm = dMin + 2*(mult.z0 - dMin), Rm = -mult.R*Math.abs(mult.R)*2.2, V = mult.V;
       if(zm < dMax){ const half = Math.min(nz, Math.ceil(V/(2*f)*1.6/dz)), c0 = Math.round((zm-dMin)/dz); for(let j=Math.max(0,c0-half); j<=Math.min(nz-1,c0+half); j++){ const dzm = (j-c0)*dz; amp[c*nz+j] += Rm*ricker(2*dzm/V); } } }
   }
@@ -11713,7 +11721,7 @@ function renderSection(){
     // 230 m en une rampe étalée sur plusieurs blocs, et le trait rouge passait au travers de couches sans décalage. Les simples flancs de pli, que le test
     // ne retient pas, restent lissés (c'était l'effet « escalier » d'origine).
     const faultBetween = (a,b) => { if(idxs[b]-idxs[a] !== 1) return false; const i0 = idxs[a], i1 = idxs[b], d0 = dispData[i0], d1 = dispData[i1]; if(!d0.b || !d1.b) return false;
-      const ft = gsFaultTest(d0.b, d1.b, dispData[i0-1] && dispData[i0-1].b, dispData[i1+1] && dispData[i1+1].b); if(ft && ft.level){ SEC_FAULT_SPANS.push([xOf(d0.t), xOf(d1.t), ((secRefTop(d1) >= secRefTop(d0)) ? 1 : -1) * ((d0.b.faultRev || d1.b.faultRev) ? -1 : 1), d0.b.x, d1.b.x]); return true; } return false; };
+      const ft = gsFaultTest(d0.b, d1.b, dispData[i0-1] && dispData[i0-1].b, dispData[i1+1] && dispData[i1+1].b); if(ft && ft.level){ SEC_FAULT_SPANS.push([xOf(d0.t), xOf(d1.t), ((secRefTop(d1) >= secRefTop(d0)) ? 1 : -1) * ((d0.b.faultRev || d1.b.faultRev) ? -1 : 1), d0.b.x, d1.b.x, i0]); return true; } return false; };
     const brk = (a,b) => (idxs[b]-idxs[a] !== 1) || faultBetween(a,b); // trou de données ou faille
     for(let pass=0; pass<SEC_SHIFT_PASSES; pass++){
       shift = shift.map((v,k)=>{
@@ -11775,6 +11783,17 @@ function renderSection(){
       if(o.bd.b.inSalt) SEC_SALT_CAP.push({ di:o.di, iS:o.iS }); });
   }
   SEC_DISP = dispData;   // lu par les tests (rejet des couches profondes)
+  // Géométrie finale de chaque faille, relue sur les couches telles qu'elles sont dessinées (après les corrections du sel).
+  // Sens du plan : le compartiment abaissé était lu sur le seul réservoir principal ; quand celui-ci est plat, toutes les failles penchaient à droite. On prend la limite la plus décalée.
+  // Enracinement (sp[6], en px) : si le rejet s'amortit dans le sel, la faille s'arrête à la base du sel (décollement) au lieu de traverser des couches qu'elle ne décale pas.
+  SEC_FAULT_SPANS.forEach(sp=>{ const dl = dispData[sp[5]], dr = dispData[sp[5]+1]; if(!dl?.layers || !dr?.layers) return;
+    const n = Math.min(dl.layers.length, dr.layers.length), J = []; for(let k=1;k<n;k++) J.push(dr.layers[k].top - dl.layers[k].top);
+    const jm = J.reduce((m,j)=>Math.abs(j) > Math.abs(m) ? j : m, 0), ref = secRefTop(dr) - secRefTop(dl); if(Math.abs(jm) < 20) return;
+    const rv = (dl.b.faultRev || dr.b.faultRev) ? -1 : 1; if(Math.abs(ref) < 0.4*Math.abs(jm)) sp[2] = (jm > 0 ? 1 : -1)*rv;
+    let last = -1; J.forEach((j,k)=>{ if(Math.abs(j) >= 0.4*Math.abs(jm)) last = k + 1; });
+    const isSalt = d => (STRAT_PROVINCES[d.b.provinceIdx ?? 0] || STRAT)[last]?.mobileSalt;
+    if(last > 0 && last < n-1 && (isSalt(dl) || isSalt(dr))){ const bases = [dl, dr].map(d=>yOf(d.layers[last].top + d.layers[last].thickness)); sp[6] = (bases[0] + bases[1])/2; sp[7] = Math.min(...bases); }
+  });
   // V5.127 : fûts du profil, calculés avant le tracé des couches pour que leurs bandes viennent buter contre eux (même formule que le tracé du fût plus bas)
   SEC_STEMS = []; SEC_STEM_INS = 0; SEC_SALT_TOP = [];
   { const ds = SEC_SALT_CAP.map(c=>c.di).sort((u,v)=>u-v); let run = [];
@@ -11834,6 +11853,11 @@ function renderSection(){
   <clipPath id="sectionPlotClip"><rect x="${MARG.l}" y="${MARG.t}" width="${PW}" height="${PH}"/></clipPath>
   ${[0,1,2,3,-1].map(k=>{ const rs = []; dispData.forEach((d,i)=>{ if(labLv[i]!==k) return; const x = xOf(d.t); const xl = i>0 ? (x + xOf(dispData[i-1].t))/2 : MARG.l, xr = i<dispData.length-1 ? (x + xOf(dispData[i+1].t))/2 : MARG.l+PW; rs.push(`<rect x="${xl.toFixed(1)}" y="${MARG.t}" width="${(xr-xl).toFixed(1)}" height="${PH}"/>`); }); return `<clipPath id="labClip${k<0?'U':k}">${rs.join('')}</clipPath>`; }).join('')}
   </defs>`;
+  // De part et d'autre d'une faille, chaque roche s'arrête au plan : sans cette découpe, la roche d'un compartiment était peinte jusqu'au centre du bloc voisin, avec un contact vertical
+  const faultSpanAt = i => SEC_FAULT_SPANS.find(sp=>sp[5]===i);
+  const faultSides = dispData.map((_,i)=>faultSpanAt(i)).filter(Boolean);
+  if(faultSides.length) svg += `<defs>${faultSides.map(sp=>{ const xt = secFaultPlaneX(sp, MARG.t).toFixed(1), xb = secFaultPlaneX(sp, MARG.t+PH).toFixed(1), y0 = MARG.t, y1 = MARG.t+PH, side = x => `<path d="M${x},${y0} L${xt},${y0} L${xb},${y1} L${x},${y1} Z"/>`;
+    return `<clipPath id="secFaultL${sp[5]}">${side(0)}</clipPath><clipPath id="secFaultR${sp[5]}">${side(W)}</clipPath>`; }).join('')}</defs>`;
   svg += `<g clip-path="url(#sectionPlotClip)">`;
   if(LAB_ON){
     const url = labSeismicImage(dispData, dMin, dMax);
@@ -11891,8 +11915,8 @@ function renderSection(){
         const pts = []; // {x, yTop, yBase} : un point par bloc du groupe
         group.forEach(({bd})=>{
           const ly = bd.layers[li];
-          // Exclure les couches sans épaisseur réelle ou hors de la zone visible
-          if(!ly || ly.thickness < 2 || ly.top > dMax || ly.top + ly.thickness < dMin) return;
+          // Une couche hors du cadre garde son point, ramené au bord par yOf : le supprimer faisait commencer la bande au bloc suivant, à la verticale, et laissait un trou blanc entre les deux blocs
+          if(!ly || (ly.thickness < 2 && !group.some(g=>g.bd.layers[li]?.thickness >= 2))) return;   // un pincement au milieu de la bande garde aussi son point
           pts.push({ x: xOf(bd.t), yTop: yOf(ly.top), yBase: yOf(Math.min(ly.top+ly.thickness, dMax)) });
         });
         if(!pts.length){ group=[]; return; }
@@ -11951,8 +11975,9 @@ function renderSection(){
             // sous la couronne, les couches passent d'un contact à l'autre en drapant le fût (au lieu de garder la bosse brute du bloc salifère)
             const cl = pts.find(q=>Math.abs(q.x - xl) < 0.6), cr2 = pts.find(q=>Math.abs(q.x - xr) < 0.6);
             // fût à cheval sur le bord de la coupe : un seul contact existe, les points restés dans le fût prennent sa valeur (sinon marche brutale entre le bord et le contact)
-            if(!cl && cr2 && cr2.yBase > st.yCr - 6) pts.forEach(q=>{ if(q.x < xr - 0.6){ q.yTop = cr2.yTop; q.yBase = cr2.yBase; } });
-            if(!cr2 && cl && cl.yBase > st.yCr - 6) pts.forEach(q=>{ if(q.x > xl + 0.6){ q.yTop = cl.yTop; q.yBase = cl.yBase; } });
+            const saltBase = li === SEC_STEM_IS;   // base du sel : jamais déplacée. La règle ne vaut que si le fût touche le bord : avec une faille à côté du fût, le contact manque aussi, et des blocs entiers étaient aplatis (trou blanc)
+            if(!cl && cr2 && !pts.some(q=>q.x < xl - 0.6) && cr2.yBase > st.yCr - 6) pts.forEach(q=>{ if(q.x < xr - 0.6){ q.yTop = cr2.yTop; if(!saltBase) q.yBase = cr2.yBase; } });
+            if(!cr2 && cl && !pts.some(q=>q.x > xr + 0.6) && cl.yBase > st.yCr - 6) pts.forEach(q=>{ if(q.x > xl + 0.6){ q.yTop = cl.yTop; if(!saltBase) q.yBase = cl.yBase; } });
             // V5.129 : critère par limite (et non par couche) : la base d'une couche et le toit de la suivante sont la même limite, ils doivent être lissés ou laissés bruts ensemble (sinon : lentille vide sous la couverture)
             if(cl && cr2 && cl !== cr2 && cl.yBase > st.yCr - 6){ pts.forEach(q=>{ if(q.x > xl + 0.6 && q.x < xr - 0.6){ const f = (q.x - xl)/(xr - xl); if(cl.yTop > st.yCr - 6) q.yTop = cl.yTop + (cr2.yTop - cl.yTop)*f; q.yBase = cl.yBase + (cr2.yBase - cl.yBase)*f; } }); }
           });
@@ -11986,7 +12011,10 @@ function renderSection(){
         const avgConf = group.reduce((s,{bd})=>s+(bd.layers[li]?.confidence??0),0)/group.length;
         const opacity = (!LAB_ON && SEC_STEMS.length && li === SEC_STEM_IS) ? 1 : 0.4 + avgConf*0.5; // plus opaque = plus certain ; V5.130 : la couche de sel et le fût ne font qu'un corps (même remplissage opaque)
         const col = refLayer.col || '#555';
-        const polyStr = `<path d="${dPoly}" fill="${col}" fill-opacity="${opacity.toFixed(2)}" stroke="var(--sec-ink-edge)" stroke-width=".4" stroke-linejoin="round" data-li="${li}" data-prof='${JSON.stringify(group.filter(({bd})=>bd.layers[li]).map(({bd})=>[+bd.t.toFixed(4), Math.round(bd.layers[li].top), Math.round(bd.layers[li].top+bd.layers[li].thickness)]))}' class="sec-layer-poly" data-layer-name="${(refLayer.name||'').replace(/"/g,'&quot;')}" onclick="labPickAt(event)" style="cursor:pointer;"/>` + figOverlay(refLayer, dPoly, 0.5 + avgConf*0.45);
+        let polyStr = `<path d="${dPoly}" fill="${col}" fill-opacity="${opacity.toFixed(2)}" stroke="var(--sec-ink-edge)" stroke-width=".4" stroke-linejoin="round" data-li="${li}" data-prof='${JSON.stringify(group.filter(({bd})=>bd.layers[li]).map(({bd})=>[+bd.t.toFixed(4), Math.round(bd.layers[li].top), Math.round(bd.layers[li].top+bd.layers[li].thickness)]))}' class="sec-layer-poly" data-layer-name="${(refLayer.name||'').replace(/"/g,'&quot;')}" onclick="labPickAt(event)" style="cursor:pointer;"/>` + figOverlay(refLayer, dPoly, 0.5 + avgConf*0.45);
+        const cutL = firstIdx > 0 && faultSpanAt(firstIdx-1), cutR = faultSpanAt(lastIdx);
+        if(cutL) polyStr = `<g clip-path="url(#secFaultR${cutL[5]})">${polyStr}</g>`;
+        if(cutR) polyStr = `<g clip-path="url(#secFaultL${cutR[5]})">${polyStr}</g>`;
         if(LAB_ON){ [0,1,2,3].forEach(k=>{ svg += `<g clip-path="url(#labClip${k})" opacity="${[1,.82,.62,.46][k]}">${polyStr}</g>`; }); }
         else svg += polyStr;
         // Ligne de toit : plus marquée pour réservoir et roche-mère
@@ -12125,8 +12153,8 @@ function renderSection(){
         const conf = ft.level==='probable' ? 0.9 : 0.5, dash = ft.level==='possible' ? 'stroke-dasharray="5,3"' : '';
         const throwEst = Math.round(ft.jump);
         const fsp = SEC_FAULT_SPANS.find(sp => Math.abs(sp[0]-xOf(prev.t)) < 1.5 && Math.abs(sp[1]-xOf(bd.t)) < 1.5);
-        const xTop = fsp ? secFaultPlaneX(fsp, MARG.t) : x, xBot = fsp ? secFaultPlaneX(fsp, MARG.t+PH) : x;
-        svg += `<line x1="${xTop.toFixed(1)}" y1="${MARG.t}" x2="${xBot.toFixed(1)}" y2="${MARG.t+PH}"
+        const xTop = fsp ? secFaultPlaneX(fsp, MARG.t) : x, yEnd = fsp?.[6] ?? MARG.t+PH, xBot = fsp ? secFaultPlaneX(fsp, yEnd) : x;
+        svg += `<line x1="${xTop.toFixed(1)}" y1="${MARG.t}" x2="${xBot.toFixed(1)}" y2="${yEnd.toFixed(1)}"
           stroke="var(--red)" stroke-width="2" ${dash} opacity=".85"/>`;
         // Le label reste hors des bandes de lithologie, dans une bande dédiée
         // juste au-dessus du profil, pour ne jamais chevaucher un nom de
