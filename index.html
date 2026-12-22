@@ -18482,7 +18482,11 @@ details.fold > summary::-webkit-details-marker{ display:none; }
         const L2 = { 1:[left,bot], 2:[bot,right], 3:[left,right], 4:[top,right], 5:[top,right,left,bot], 6:[top,bot], 7:[top,left], 8:[top,left], 9:[top,bot], 10:[top,left,bot,right], 11:[top,right], 12:[left,right], 13:[bot,right], 14:[left,bot] }[code];
         for(let k=0;k<L2.length;k+=2) p += `M${px(L2[k][0]).toFixed(1)},${py(L2[k][1]).toFixed(1)}L${px(L2[k+1][0]).toFixed(1)},${py(L2[k+1][1]).toFixed(1)}`; }
       return p ? `<path d="${p}" fill="none" stroke="${col}" stroke-width="${wd}" pointer-events="none"/>` : ''; };
-    M.levels.forEach((L,k)=>{ s += seg(L, 'var(--text)', (L/M.ci)%5===0 ? 1.1 : 0.5).replace('/>','opacity="0.7"/>'); });
+    const Q = cellCorners(M); M.levels.forEach(L=>{ let p = ''; for(let j=0;j<M.NY-1;j++) for(let i=0;i<M.NX-1;i++){ const c = cellContour(M, i, j, Q[j][i], L); for(let k=0;k<c.length;k++) p += `${k%2?'L':'M'}${px(c[k][0]).toFixed(1)},${py(c[k][1]).toFixed(1)}`; }
+      if(p) s += `<path d="${p}" fill="none" stroke="var(--text)" stroke-width="${(L/M.ci)%5===0 ? 1.1 : 0.5}" opacity="0.7" pointer-events="none"/>`; });
+    // V5.294 : failles détectées, trait plein si probable, tireté si seulement possible
+    { const F = faultsOf(M), tr = (i,j,ax,dash) => { const x = M.rect.x0+i, y = M.rect.y0+j; s += `<path class="z3d-fault" d="${ax==='r' ? `M${px(x+0.5)},${py(y-0.5)}V${py(y+0.5)}` : `M${px(x-0.5)},${py(y+0.5)}H${px(x+0.5)}`}" fill="none" stroke="${FAULT_COL}" stroke-width="3" stroke-linecap="round"${dash?' stroke-dasharray="5 6"':''} pointer-events="none"/>`; };
+      for(let j=0;j<M.h;j++) for(let i=0;i<M.w;i++){ if(F.fr[j][i]) tr(i,j,'r'); if(F.fb[j][i]) tr(i,j,'b'); } F.poss.forEach(o=>tr(o[0],o[1],o[2],true)); }
     M.closures.forEach(c=>{ s += seg(c.spill, '#1f7a46', 1.8); const x = px(c.crest.x), y = py(c.crest.y); s += `<polygon points="${x},${y-7} ${x+2},${y-2} ${x+7},${y-2} ${x+3},${y+1} ${x+5},${y+7} ${x},${y+3} ${x-5},${y+7} ${x-3},${y+1} ${x-7},${y-2} ${x-2},${y-2}" fill="#1f7a46" stroke="var(--bg)" stroke-width="0.8" pointer-events="none"/>`; });
     if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1) s += `<rect x="${px(b.x-0.5).toFixed(1)}" y="${py(b.y-0.5).toFixed(1)}" width="${CS}" height="${CS}" fill="none" stroke="var(--text)" stroke-width="2.2" pointer-events="none"/>`; }
     $('z3dMap').outerHTML = s + `</g></svg>`;
@@ -18535,15 +18539,52 @@ details.fold > summary::-webkit-details-marker{ display:none; }
 
   // ── Rendu : modèle 3D (canvas, projection oblique, peintre) ──
   function project(M, X, Y, Zz, W, H){
-    const a = Zs.az*Math.PI/180, el = Zs.el*Math.PI/180, cx = (M.rect.x0+M.rect.x1)/2, cy = (M.rect.y0+M.rect.y1)/2, x = X-cx, y = Y-cy;
+    const a = Zs.az*Math.PI/180, el = Zs.el*Math.PI/180, cx = (M.rect.x0+M.rect.x1)/2, cy = (M.rect.y0+M.rect.y1)/2, x = X-cx, y = cy-Y;   // y croît vers le sud sur la carte : on le retourne, sinon la vue est l'image miroir de la carte
     const xr = x*Math.cos(a) - y*Math.sin(a), yr = x*Math.sin(a) + y*Math.cos(a), S = Math.min(W,H)/(Math.max(M.w,M.h)*1.25)*Zs.zoom;
     return { sx: W/2 + xr*S, sy: H/2 + (-(Zz*Math.cos(el) + yr*Math.sin(el)))*S*1 , d: yr*Math.cos(el) - Zz*Math.sin(el), S };
+  }
+  // V5.294 : FAILLES. Entre deux blocs séparés par une faille « probable » (gsFaultEdges, donc déjà détectée par le joueur), la surface fait une marche à la limite des blocs au lieu d'une rampe d'un bloc de large.
+  // Une faille seulement « possible » garde la rampe : rien ne permet encore de trancher. À l'extrémité d'une faille, le rejet s'amortit jusqu'au centre du bloc suivant.
+  function faultsOf(M){
+    if(M.flt) return M.flt; const FE = gsFaultEdges(), r = M.rect, fr = [], fb = [], poss = []; let n = 0;
+    for(let j=0;j<M.h;j++){ fr.push([]); fb.push([]); for(let i=0;i<M.w;i++){ const b = byXY(r.x0+i, r.y0+j), a = b && i<M.w-1 && FE.right[b.id], c = b && j<M.h-1 && FE.bottom[b.id];
+      fr[j][i] = !!a && a.level==='probable'; fb[j][i] = !!c && c.level==='probable'; n += fr[j][i] + fb[j][i]; if(a && !fr[j][i]) poss.push([i,j,'r']); if(c && !fb[j][i]) poss.push([i,j,'b']); } }
+    return M.flt = { fr, fb, poss, n };
+  }
+  // poids des quatre centres de blocs (NO, NE, SE, SO) au point (fu,fv) : bilinéaires sans faille. Deux failles ou plus séparent les quatre blocs en compartiments, et chaque point ne suit que les blocs du sien.
+  // Une seule faille s'arrête au milieu des quatre blocs : son rejet s'amortit du bord vers l'autre côté.
+  function faultW(M, i, j, fu, fv){
+    const F = faultsOf(M), bil = (u,v) => [(1-u)*(1-v), u*(1-v), u*v, (1-u)*v]; if(!F.n) return bil(fu, fv);
+    const j1 = Math.min(M.h-1, j+1), i1 = Math.min(M.w-1, i+1), su = fu<0.5 ? 0 : 1, sv = fv<0.5 ? 0 : 1, f = [F.fr[j][i], F.fb[j][i1], F.fr[j1][i], F.fb[j][i]], n = f[0]+f[1]+f[2]+f[3];   // f[k] : faille entre le coin k et le coin k+1
+    if(!n) return bil(fu, fv);
+    if(n===1) return bil((f[0]?su:fu)*(1-fv) + (f[2]?su:fu)*fv, (f[3]?sv:fv)*(1-fu) + (f[1]?sv:fv)*fu);
+    const q = sv ? (su?2:3) : (su?1:0), g = [q]; for(let k=q; !f[k] && g.length<4; k=(k+1)%4) g.push((k+1)%4); for(let k=(q+3)%4; !f[k] && g.length<4; k=(k+3)%4) g.push(k);
+    const w = [0,0,0,0]; if(g.length===1){ w[q] = 1; return w; }
+    if(g.length===2){ const o = g[1], hor = (q===0&&o===1)||(q===1&&o===0)||(q===2&&o===3)||(q===3&&o===2), t = hor ? (su ? 1-fu : fu) : (sv ? 1-fv : fv); w[o] = t; w[q] = 1-t; return w; }
+    // trois blocs du même côté : plan passant par eux, le quatrième est isolé
+    const m = [0,1,2,3].find(k=>!g.includes(k)), c = (m+2)%4, tu = (c===0||c===3) ? fu : 1-fu, tv = c<2 ? fv : 1-fv, h = c<2 ? 1-c : 5-c, v = 3-c; w[c] = 1-tu-tv; w[h] = tu; w[v] = tv; return w;
+  }
+  const inward = (v, m) => v + (m-v)*1e-3;   // coin lu juste à l'intérieur de sa maille : de part et d'autre d'une faille, chaque maille garde la profondeur de son bloc
+  // profondeurs des quatre coins de chaque maille (NO, NE, SE, SO)
+  function cellCorners(M){
+    if(M.Q) return M.Q; const r = M.rect, cl = (v,c) => Math.max(0, Math.min(c, v));
+    const at = (x,y) => { const u = cl(x-r.x0, M.w-1), v = cl(y-r.y0, M.h-1), i = Math.min(Math.max(0,M.w-2), Math.floor(u)), j = Math.min(Math.max(0,M.h-2), Math.floor(v)), i1 = Math.min(M.w-1,i+1), j1 = Math.min(M.h-1,j+1), w = faultW(M, i, j, u-i, v-j);
+      return M.d[j][i]*w[0] + M.d[j][i1]*w[1] + M.d[j1][i1]*w[2] + M.d[j1][i]*w[3]; };
+    const Q = []; for(let j=0;j<M.NY-1;j++){ Q.push([]); for(let i=0;i<M.NX-1;i++){ const xa = M.gx(i), xb = M.gx(i+1), ya = M.gy(j), yb = M.gy(j+1), xm = (xa+xb)/2, ym = (ya+yb)/2;
+      Q[j].push([at(inward(xa,xm),inward(ya,ym)), at(inward(xb,xm),inward(ya,ym)), at(inward(xb,xm),inward(yb,ym)), at(inward(xa,xm),inward(yb,ym))]); } }
+    return M.Q = Q;
+  }
+  // segments de la courbe de niveau L dans la maille (i,j), coins q
+  function cellContour(M, i, j, q, L){
+    const a = q[0]-L, b = q[1]-L, c = q[2]-L, e = q[3]-L, code = (a>0?8:0)|(b>0?4:0)|(c>0?2:0)|(e>0?1:0); if(code===0||code===15) return [];
+    const lp = (u,v) => u/(u-v), top = [M.gx(i)+lp(a,b)/R, M.gy(j)], right = [M.gx(i+1), M.gy(j)+lp(b,c)/R], bot = [M.gx(i)+lp(e,c)/R, M.gy(j+1)], left = [M.gx(i), M.gy(j)+lp(a,e)/R];
+    return { 1:[left,bot], 2:[bot,right], 3:[left,right], 4:[top,right], 5:[top,right,left,bot], 6:[top,bot], 7:[top,left], 8:[top,left], 9:[top,bot], 10:[top,left,bot,right], 11:[top,right], 12:[left,right], 13:[bot,right], 14:[left,bot] }[code];
   }
   const zOf = (M, depth) => -(depth - M.mean)/300*Zs.ex*0.5;
   // V5.173 : rose du nord (le nord est en haut de la carte, y croissant vers le sud) : la flèche suit la rotation de la vue
   function drawNorth(){
     const cv = $('z3dCv'); if(!cv) return; const dpr = window.devicePixelRatio||1, W = cv.clientWidth, g = cv.getContext('2d'); if(!W) return; g.setTransform(dpr,0,0,dpr,0,0);
-    const a = Zs.az*Math.PI/180, el = Zs.el*Math.PI/180, dx = Math.sin(a), dy = Math.cos(a)*Math.sin(el);   // projection du vecteur nord (0,-1) : voir project()
+    const a = Zs.az*Math.PI/180, el = Zs.el*Math.PI/180, dx = -Math.sin(a), dy = -Math.cos(a)*Math.sin(el);   // projection du vecteur nord (0,-1) : voir project()
     const L = Math.hypot(dx, dy) || 1, ux = dx/L, uy = dy/L, k = Math.min(1, L*1.6 + 0.25);
     const cx = W - 40, cy = 44, R0 = 22, st = getComputedStyle(document.body), ink = (st.getPropertyValue('--text')||'#222').trim(), bg = (st.getPropertyValue('--panel')||'#fff').trim();
     g.save(); g.globalAlpha = 0.92; g.fillStyle = bg; g.strokeStyle = ink; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, R0+6, 0, Math.PI*2); g.fill(); g.stroke();
@@ -18554,33 +18595,35 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   }
   function draw3d(M){ draw3dBase(M); drawNorth(); }
   function drawVol(M){ drawVolBase(M); drawNorth(); }
+  const FAULT_RGB = [122,34,28], FAULT_COL = '#7a221c';
   function draw3dBase(M){
     const cv = $('z3dCv'), dpr = window.devicePixelRatio||1, W = cv.clientWidth, H = cv.clientHeight; if(!W||!H) return; cv.width = W*dpr; cv.height = H*dpr; const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
     g.fillStyle = getComputedStyle(document.body).getPropertyValue('--panel') || '#fff'; g.fillRect(0,0,W,H);
-    const quads = [], P = []; for(let j=0;j<M.NY;j++){ P.push([]); for(let i=0;i<M.NX;i++) P[j].push(project(M, M.gx(i), M.gy(j), zOf(M, M.Z[j][i]), W, H)); }
-    for(let j=0;j<M.NY-1;j++) for(let i=0;i<M.NX-1;i++){ const q = [P[j][i],P[j][i+1],P[j+1][i+1],P[j+1][i]], dm = (M.Z[j][i]+M.Z[j][i+1]+M.Z[j+1][i+1]+M.Z[j+1][i])/4;
+    const quads = [], Q = cellCorners(M), F = faultsOf(M), pj = (i,j,v) => project(M, M.gx(i), M.gy(j), zOf(M, v), W, H), PQ = Q.map((row,j)=>row.map((q,i)=>[pj(i,j,q[0]), pj(i+1,j,q[1]), pj(i+1,j+1,q[2]), pj(i,j+1,q[3])]));
+    for(let j=0;j<M.NY-1;j++) for(let i=0;i<M.NX-1;i++){ const q = PQ[j][i], zq = Q[j][i], dm = (zq[0]+zq[1]+zq[2]+zq[3])/4;
       // V5.174 : éclairage de Lambert, lumière venue du nord-ouest et d'en haut ; la pente est calculée sur la hauteur de scène (profondeur exagérée), donc elle suit le curseur de relief
-      const hz = (jj,ii) => zOf(M, M.Z[jj][ii]), sx = ((hz(j,i+1)+hz(j+1,i+1))-(hz(j,i)+hz(j+1,i)))/2*R, sy = ((hz(j+1,i)+hz(j+1,i+1))-(hz(j,i)+hz(j,i+1)))/2*R, nl = Math.hypot(sx, sy, 1),
+      const hz = zq.map(v=>zOf(M, v)), sx = ((hz[1]+hz[2])-(hz[0]+hz[3]))/2*R, sy = ((hz[3]+hz[2])-(hz[0]+hz[1]))/2*R, nl = Math.hypot(sx, sy, 1),
         lam = (-sx*(-0.55) + -sy*(-0.45) + 0.70)/nl, shade = Math.max(0.58, Math.min(1.22, 0.62 + 0.62*lam));
-      quads.push({ q, dist:(q[0].d+q[1].d+q[2].d+q[3].d)/4, dm, shade, cl:M.cid[j*M.NX+i] }); }
+      quads.push({ q, dist:(q[0].d+q[1].d+q[2].d+q[3].d)/4, dm, shade, i, j, cl:M.cid[j*M.NX+i] }); }
+    // plan de faille : la marche entre les deux compartiments, d'une seule teinte
+    const wall = q => quads.push({ q, dist:(q[0].d+q[1].d+q[2].d+q[3].d)/4, fault:true });
+    if(F.n) for(let j=0;j<M.NY-1;j++) for(let i=0;i<M.NX-1;i++){ const q = Q[j][i];
+      if((i+1)%R===0 && i<M.NX-2){ const n = Q[j][i+1]; if(Math.abs(q[1]-n[0])+Math.abs(q[2]-n[3])>1) wall([PQ[j][i][1], PQ[j][i][2], PQ[j][i+1][3], PQ[j][i+1][0]]); }
+      if((j+1)%R===0 && j<M.NY-2){ const n = Q[j+1][i]; if(Math.abs(q[3]-n[0])+Math.abs(q[2]-n[1])>1) wall([PQ[j][i][3], PQ[j][i][2], PQ[j+1][i][1], PQ[j+1][i][0]]); } }
     quads.sort((a,b)=>b.dist-a.dist);
-    quads.forEach(o=>{ let c = cmap(M.relief>0 ? (o.dm-M.mn)/M.relief : 0.5).map(v=>Math.max(0,Math.min(255,v*o.shade)));
+    quads.forEach(o=>{ let c = o.fault ? FAULT_RGB : cmap(M.relief>0 ? (o.dm-M.mn)/M.relief : 0.5).map(v=>Math.max(0,Math.min(255,v*o.shade)));
       if(o.cl) c = [c[0]*0.55+46*0.45, c[1]*0.55+158*0.45, c[2]*0.55+91*0.45]; g.fillStyle = rgb(c.map(Math.round)); g.strokeStyle = g.fillStyle; g.lineWidth = 0.6;
-      g.beginPath(); g.moveTo(o.q[0].sx,o.q[0].sy); for(let k=1;k<4;k++) g.lineTo(o.q[k].sx,o.q[k].sy); g.closePath(); g.fill(); g.stroke(); });
-    // limites de blocs (lignes tous les R sous-pas) et bloc sélectionné
-    g.strokeStyle = 'rgba(30,30,30,0.5)'; g.lineWidth = 0.8;
-    for(let j=0;j<M.NY;j+=R){ g.beginPath(); for(let i=0;i<M.NX;i++){ const p = P[j][i]; i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); } g.stroke(); }
-    for(let i=0;i<M.NX;i+=R){ g.beginPath(); for(let j=0;j<M.NY;j++){ const p = P[j][i]; j?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); } g.stroke(); }
-    if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1){ const i0 = (b.x-M.rect.x0)*R, j0 = (b.y-M.rect.y0)*R; g.strokeStyle = '#111'; g.lineWidth = 2.6; g.beginPath(); const ring = []; for(let k=0;k<=R;k++) ring.push(P[j0][i0+k]); for(let k=1;k<=R;k++) ring.push(P[j0+k][i0+R]); for(let k=R-1;k>=0;k--) ring.push(P[j0+R][i0+k]); for(let k=R-1;k>=1;k--) ring.push(P[j0+k][i0]); ring.forEach((p,n)=>n?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy)); g.closePath(); g.stroke(); } }
+      g.beginPath(); g.moveTo(o.q[0].sx,o.q[0].sy); for(let k=1;k<4;k++) g.lineTo(o.q[k].sx,o.q[k].sy); g.closePath(); g.fill(); g.stroke();
+      if(o.fault) return; const { i, j, q } = o, ln = (p,r) => { g.moveTo(p.sx,p.sy); g.lineTo(r.sx,r.sy); };
+      // V5.174 : limites de blocs et courbes de niveau (une sur cinq plus épaisse) ; V5.294 : tracées avec leur maille, le relief de devant les cache
+      if(j%R===0 || i%R===0 || (j+1)%R===0 || (i+1)%R===0){ g.strokeStyle = 'rgba(30,30,30,0.35)'; g.lineWidth = 0.8; g.beginPath(); if(j%R===0) ln(q[0],q[1]); if(i%R===0) ln(q[0],q[3]); if((j+1)%R===0) ln(q[3],q[2]); if((i+1)%R===0) ln(q[1],q[2]); g.stroke(); }
+      const zq = Q[j][i], lo = Math.min(...zq), hi = Math.max(...zq); M.levels.forEach(L=>{ if(L<lo || L>hi) return; const c = cellContour(M, i, j, zq, L), big = (L/M.ci)%5===0; if(!c.length) return;
+        g.strokeStyle = `rgba(25,20,15,${big ? 0.62 : 0.32})`; g.lineWidth = big ? 1.3 : 0.7; g.beginPath(); for(let k=0;k<c.length;k+=2) ln(project(M, c[k][0], c[k][1], zOf(M, L), W, H), project(M, c[k+1][0], c[k+1][1], zOf(M, L), W, H)); g.stroke(); }); });
+    // bloc sélectionné
+    if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1){ const i0 = (b.x-M.rect.x0)*R, j0 = (b.y-M.rect.y0)*R; g.strokeStyle = '#111'; g.lineWidth = 2.6; g.beginPath(); const ring = []; for(let k=0;k<R;k++) ring.push(PQ[j0][i0+k][0]); for(let k=0;k<R;k++) ring.push(PQ[j0+k][i0+R-1][1]); for(let k=R-1;k>=0;k--) ring.push(PQ[j0+R-1][i0+k][2]); for(let k=R-1;k>=0;k--) ring.push(PQ[j0+k][i0][3]); ring.forEach((p,n)=>n?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy)); g.closePath(); g.stroke(); } }
     M.closures.forEach(c=>{ const p = project(M, c.crest.x, c.crest.y, zOf(M, c.crest.depth), W, H); g.fillStyle = '#1f7a46'; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.arc(p.sx, p.sy-6, 5, 0, 7); g.fill(); g.stroke(); });
-    // V5.174 : courbes de niveau posées sur la surface (une sur cinq plus épaisse), puits, repères de coordonnées et échelle de relief
-    { const zs = L => zOf(M, L), pt = (x,y,L) => project(M, x, y, zs(L), W, H); g.lineCap = 'round';
-      M.levels.forEach(L=>{ g.strokeStyle = 'rgba(25,20,15,' + (((L/M.ci)%5===0) ? 0.62 : 0.32) + ')'; g.lineWidth = ((L/M.ci)%5===0) ? 1.3 : 0.7; g.beginPath();
-        for(let j=0;j<M.NY-1;j++) for(let i=0;i<M.NX-1;i++){ const a = M.Z[j][i]-L, b = M.Z[j][i+1]-L, c = M.Z[j+1][i+1]-L, e = M.Z[j+1][i]-L, code = (a>0?8:0)|(b>0?4:0)|(c>0?2:0)|(e>0?1:0); if(code===0||code===15) continue;
-          const lp = (u,v) => u/(u-v), top = [M.gx(i)+lp(a,b)/R, M.gy(j)], right = [M.gx(i+1), M.gy(j)+lp(b,c)/R], bot = [M.gx(i)+lp(e,c)/R, M.gy(j+1)], left = [M.gx(i), M.gy(j)+lp(a,e)/R];
-          const L2 = { 1:[left,bot], 2:[bot,right], 3:[left,right], 4:[top,right], 5:[top,right,left,bot], 6:[top,bot], 7:[top,left], 8:[top,left], 9:[top,bot], 10:[top,left,bot,right], 11:[top,right], 12:[left,right], 13:[bot,right], 14:[left,bot] }[code];
-          for(let q=0;q<L2.length;q+=2){ const p0 = pt(L2[q][0], L2[q][1], L), p1 = pt(L2[q+1][0], L2[q+1][1], L); g.moveTo(p0.sx,p0.sy); g.lineTo(p1.sx,p1.sy); } }
-        g.stroke(); });
+    // puits, repères de coordonnées et échelle de relief
+    { g.lineCap = 'round';
       // puits : mât planté dans la surface, vert s'il produit, rouge s'il est sec
       for(let y=M.rect.y0;y<=M.rect.y1;y++) for(let x=M.rect.x0;x<=M.rect.x1;x++){ const b = byXY(x,y); if(!b || !(b.well||b.dryHole)) continue; const d0 = depthOf(b) ?? M.samp(x,y), base = project(M, x, y, zOf(M, d0), W, H), len = Math.max(22, 0.55*base.S), top = { sx:base.sx, sy:base.sy-len };
         g.strokeStyle = '#111'; g.lineWidth = 3.2; g.beginPath(); g.moveTo(base.sx, base.sy); g.lineTo(top.sx, top.sy); g.stroke(); g.strokeStyle = b.well ? '#2e9e5b' : '#c0402a'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(base.sx, base.sy); g.lineTo(top.sx, top.sy); g.stroke();
@@ -18597,7 +18640,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       { const bx = W-26, by0 = 92, bh = Math.min(150, H-190), grad = g.createLinearGradient(0, by0, 0, by0+bh); for(let q=0;q<=4;q++) grad.addColorStop(q/4, rgb(cmap(q/4)));
         if(bh>50){ g.fillStyle = grad; g.fillRect(bx, by0, 12, bh); g.strokeStyle = 'rgba(40,32,24,0.7)'; g.lineWidth = 0.8; g.strokeRect(bx+0.5, by0+0.5, 11, bh-1);
           g.fillStyle = 'rgba(245,238,222,0.82)'; g.fillRect(bx-46, by0-3, 44, 14); g.fillRect(bx-46, by0+bh-11, 44, 14); g.fillStyle = 'rgba(40,32,24,0.9)'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(Math.round(M.mn)+' m', bx-4, by0+4); g.fillText(Math.round(M.mx)+' m', bx-4, by0+bh-4); } } }
-    M._P = P; M._W = W; M._H = H;
+    M._W = W; M._H = H;
   }
 
   // ── V5.83 : VOLUME PAR COUCHES. Bloc-diagramme de la zone : face supérieure (tranche horizontale à la profondeur du haut de la fenêtre) et parois verticales où chaque couche est empilée.
@@ -18627,9 +18670,12 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       L = L.map(l=>({ ...l }));
       // calage sur la sismique 3D : le toit du premier réservoir prend la profondeur estimée du bloc (sauf si un puits l'a mesurée)
       const e = b.estimate, ri = L.findIndex(l=>isMainRes(l));
-      let sh0 = 0, c0 = null;
-      if(src!=='puits' && e && e.depth!==undefined && ri>=0 && b.studies.some(q=>q.type==='seismic3d')){ const sh = e.depth - L[ri].top; sh0 = sh; c0 = L.map(l=>l.confidence); L.forEach(l=>{ l.top += sh; l.confidence = Math.max(l.confidence||0.2, 0.65); }); if(src==='colonne de référence') src = 'sismique 3D'; }
-      return { o, L, src, sh:sh0, c0 }; });
+      let sh0 = 0, c0 = null, top0 = false;
+      if(src!=='puits' && e && e.depth!==undefined && ri>=0 && b.studies.some(q=>q.type==='seismic3d')){ const sh = e.depth - L[ri].top; sh0 = sh; c0 = L.map(l=>l.confidence);
+        // V5.294 : comme dans le modèle géologique, la couche du haut monte jusqu'à la surface : c'est elle qui s'épaissit, au lieu de descendre toute la colonne et de laisser un vide au-dessus
+        top0 = ri>0 && L[0].thickness + sh > 0; if(top0) L[0].thickness += sh;
+        L.forEach((l,k)=>{ if(k || !top0) l.top += sh; l.confidence = Math.max(l.confidence||0.2, 0.65); }); if(src==='colonne de référence') src = 'sismique 3D'; }
+      return { o, L, src, sh:sh0, c0, top0 }; });
     const nL = Math.max(...per.map(p=>p.L.length));
     per.forEach(p=>{ while(p.L.length < nL){ const k = p.L.length, last = p.L[k-1], rl = ref[k] || ref[ref.length-1] || { thickness:80, col:'#777', role:'neutral', name:'' }; p.L.push({ top:last.top+last.thickness, thickness:rl.thickness, col:rl.col, role:rl.role, name:rl.name, confidence:Math.min(0.3, last.confidence||0.3) }); }
       for(let k=1;k<nL;k++){ const prev = p.L[k-1]; p.L[k].top = prev.top + Math.max(0, prev.thickness); } });
@@ -18640,7 +18686,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
       for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++) if(!Number.isFinite(T[k][j][i])){ T[k][j][i] = mean; C[k][j][i] = 0.1; } }
     // V5.92 : état « avant la sismique 3D » (toits non calés, confiance d'origine) pour animer la précision gagnée
     const T0 = T.map(a=>a.map(r=>Float64Array.from(r))), C0 = C.map(a=>a.map(r=>Float64Array.from(r))); let sharpN = 0;
-    per.forEach(p=>{ if(!p.c0) return; const i = p.o.x - r.x0, j = p.o.y - r.y0; sharpN++; p.L.forEach((l,k)=>{ T0[k][j][i] = l.top - p.sh; C0[k][j][i] = (p.c0[k] ?? l.confidence ?? 0.3) * (p.c0[k]===undefined ? 1 : 1); }); });
+    per.forEach(p=>{ if(!p.c0) return; const i = p.o.x - r.x0, j = p.o.y - r.y0; sharpN++; p.L.forEach((l,k)=>{ T0[k][j][i] = l.top - (p.top0 && !k ? 0 : p.sh); C0[k][j][i] = (p.c0[k] ?? l.confidence ?? 0.3) * (p.c0[k]===undefined ? 1 : 1); }); });
     const lastTh = Math.max(...per.map(p=>p.L[nL-1].thickness)), names = per[0].L.map(l=>({ name:l.name, col:l.col, role:l.role, upperSys:l.upperSys })), srcs = {}; per.forEach(p=>{ srcs[p.src] = (srcs[p.src]||0)+1; });
     const rts = per.map(p=>{ const q = p.L.find(l=>isMainRes(l)); return q ? q.top : null; }).filter(v=>v!==null), rtMin = rts.length ? Math.min(...rts) : 0, rtMax = rts.length ? Math.max(...rts) : 1500;
     const deepest = Math.max(...per.map(p=>p.L[nL-1].top + p.L[nL-1].thickness));
@@ -18659,8 +18705,8 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   }
   // toit de la couche k au point (x,y) en coordonnées de blocs : bilinéaire entre centres de blocs ; confiance et couleur du bloc le plus proche
   function volAt(M, V, k, x, y){
-    const r = M.rect, u = Math.max(0, Math.min(r.w-1, x-r.x0)), v = Math.max(0, Math.min(r.h-1, y-r.y0)), i = Math.min(Math.max(0,r.w-2), Math.floor(u)), j = Math.min(Math.max(0,r.h-2), Math.floor(v)), fu = r.w>1 ? u-i : 0, fv = r.h>1 ? v-j : 0, i1 = Math.min(r.w-1,i+1), j1 = Math.min(r.h-1,j+1);
-    const bil = (a) => a[j][i]*(1-fu)*(1-fv) + a[j][i1]*fu*(1-fv) + a[j1][i]*(1-fu)*fv + a[j1][i1]*fu*fv;
+    const r = M.rect, u = Math.max(0, Math.min(r.w-1, x-r.x0)), v = Math.max(0, Math.min(r.h-1, y-r.y0)), i = Math.min(Math.max(0,r.w-2), Math.floor(u)), j = Math.min(Math.max(0,r.h-2), Math.floor(v)), fu = r.w>1 ? u-i : 0, fv = r.h>1 ? v-j : 0, i1 = Math.min(r.w-1,i+1), j1 = Math.min(r.h-1,j+1), w = faultW(M, i, j, fu, fv);
+    const bil = (a) => a[j][i]*w[0] + a[j][i1]*w[1] + a[j1][i1]*w[2] + a[j1][i]*w[3];
     let top = bil(V.T[k]), conf = bil(V.C[k]); const sh = Zs.sharp;
     if(sh !== undefined && sh !== null && sh < 1 && V.T0){ top = bil(V.T0[k]) + (top - bil(V.T0[k]))*sh; conf = bil(V.C0[k]) + (conf - bil(V.C0[k]))*sh; }
     return { top, conf, col:V.COL[k][Math.round(v)][Math.round(u)] };
@@ -18669,8 +18715,8 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   function volGeom(M, V){
     const ex = Zs.ex/4, Hn = Math.max(M.w,M.h)*0.6*ex, span = Math.max(1, V.dBot-V.dTop), zD = d => Hn/2 - (Math.max(V.dTop, Math.min(V.dBot, d))-V.dTop)/span*Hn;
     const r = M.rect, X0 = r.x0-0.5, X1 = r.x1+0.5, Y0 = r.y0-0.5, Y1 = r.y1+0.5, c = Zs.cut || 0, ax = Zs.cutAxis || 'x';
-    const kx0 = ax==='x' ? X0 + c*(X1-X0) : X0, ky0 = ax==='y' ? Y0 + c*(Y1-Y0) : Y0;
-    return { Hn, zD, X0:kx0, X1, Y0:ky0, Y1, ztop:Hn/2 };
+    const kx0 = ax==='x' ? X0 + c*(X1-X0) : X0, ky1 = ax==='y' ? Y1 - c*(Y1-Y0) : Y1;   // la tranche enlevée est à l'ouest ou au sud, les deux côtés tournés vers le spectateur à l'ouverture
+    return { Hn, zD, X0:kx0, X1, Y0, Y1:ky1, ztop:Hn/2 };
   }
   function drawVolBase(M){
     const V0 = volModel(M); const VW = V0 ? volWindow(M, V0, Zs.hl || null) : null, V = V0 ? { ...V0, dTop:VW.dTop, dBot:VW.dBot } : null, ISO = VW && VW.iso && VW.iso.size ? VW.iso : null; const cv = $('z3dCv'), dpr = window.devicePixelRatio||1, W = cv.clientWidth, H = cv.clientHeight; if(!V || !W || !H) return; cv.width = W*dpr; cv.height = H*dpr; const g = cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
@@ -18679,61 +18725,62 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     const alphaOf = (role, conf) => { const base = 0.62 + 0.38*Math.max(0, Math.min(1, conf)); return hl && role!==hl ? base*0.22 : base; };
     // V5.267 : ombrage selon la pente de la surface (lumière venue du coin nord-ouest) : le relief du toit se lit sans légende
     const shade = (c, dzx, dzy) => { const k = Math.max(-1, Math.min(1, (dzx + dzy)*0.9)); return k >= 0 ? mixHex(c, '#ffffff', 0.35*k) : mixHex(c, '#000000', -0.4*k); };
-    const nx = Math.max(1, Math.round((G3.X1-G3.X0)*R)), ny = Math.max(1, Math.round((G3.Y1-G3.Y0)*R));
+    const FN = faultsOf(M).n, nx = Math.max(1, Math.round((G3.X1-G3.X0)*R)), ny = Math.max(1, Math.round((G3.Y1-G3.Y0)*R));
     // V5.93 : incertitude krigée (profondeur du toit, d'après les seules mesures du joueur) : la face supérieure grisonne là où rien n'est mesuré
     const KU = (Zs.krig && typeof gsSurface==='function') ? gsSurface('z') : null;
     // face supérieure : la couche rencontrée à la profondeur du haut de la fenêtre
     if(ISO){ ISO.forEach(k=>{ const role = V.names[k].role; for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){
         const xa = G3.X0 + i*STEP, xb = G3.X0 + (i+1)*STEP, ya = G3.Y0 + j*STEP, yb = G3.Y0 + (j+1)*STEP, xm = (xa+xb)/2, ym = (ya+yb)/2;
-        const t = (x,y) => volAt(M,V,k,x,y).top, bs = (x,y) => volBase(M,V,k,x,y), tA = t(xa,ya), tB = t(xb,ya), tC = t(xb,yb), tD = t(xa,yb);
+        const t = (x,y) => volAt(M,V,k,x,y).top, bs = (x,y) => volBase(M,V,k,x,y), ia = inward(xa,xm), ib = inward(xb,xm), ja = inward(ya,ym), jb = inward(yb,ym), tA = t(ia,ja), tB = t(ib,ja), tC = t(ib,jb), tD = t(ia,jb);
         if(Math.max(bs(xm,ym) - t(xm,ym), 0) < 0.5) continue;
         const at = volAt(M,V,k,xm,ym), q = [pr(xa,ya,G3.zD(tA)), pr(xb,ya,G3.zD(tB)), pr(xb,yb,G3.zD(tC)), pr(xa,yb,G3.zD(tD))], sp = (tB-tA + tC-tD)/2, sq = (tD-tA + tC-tB)/2, sc = Math.max(40, (V.dBot-V.dTop)/Math.max(1,(G3.X1-G3.X0)))*0.5;
         let fc = shade(volCol(at.col, role), (tA-tB + tD-tC)/(2*sc), (tA-tD + tB-tC)/(2*sc)); if(Zs.krig) fc = mixHex(fc, '#8a8f98', 0.75*(1 - Math.max(0, Math.min(1, at.conf))));
-        faces.push({ x:xm, y:ym, q, col:fc, al:Math.max(0.85, alphaOf(role, at.conf)), surf:true, d:0 }); } }); }
+        faces.push({ x:xm, y:ym, q, col:fc, al:Math.max(0.85, alphaOf(role, at.conf)), surf:true, d:0, edge:[j%R===0 ? 1 : 0, (i+1)%R===0 ? 1 : 0, (j+1)%R===0 ? 1 : 0, i%R===0 ? 1 : 0] });
+        // plan de faille : partie du compartiment haut laissée à nu par la marche
+        const step = (x0,y0,x1,y1,dx,dy) => { const e = 1e-3, A0 = t(x0-dx*e,y0-dy*e), A1 = t(x1-dx*e,y1-dy*e), B0 = t(x0+dx*e,y0+dy*e), B1 = t(x1+dx*e,y1+dy*e); if(Math.abs(A0-B0)+Math.abs(A1-B1) <= 1) return; const up = A0+A1 < B0+B1 ? -1 : 1, bu = (x,y) => bs(x+up*dx*e, y+up*dy*e), h0 = Math.min(A0,B0), h1 = Math.min(A1,B1);
+          faces.push({ x:(x0+x1)/2+up*dx*e, y:(y0+y1)/2+up*dy*e, q:[pr(x0,y0,G3.zD(h0)), pr(x1,y1,G3.zD(h1)), pr(x1,y1,G3.zD(Math.min(Math.max(A1,B1), bu(x1,y1)))), pr(x0,y0,G3.zD(Math.min(Math.max(A0,B0), bu(x0,y0))))], col:FAULT_COL, al:0.95, surf:true, d:0 }); };
+        if(FN){ const onB = v => Math.abs(v-0.5-Math.round(v-0.5)) < 1e-6; if(onB(xb) && i<nx-1) step(xb,ja,xb,jb,1,0); if(onB(yb) && j<ny-1) step(ia,yb,ib,yb,0,1); } } }); }
     else for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){ const x = G3.X0 + (i+0.5)*STEP, y = G3.Y0 + (j+0.5)*STEP; let kk = 0; for(let k=0;k<V.nL;k++){ if(volAt(M,V,k,x,y).top <= V.dTop) kk = k; else break; }
       const at = volAt(M,V,kk,x,y), role = V.names[kk] ? V.names[kk].role : null, q = [pr(G3.X0+i*STEP,G3.Y0+j*STEP,G3.ztop), pr(G3.X0+(i+1)*STEP,G3.Y0+j*STEP,G3.ztop), pr(G3.X0+(i+1)*STEP,G3.Y0+(j+1)*STEP,G3.ztop), pr(G3.X0+i*STEP,G3.Y0+(j+1)*STEP,G3.ztop)];
       let fc = volCol(at.col, role); if(KU){ const bb = byXY(Math.round(x), Math.round(y)), u = bb ? Math.min(1, KU.u0[bb.id]) : 1; fc = mixHex(fc, '#8a8f98', 0.8*u); }
       faces.push({ x, y, q, col:fc, al:alphaOf(role, at.conf), top:true, d:1e9 }); }
     // parois : normale sortante (nxn, nyn) ; visible si elle regarde le spectateur
     const walls = [ { n:[0,-1], a:'x', fix:G3.Y0, from:G3.X0, to:G3.X1 }, { n:[0,1], a:'x', fix:G3.Y1, from:G3.X0, to:G3.X1 }, { n:[-1,0], a:'y', fix:G3.X0, from:G3.Y0, to:G3.Y1 }, { n:[1,0], a:'y', fix:G3.X1, from:G3.Y0, to:G3.Y1 } ];
-    walls.forEach(w=>{ const yn = w.n[0]*Math.sin(a) + w.n[1]*Math.cos(a); if(yn >= -0.001) return;
+    walls.forEach(w=>{ const yn = w.n[0]*Math.sin(a) - w.n[1]*Math.cos(a); if(yn >= -0.001) return;
       const len = w.to - w.from, n = Math.max(1, Math.round(len*R)), pt = t => w.a==='x' ? [t, w.fix] : [w.fix, t];
       for(let s0=0;s0<n;s0++){ const t0 = w.from + s0*len/n, t1 = w.from + (s0+1)*len/n, p0 = pt(t0), p1 = pt(t1), pm = pt((t0+t1)/2);
-        for(let k=0;k<V.nL;k++){ const A0 = volAt(M,V,k,p0[0],p0[1]).top, A1 = volAt(M,V,k,p1[0],p1[1]).top, B0 = volBase(M,V,k,p0[0],p0[1]), B1 = volBase(M,V,k,p1[0],p1[1]);
+        for(let k=0;k<V.nL;k++){ const n0 = [inward(p0[0],pm[0]), inward(p0[1],pm[1])], n1 = [inward(p1[0],pm[0]), inward(p1[1],pm[1])], A0 = volAt(M,V,k,n0[0],n0[1]).top, A1 = volAt(M,V,k,n1[0],n1[1]).top, B0 = volBase(M,V,k,n0[0],n0[1]), B1 = volBase(M,V,k,n1[0],n1[1]);
           if(ISO && !ISO.has(k)) continue; if(Math.max(B0,B1) <= V.dTop || Math.min(A0,A1) >= V.dBot) continue; const at = volAt(M,V,k,pm[0],pm[1]), role = V.names[k] ? V.names[k].role : null;
           faces.push({ x:pm[0]-w.n[0]*1e-6, y:pm[1]-w.n[1]*1e-6, q:[pr(p0[0],p0[1],G3.zD(A0)), pr(p1[0],p1[1],G3.zD(A1)), pr(p1[0],p1[1],G3.zD(B1)), pr(p0[0],p0[1],G3.zD(B0))], col:(() => { let c0 = (Zs.film && role==='source') ? mixHex(volCol(at.col, role), '#e0562a', 0.7*Math.min(1, Zs.film.raw/0.3)) : volCol(at.col, role); if(Zs.krig) c0 = mixHex(c0, '#8a8f98', 0.75*(1 - Math.max(0, Math.min(1, at.conf)))); return c0; })(), al:alphaOf(role, at.conf), wall:true, d:0, k }); } } });
     // la face supérieure d'abord (elle est derrière les parois vues de côté), puis les parois ; les parois sont dessinées de l'arrière vers l'avant
     const tops = faces.filter(f=>f.top), wl = faces.filter(f=>f.wall || f.surf); wl.forEach(f=>{ f.d = (f.q[0].d+f.q[1].d+f.q[2].d+f.q[3].d)/4; }); wl.sort((u,v)=>v.d-u.d);
     const fillQ = f => { g.globalAlpha = f.al; g.fillStyle = f.col; g.strokeStyle = f.col; g.lineWidth = 0.6; g.beginPath(); g.moveTo(f.q[0].sx,f.q[0].sy); for(let k=1;k<4;k++) g.lineTo(f.q[k].sx,f.q[k].sy); g.closePath(); g.fill(); g.stroke(); };
-    tops.forEach(fillQ); wl.forEach(fillQ); g.globalAlpha = 1;
+    tops.forEach(fillQ); wl.forEach(f=>{ fillQ(f); if(!f.edge) return; g.strokeStyle = 'rgba(20,20,20,0.4)'; g.lineWidth = 0.8; g.beginPath(); f.edge.forEach((on,k)=>{ if(on){ const p = f.q[k], n = f.q[(k+1)%4]; g.moveTo(p.sx,p.sy); g.lineTo(n.sx,n.sy); } }); g.stroke(); }); g.globalAlpha = 1;
     // limites des couches sur les parois (trait fin), limites de blocs sur la face supérieure, contour du volume
     g.strokeStyle = 'rgba(20,20,20,0.35)'; g.lineWidth = 0.7;
     wl.forEach(f=>{ if(f.surf) return; g.beginPath(); g.moveTo(f.q[0].sx,f.q[0].sy); g.lineTo(f.q[1].sx,f.q[1].sy); g.stroke(); });
     g.strokeStyle = 'rgba(20,20,20,0.5)'; g.lineWidth = 0.9;
     // V5.267 : couche isolée, limites des blocs tracées sur la surface du toit (et non sur un plan horizontal fictif), et ombre de la couche au niveau du sol pour situer l'emprise
-    if(ISO){ g.strokeStyle = 'rgba(20,20,20,0.45)'; g.lineWidth = 0.8; ISO.forEach(k=>{
-        for(let xx=Math.ceil(G3.X0+0.5)-0.5; xx<=G3.X1+1e-6; xx+=1){ g.beginPath(); for(let s2=0;s2<=nx;s2++){ const y = G3.Y0 + s2*(G3.Y1-G3.Y0)/nx, p = pr(xx,y,G3.zD(volAt(M,V,k,xx,y).top)); s2?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); } g.stroke(); }
-        for(let yy=Math.ceil(G3.Y0+0.5)-0.5; yy<=G3.Y1+1e-6; yy+=1){ g.beginPath(); for(let s2=0;s2<=ny;s2++){ const x = G3.X0 + s2*(G3.X1-G3.X0)/ny, p = pr(x,yy,G3.zD(volAt(M,V,k,x,yy).top)); s2?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); } g.stroke(); } }); }
-    else {
+    if(!ISO){
     for(let xx=Math.ceil(G3.X0+0.5)-0.5; xx<=G3.X1+1e-6; xx+=1){ g.beginPath(); const p0 = pr(xx,G3.Y0,G3.ztop), p1 = pr(xx,G3.Y1,G3.ztop); g.moveTo(p0.sx,p0.sy); g.lineTo(p1.sx,p1.sy); g.stroke(); }
     for(let yy=Math.ceil(G3.Y0+0.5)-0.5; yy<=G3.Y1+1e-6; yy+=1){ g.beginPath(); const p0 = pr(G3.X0,yy,G3.ztop), p1 = pr(G3.X1,yy,G3.ztop); g.moveTo(p0.sx,p0.sy); g.lineTo(p1.sx,p1.sy); g.stroke(); }
     }
-    g.strokeStyle = '#111'; g.lineWidth = 1.6; g.beginPath(); [[G3.X0,G3.Y0],[G3.X1,G3.Y0],[G3.X1,G3.Y1],[G3.X0,G3.Y1]].forEach(([x,y],i)=>{ const p = pr(x,y,G3.ztop); i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); }); g.closePath(); g.stroke();
+    if(!ISO){ g.strokeStyle = '#111'; g.lineWidth = 1.6; g.beginPath(); [[G3.X0,G3.Y0],[G3.X1,G3.Y0],[G3.X1,G3.Y1],[G3.X0,G3.Y1]].forEach(([x,y],i)=>{ const p = pr(x,y,G3.ztop); i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); }); g.closePath(); g.stroke(); }   // sans objet pour une couche isolée : le cadre flottait devant elle
     // puits : trait vertical depuis la face supérieure jusqu'à la profondeur finale
-    for(let yy=M.rect.y0; yy<=M.rect.y1; yy++) for(let xx=M.rect.x0; xx<=M.rect.x1; xx++){ const b = byXY(xx,yy); if(!b || !(b.well||b.dryHole) || xx<G3.X0 || yy<G3.Y0) continue; const td = b.td ?? (b.horizons.length ? b.horizons[b.horizons.length-1].top : V.dBot), an = Zs.anim, dNow = (an && td > V.dTop) ? V.dTop + (td - V.dTop)*an.f : td, p0 = pr(xx,yy,G3.ztop), p1 = pr(xx,yy,G3.zD(dNow));
+    for(let yy=M.rect.y0; yy<=M.rect.y1; yy++) for(let xx=M.rect.x0; xx<=M.rect.x1; xx++){ const b = byXY(xx,yy); if(!b || !(b.well||b.dryHole) || xx<G3.X0 || yy>G3.Y1) continue; const td = b.td ?? (b.horizons.length ? b.horizons[b.horizons.length-1].top : V.dBot), an = Zs.anim, dNow = (an && td > V.dTop) ? V.dTop + (td - V.dTop)*an.f : td, p0 = pr(xx,yy,G3.ztop), p1 = pr(xx,yy,G3.zD(dNow));
       g.strokeStyle = b.well ? '#1f7a46' : '#b3261e'; g.lineWidth = 3; g.beginPath(); g.moveTo(p0.sx,p0.sy); g.lineTo(p1.sx,p1.sy); g.stroke(); g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(p0.sx,p0.sy,3.5,0,7); g.fill();
       // V5.90 : forage rejoué, le trépan descend et la formation traversée s'affiche (seulement ce que la colonne du puits montre déjà)
       if(an && an.f < 1){ let kk = 0; for(let k=0;k<V.nL;k++){ if(volAt(M,V,k,xx,yy).top <= dNow) kk = k; else break; }
         g.fillStyle = '#111'; g.beginPath(); g.moveTo(p1.sx, p1.sy+7); g.lineTo(p1.sx-5, p1.sy-2); g.lineTo(p1.sx+5, p1.sy-2); g.closePath(); g.fill();
         const txt = f0(dNow) + ' m · ' + ((V.names[kk] && V.names[kk].name) || ''); g.font = '12px sans-serif'; const w = g.measureText(txt).width + 10, lx = Math.min(W - w - 4, p1.sx + 10), ly = Math.max(16, p1.sy);
         g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(lx, ly-12, w, 18); g.strokeStyle = '#111'; g.lineWidth = 1; g.strokeRect(lx, ly-12, w, 18); g.fillStyle = '#111'; g.fillText(txt, lx+5, ly+1); } }
-    if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1 && b.x+0.5>G3.X0 && b.y+0.5>G3.Y0){ g.strokeStyle = '#111'; g.lineWidth = 2.6; g.beginPath(); [[b.x-0.5,b.y-0.5],[b.x+0.5,b.y-0.5],[b.x+0.5,b.y+0.5],[b.x-0.5,b.y+0.5]].forEach(([x,y],i)=>{ const p = pr(Math.max(x,G3.X0),Math.max(y,G3.Y0),G3.ztop); i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); }); g.closePath(); g.stroke(); } }
+    if(Zs.sel!==null){ const b = blocks[Zs.sel]; if(b && b.x>=M.rect.x0 && b.x<=M.rect.x1 && b.y>=M.rect.y0 && b.y<=M.rect.y1 && b.x+0.5>G3.X0 && b.y-0.5<G3.Y1){ g.strokeStyle = '#111'; g.lineWidth = 2.6; g.beginPath(); [[b.x-0.5,b.y-0.5],[b.x+0.5,b.y-0.5],[b.x+0.5,b.y+0.5],[b.x-0.5,b.y+0.5]].forEach(([x,y],i)=>{ const p = pr(Math.max(x,G3.X0),Math.min(y,G3.Y1),G3.ztop); i?g.lineTo(p.sx,p.sy):g.moveTo(p.sx,p.sy); }); g.closePath(); g.stroke(); } }
     // V5.91 : histoire de la charge. Seulement les blocs forés (l'origine de la charge n'est connue que là) : la roche-mère chauffe, les hydrocarbures migrent de la cuisine vers le puits, le piège se remplit.
     if(Zs.film){ const fl = Zs.film, raw = fl.raw, ri = V.names.findIndex(q=>isMainRes(q)), r0 = M.rect;
       const resTop = (x,y) => ri>=0 ? volAt(M,V,ri,x,y).top : V.dTop, resBase = (x,y) => ri>=0 ? volBase(M,V,ri,x,y) : V.dTop+50, onRes = (x,y) => pr(x, y, G3.zD(resTop(x,y)));
       const clampX = x => Math.max(r0.x0-0.5, Math.min(r0.x1+0.5, x)), clampY = y => Math.max(r0.y0-0.5, Math.min(r0.y1+0.5, y));
       const phase = raw < 0.3 ? 1 : raw < 0.7 ? 2 : 3, pm = phase===2 ? (raw-0.3)/0.4 : phase===3 ? (raw-0.7)/0.3 : raw/0.3;
-      for(let yy=r0.y0; yy<=r0.y1; yy++) for(let xx=r0.x0; xx<=r0.x1; xx++){ const b = byXY(xx,yy); if(!b || !(b.well||b.dryHole) || !b.chargeFrom || xx<G3.X0 || yy<G3.Y0) continue;
+      for(let yy=r0.y0; yy<=r0.y1; yy++) for(let xx=r0.x0; xx<=r0.x1; xx++){ const b = byXY(xx,yy); if(!b || !(b.well||b.dryHole) || !b.chargeFrom || xx<G3.X0 || yy>G3.Y1) continue;
         const kx = clampX(b.chargeFrom.x), ky = clampY(b.chargeFrom.y), out = kx!==b.chargeFrom.x || ky!==b.chargeFrom.y, pk = onRes(kx, ky), pw = onRes(xx, yy);
         // cuisine
         g.fillStyle = '#e0562a'; g.strokeStyle = '#111'; g.lineWidth = 1.2; g.beginPath(); g.arc(pk.sx, pk.sy, 6 + (phase===1 ? 3*Math.sin(raw*40) : 0), 0, 7); g.fill(); g.stroke();
@@ -18817,7 +18864,9 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     const n = M.closures.length;
     $('z3dLeg').innerHTML = TR(`Carte structurale du toit du réservoir : courbes tous les <b>${M.ci} m</b>, relief de ${f0(M.relief)} m sur la zone (${f0(M.mn)} à ${f0(M.mx)} m). Couleur : chaud = peu profond, froid = profond. `,`Structural map of the reservoir top: contours every <b>${M.ci} m</b>, relief of ${f0(M.relief)} m over the zone (${f0(M.mn)} to ${f0(M.mx)} m). Colour: warm = shallow, cold = deep. `)
       + (n ? TR(`<span style="color:#1f7a46;font-weight:700;">${n} fermeture${n>1?'s':''}</span> repérée${n>1?'s':''} (zone verte, point de fuite en trait vert, étoile = sommet) : ${M.closures.map((c,k)=>`n°${k+1} : sommet ${f0(c.crest.depth)} m, fermeture ${f0(c.height)} m, environ ${f1(c.cells)} blocs`).join(' ; ')}. Une fermeture n'est repérée que si elle ne touche pas le bord de la zone.`,`<span style="color:#1f7a46;font-weight:700;">${n} closure${n>1?'s':''}</span> found (green area, spill point as a green line, star = crest): ${M.closures.map((c,k)=>`#${k+1}: crest ${f0(c.crest.depth)} m, closure ${f0(c.height)} m, about ${f1(c.cells)} blocks`).join('; ')}. A closure is only reported if it does not touch the zone edge.`)
-        : TR('<b>Aucune fermeture</b> n\'est repérée dans cette zone : la structure s\'ouvre sur le bord de la zone ou son relief est inférieur à 20 m. Élargissez la zone autour du sommet.','<b>No closure</b> is found in this zone: the structure opens onto the zone edge or its relief is under 20 m. Widen the zone around the crest.'));
+        : TR('<b>Aucune fermeture</b> n\'est repérée dans cette zone : la structure s\'ouvre sur le bord de la zone ou son relief est inférieur à 20 m. Élargissez la zone autour du sommet.','<b>No closure</b> is found in this zone: the structure opens onto the zone edge or its relief is under 20 m. Widen the zone around the crest.'))
+      + (faultsOf(M).n ? ' ' + TR(`<span style="color:${FAULT_COL};font-weight:700;">Trait rouge sombre</span> : faille probable, les couches y sont décalées d'un coup. Sa position est connue à une limite de bloc près.`,`<span style="color:${FAULT_COL};font-weight:700;">Dark red line</span>: probable fault, layers are offset sharply there. Its position is known to the nearest block edge.`) : '')
+      + (faultsOf(M).poss.length ? ' ' + TR('Tireté : faille possible, à vérifier.','Dashed: possible fault, to be checked.') : '');
   }
   function setTab(t){
     if(t==='vol' && !Zs._volSeen){ Zs._volSeen = 1; Zs.zoom = 0.9; }
