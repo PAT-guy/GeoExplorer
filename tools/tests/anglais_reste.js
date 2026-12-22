@@ -29,7 +29,7 @@ const FR = String.raw`[àâçéèêëîïôûùüœÀÂÇÉÈÊËÎÏÔÛÙÜŒ]
   await mini('pause', ()=>{ document.getElementById('pauseBtn')?.click(); document.querySelectorAll('[data-pause-view]').forEach(b=>{ try{ b.click(); }catch(e){} }); });
   await mini('tutoriel', ()=>{ document.getElementById('openTutorialBtn')?.click(); for(let i=0;i<30;i++){ const n=document.getElementById('tutoNextBtn'); if(!n) break; n.click(); } });
   await mini('lithologies', ()=>{ document.getElementById('openInfosHomeBtn')?.click(); document.querySelector('#ihTabs [data-t=litho]')?.click(); document.getElementById('ihLithoBtn')?.click(); });
-  await mini('mini-jeux', async ()=>{ for(const q of ['cards','lithofacies','maturation','rockeval','seismic','logs','sei','rig','dimension']){ document.querySelectorAll('.mg-card').forEach(c=>{ try{ c.click(); }catch(e){} }); } });
+  await mini('mini-jeux', async ()=>{ for(const q of ['cards','lithofacies','maturation','rockeval','seismic','logs','sei','rig','dimension']){ document.querySelectorAll('.mg-card:not(a)' /* un lien quitterait le jeu : toute la suite du parcours se faisait sur une autre page */).forEach(c=>{ try{ c.click(); }catch(e){} }); } });
   await mini('finance', ()=>{ G.financeMode = true; try{ document.getElementById('tabFinanceBtn')?.click(); renderFinancePanel && renderFinancePanel(); }catch(e){} });
   await mini('informateur', ()=>{ document.getElementById('informantBtn')?.click(); document.getElementById('infoBtn')?.click(); });
   await mini('alertes', ()=>{ document.getElementById('priceAlertBtn')?.click(); document.getElementById('alertBtn')?.click(); });

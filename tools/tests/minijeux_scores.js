@@ -18,7 +18,7 @@ const { chromium } = require('playwright'); const path = require('path');
     o.states = {}; document.querySelectorAll('#quickTrain .mg-grid button').forEach(b=>{ o.states[b.dataset.quiz||b.dataset.open] = b.dataset.state; });
     o.doneTxt = document.querySelector('#quickTrain button[data-open="wsg"] i')?.textContent;
     return o; });
-  ok(r.n===21 && r.uniq===21 && r.btns===21,'21 jeux uniques dans le registre et dans la liste ('+r.n+'/'+r.uniq+'/'+r.btns+')');
+  ok(r.n===21 && r.uniq===21 && r.btns===22,'21 jeux uniques dans le registre, 22 boutons avec Chef de forage (page à part, sans score) ('+r.n+'/'+r.uniq+'/'+r.btns+')');
   ok(r.ids && r.quizCards,'chaque jeu a son bouton ou sa carte');
   ok(r.first && r.worse && r.better,'meilleur score conservé, amélioré'); ok(r.zeroIgnored && r.zeroAllowed,'zéro ignoré sauf option');
   ok(r.done && r.doneReplaced && r.doneOnce,'jeu sans note : terminé, remplacé par un vrai score');
