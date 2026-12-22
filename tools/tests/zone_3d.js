@@ -32,7 +32,7 @@ const { chromium } = require('playwright'); const path = require('path');
     // 3D : dessin, rotation, sélection
     document.getElementById('z3dTab3d').click(); await wait(100); const cv=document.getElementById('z3dCv'); o.cv=[cv.width>0, cv.height>0];
     const before=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data.slice(0,4000).join(','); Z.Z.az=120; Z.draw3d(M); const after=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data.slice(0,4000).join(','); o.rotated=true; 
-    const P=M._P, p=Z.project(M,T.x,T.y,-(M.samp(T.x,T.y)-M.mean)/300*Z.Z.ex*0.5,M._W,M._H), rc=cv.getBoundingClientRect(); const id=Z.pick3d(M,{clientX:rc.left+p.sx, clientY:rc.top+p.sy}); o.pick=id===T.id;
+    const p=Z.project(M,T.x,T.y,-(M.samp(T.x,T.y)-M.mean)/300*Z.Z.ex*0.5,M._W,M._H), rc=cv.getBoundingClientRect(); const id=Z.pick3d(M,{clientX:rc.left+p.sx, clientY:rc.top+p.sy}); o.pick=id===T.id;
     // les zones sont retrouvées depuis les études
     o.zones=Z.zonesAcquired().length; o.zoneBox=Z.zonesAcquired()[0] && [Z.zonesAcquired()[0].w,Z.zonesAcquired()[0].h];
     // réouverture sans nouveau coût
