@@ -5239,13 +5239,19 @@ function gsFaultTest(b1, b2, bPrev, bNext){
   // V5.36 : une faille est une MARCHE, pas une rampe. Un pendage ou un entraînement donne des sauts du même ordre de bloc en bloc ; une faille donne un saut isolé, au moins deux fois plus grand que ceux de ses voisins le long de la ligne.
   // Mesure (16 cartes, 302 paires) : marche vérifiée 67 % de vraies failles, rampe 0 %, saut entre 1,5 et 2,5 écarts-types 0 %. Sans voisin mesuré on ne peut pas trancher : faille « possible » (à vérifier).
   let level = null, contrast = null;
-  if(jump>=80 && z>=GS_FAULT_Z){
+  // V5.296 : la sismique 3D voit les failles à moins d'une case d'un bloc et en lit l'azimut (affiché dans la fiche). Entre deux blocs voisins, un bloc couvert en 3D sans faille lue écarte donc la faille : le saut est un flanc raide.
+  // Si les deux blocs lisent une faille dont la direction coupe la ligne qui les joint, le saut est confirmé avec des seuils plus bas (60 m, 2 écarts-types, 1,2 fois la pente voisine). Mesuré avec les blocs couverts en 3D, 28 mondes d'essai hors réglage :
+  // failles probables justes 41 puis 80 %, vraies failles trouvées 52 puis 65 % (voir tools/tests/failles_sismique3d.js).
+  const dx = b2.x-b1.x, dy = b2.y-b1.y, az3 = b => { const q = b.studies.find(q=>q.type==='seismic3d'); return q && q.result ? q.result.faultAz : undefined; }, near = Math.abs(dx)+Math.abs(dy)===1, z1 = near ? az3(b1) : undefined, z2 = near ? az3(b2) : undefined;
+  const cuts = az => Math.abs(Math.cos(az)*dx + Math.sin(az)*dy) >= 0.4, seen = [z1,z2].filter(a=>a!==undefined), refuted = seen.some(a=>a===null) || (seen.length>0 && !seen.some(cuts)), by3d = !refuted && seen.length===2;
+  if(!refuted && jump>=(by3d?60:80) && z>=(by3d?2:GS_FAULT_Z)){
     // V5.121 : un voisin qui bouge dans le sens opposé n'est pas une rampe : c'est l'autre bord d'un graben ou d'un horst. Seuls les voisins de même sens (une pente qui continue) servent de référence ; sinon deux failles
     // proches s'annulaient l'une l'autre (contraste < 2) et un fossé net ne montrait aucune faille.
     const sg = Math.sign(e2.depth - e1.depth), sj = (a, b) => { if(!a || !b || !a.estimate || !b.estimate || a.estimate.depth===undefined || b.estimate.depth===undefined) return null; const d = b.estimate.depth - a.estimate.depth; return Math.sign(d)===sg ? Math.abs(d) : 0; };
     const jp = bPrev ? sj(bPrev, b1) : null, jq = bNext ? sj(b2, bNext) : null;
-    if(jp!==null && jq!==null){ contrast = jump/Math.max(jp, jq, 1e-9); level = contrast>=2 ? 'probable' : null; } else level = 'possible'; }
-  return { jump, sd, z, level, contrast, same2d, raised: e1.depth<e2.depth ? b1.id : b2.id, lowered: e1.depth<e2.depth ? b2.id : b1.id };
+    if(by3d){ contrast = jump/Math.max(jp||0, jq||0, 1); level = contrast>=1.2 ? 'probable' : null; }
+    else if(jp!==null && jq!==null){ contrast = jump/Math.max(jp, jq, 1e-9); level = contrast>=2 ? 'probable' : null; } else level = 'possible'; }
+  return { jump, sd, z, level, contrast, same2d, by3d, raised: e1.depth<e2.depth ? b1.id : b2.id, lowered: e1.depth<e2.depth ? b2.id : b1.id };
 }
 function gsJump(b1, b2){ const e1=b1.estimate, e2=b2.estimate; return (!e1 || !e2 || e1.depth===undefined || e2.depth===undefined) ? null : Math.abs(e1.depth-e2.depth); }
 let GS_FAULT_CACHE = { key:'', v:null };
@@ -5283,7 +5289,7 @@ function gsStressText(e, en){
             : ` Azimut estimé ${o.deg}° (±${o.err}°${o.src==='3D'?', sismique 3D':''}), contrainte horizontale maximale ${sz}° : écart de ${gap}°, ${['bien orientée : environ une faille sur deux reste ouverte, probablement un drain','trop imprécis pour trancher, ou oblique : environ une fois sur sept elle reste ouverte','mal orientée : rarement ouverte'][cls]}.`;
 }
 function gsFaultTitle(e){
-  return e.level==='probable' ? TR(`Faille probable : saut de profondeur d'environ ${Math.round(e.jump/10)*10} m entre ces deux blocs (écart-type du saut ${Math.round(e.sd)} m).`,`Probable fault: depth step of about ${Math.round(e.jump/10)*10} m between these two blocks (standard deviation of the step ${Math.round(e.sd)} m).`)
+  return e.level==='probable' ? TR(`Faille probable : saut de profondeur d'environ ${Math.round(e.jump/10)*10} m entre ces deux blocs (écart-type du saut ${Math.round(e.sd)} m)${e.by3d ? ', confirmée par la sismique 3D' : ''}.`,`Probable fault: depth step of about ${Math.round(e.jump/10)*10} m between these two blocks (standard deviation of the step ${Math.round(e.sd)} m)${e.by3d ? ', confirmed by the 3D seismic' : ''}.`)
                              : TR(`Faille possible : saut d'environ ${Math.round(e.jump/10)*10} m, bien au-dessus du bruit (écart-type ${Math.round(e.sd)} m), mais un bloc voisin n'est pas mesuré : impossible de dire s'il s'agit d'une marche (faille) ou d'une rampe (pendage). Mesurez le voisin.`,`Possible fault: step of about ${Math.round(e.jump/10)*10} m, well above the noise (standard deviation ${Math.round(e.sd)} m), but a neighbouring block is not measured: impossible to tell a step (fault) from a ramp (dip). Measure the neighbour.`);
 }
 
@@ -18445,7 +18451,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
   // la fréquence où il tombe dans une fermeture. Cette fréquence brute est trop confiante (l'erreur indépendante bloc par bloc fabrique des bosses que la vraie surface n'a pas : 0,54 annoncé pour 0,29 observé) ;
   // l'étalonnage mesuré sur 8 mondes donne observé ≈ annoncé², retenu ici. Vérité = la fermeture calculée sur les vraies profondeurs (voir tools/tests/fermeture_proba.js).
   // V5.295 : remesuré avec les failles sur 30 mondes (17 280 blocs, vérité = vraies profondeurs, vraies failles et leur vraie étanchéité) : le carré reste à moins de 1 % du meilleur exposant, score de Brier 0,0301 contre 0,0318 sans les failles.
-  // Environ 40 % seulement des failles « probables » sont de vraies failles (les autres sont des flancs raides) : une fermeture qui en dépend est donc dessinée à part, en tireté.
+  // Même avec la détection de la V5.296, environ une faille « probable » sur cinq est un flanc raide : une fermeture qui en dépend est donc dessinée à part, en tireté.
   const CLOS_N = 40, CLOS_POW = 2;
   function closProbs(M){
     if(M.pc) return M.pc; const r = M.rect, ids = [], keep = [], rng = SR('clos', `${r.x0},${r.y0},${r.x1},${r.y1}`), cnt = {};
