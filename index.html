@@ -42,22 +42,47 @@ document.addEventListener('keydown', e=>{ if(e.key!=='Escape' || e.defaultPreven
   if(MG_SIMS.includes(m[0])){ askConfirm(TR('Quitter la simulation ?','Leave the simulation?'), TR('La progression de cette séance sera perdue.','Progress in this session will be lost.'), TR('Quitter','Leave'), mgCloseCurrent); }
   else mgCloseCurrent(); }, true);
 document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('.mg-back')) mgCloseCurrent(); });
-// V5.300 : clavier dans les fenêtres. Le focus entre à l'ouverture, Tab et Maj+Tab y tournent en boucle, Échap ferme, puis le focus revient au bouton d'origine.
+// V5.300, étendu à toutes les fenêtres en V5.301 : le focus entre à l'ouverture, Tab et Maj+Tab y tournent en boucle, Échap ferme la fenêtre du dessus, puis le focus revient au bouton d'origine.
 // Pas de <dialog> natif : sa couche passerait devant la confirmation, l'alerte et la bibliothèque des roches, qui s'ouvrent par-dessus.
-const KB_MODALS = [['tutorialModal','tutoCloseBtn'],['z3dModal','z3dClose']];   // du plus haut au plus bas : fenêtre, bouton qui la ferme
-const kbShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-function kbTop(){ if(document.querySelector('#confirmModal.open, #alertModal.open, #lithoLib.open')) return null; return KB_MODALS.find(m=>kbShown(document.getElementById(m[0]))); }
+// Fenêtre : [bouton qui la ferme ou fonction, nom français, nom anglais]. Sans fermeture, Échap ne fait rien. Les mini-jeux gardent leur propre Échap (confirmation pour les simulations).
+const kbClick = id => { const b = document.getElementById(id); if(kbShown(b)) b.click(); };
+const KB_MODALS = { tutorialModal:['tutoCloseBtn'], z3dModal:['z3dClose'], lithoLib:['llClose'], infoHub:[()=>closeInfoHub()], bigView:[()=>closeBigView()], fmModal:[()=>fmClose(),'Formation du champ','Field formation'], eorModal:[()=>eorClose()], fbModal:[()=>fbClose()],
+  confirmModal:['confirmNo'], alertModal:['alertOkBtn'], logDetailModal:[()=>logDetailClose(),'Détail de l\'événement','Event detail'], lmModal:[()=>lmClose(),'Lame mince','Thin section'], miniGamesModal:['miniGamesClose','Mini-jeux','Mini-games'],
+  drillRevealModal:[()=>{ kbShown(document.getElementById('drillRevealSkipBtn')) ? kbClick('drillRevealSkipBtn') : kbClick('drillRevealCloseBtn'); },'Résultat du forage','Drilling result'], tpTargetsModal:['tpTargetsCloseBtn','Mes cibles','My targets'],
+  pauseMenu:[()=>{ const r = [...document.querySelectorAll('#pauseMenu .pause-back-btn')].find(kbShown); r ? r.click() : kbClick('pauseResumeBtn'); },'Pause','Pause'], endScreen:[null,'Bilan de la partie','Game summary'],
+  cardGameModal:[null,'Jeu de cartes','Card game'], quizModal:[null,'Quiz','Quiz'], gsGameModal:[null,'Portée et variogramme','Range and variogram'] };
+MG_MODALS.forEach(m=>{ if(!KB_MODALS[m[0]]) KB_MODALS[m[0]] = [null]; });
+const KB_FOCUS = 'button,a[href],input,select,textarea,summary,[tabindex]';
+const kbShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
+const kbBox = el => el && el.closest ? el.closest(Object.keys(KB_MODALS).map(k=>'#'+k).join()) : null, kbCalc = el => !!(el && el.closest && el.closest('#calcPanel, #calcFab'));   // la calculatrice flotte au-dessus des fenêtres et reste utilisable
+const kbList = root => [...root.querySelectorAll(KB_FOCUS)].filter(x=>!x.disabled && x.tabIndex>=0 && kbShown(x));
+// La fenêtre du dessus : plus grand z-index, puis la dernière dans la page. Un <dialog> natif ouvert se débrouille seul.
+function kbTop(){ if(document.querySelector('dialog[open]')) return null;
+  const on = Object.keys(KB_MODALS).map(k=>document.getElementById(k)).filter(kbShown); if(!on.length) return null; const z = e => +getComputedStyle(e).zIndex || 0;
+  return on.reduce((a,b)=> z(b)>z(a) || (z(b)===z(a) && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) ? b : a); }
 window.addEventListener('keydown', e=>{ if((e.key!=='Tab' && e.key!=='Escape') || e.defaultPrevented) return;
-  const m = kbTop(); if(!m) return; const box = document.getElementById(m[0]), a = document.activeElement;
-  if(e.key==='Escape'){ if(a && a.tagName==='SELECT' && box.contains(a)) return; e.preventDefault(); e.stopPropagation(); document.getElementById(m[1]).click(); return; }
-  const f = [...box.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]')].filter(x=>!x.disabled && x.tabIndex>=0 && kbShown(x)); if(!f.length){ e.preventDefault(); return; }
-  const first = f[0], last = f[f.length-1], out = !box.contains(a) || a===box;
-  if(e.shiftKey ? (out || a===first) : (out || a===last)){ e.preventDefault(); (e.shiftKey ? last : first).focus(); } }, true);
-window.addEventListener('load', ()=>{ KB_MODALS.forEach(m=>{ const box = document.getElementById(m[0]); if(!box) return; box.tabIndex = -1; box.style.outline = 'none'; let was = false, from = null;
+  const box = kbTop(); if(!box) return; const a = document.activeElement;
+  if(e.key==='Escape'){ if(a && a.closest('#calcPanel')){ e.preventDefault(); e.stopPropagation(); kbClick('calcClose'); box.focus({ preventScroll:true }); return; }
+    if((a && a.tagName==='SELECT' && box.contains(a)) || MG_MODALS.some(m=>m[0]===box.id)) return;
+    e.preventDefault(); e.stopPropagation(); const c = KB_MODALS[box.id][0]; if(typeof c==='function') c(); else if(c) document.getElementById(c).click(); return; }
+  const f = [...kbList(box), ...['calcFab','calcPanel'].map(k=>document.getElementById(k)).filter(kbShown).flatMap(x=>x.matches(KB_FOCUS) ? [x] : kbList(x))]; if(!f.length){ e.preventDefault(); return; }
+  if(box.contains(a) && a!==box && !f.includes(a)) return;
+  const k = f.indexOf(a), n = k<0 ? (e.shiftKey ? f.length-1 : 0) : (k + (e.shiftKey ? -1 : 1) + f.length) % f.length, wrap = k<0 || (e.shiftKey ? k===0 : k===f.length-1);
+  if(wrap || kbCalc(a) || kbCalc(f[n])){ e.preventDefault(); f[n].focus(); } }, true);
+let kbLast = null, kbIn = null;   // dernier élément utilisé hors des fenêtres ; dernière commande utilisée dans une fenêtre
+document.addEventListener('focusin', e=>{ const t = e.target, box = kbBox(t); if(kbCalc(t)) return; if(!box) kbLast = t; else if(t!==box) kbIn = { el:t, box, k:kbList(box).indexOf(t), id:t.id, txt:t.textContent }; });
+function kbWatch(box){ if(!box || box._kb) return; box._kb = true; const [ , fr, en] = KB_MODALS[box.id]; box.tabIndex = -1; box.style.outline = 'none'; let was = false, from = null;
+  if(!box.getAttribute('role')) box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); if(fr && !box.hasAttribute('aria-labelledby')) box.setAttribute('aria-label', TR(fr, en));
   const sync = ()=>{ const on = kbShown(box); if(on===was) return; was = on; const a = document.activeElement;
-    if(on){ from = a && a!==document.body && !box.contains(a) ? a : null; if(!box.contains(a)) box.focus({ preventScroll:true }); }
-    else { if((!a || a===document.body || box.contains(a)) && kbShown(from)) from.focus({ preventScroll:true }); from = null; } };
-  new MutationObserver(sync).observe(box, { attributes:true, attributeFilter:['class','style'] }); sync(); }); });
+    if(on){ from = a && a!==document.body && !box.contains(a) ? a : null; if(!box.contains(a) && !kbCalc(a) && kbTop()===box) box.focus({ preventScroll:true }); return; }
+    if(!a || a===document.body || box.contains(a)){ const top = kbTop(), to = [from, kbLast].find(x=>kbShown(x) && (!top || top.contains(x))) || top; if(to) to.focus({ preventScroll:true }); }
+    from = null; };
+  new MutationObserver(sync).observe(box, { attributes:true, attributeFilter:['class','style'] });
+  // contenu réécrit (question suivante, relevé mensuel) : la commande utilisée a été remplacée, le focus reprend sur la même, sinon sur la fenêtre
+  new MutationObserver(()=>{ if(!kbIn || kbIn.box!==box || kbIn.el.isConnected || document.activeElement!==document.body || kbTop()!==box) return;
+    const f = kbList(box), same = (kbIn.id && f.find(x=>x.id===kbIn.id)) || (f[kbIn.k] && f[kbIn.k].textContent===kbIn.txt ? f[kbIn.k] : null); kbIn = null; (same || box).focus({ preventScroll:true }); }).observe(box, { childList:true, subtree:true });
+  sync(); }
+window.addEventListener('load', ()=>{ const all = ()=>Object.keys(KB_MODALS).forEach(k=>kbWatch(document.getElementById(k))); all(); new MutationObserver(all).observe(document.body, { childList:true }); });   // deux fenêtres ne sont créées qu'à leur première ouverture
 window.addEventListener('load', ()=>{ MG_MODALS.forEach(m=>{ const el = document.getElementById(m[0]); if(!el) return;
   new MutationObserver(()=>{ if(mgOpenModal()) return;
     if(window.__mgFromList){ window.__mgFromList = false; document.getElementById('quickMiniBtn')?.click(); }
@@ -13727,7 +13752,7 @@ updateMobileLayoutClass();
 // sinon taper "8" ou "9" ailleurs déclencherait un forage par accident.
 document.addEventListener('keydown', e=>{
   if(e.key!=='8' && e.key!=='9') return;
-  if([...document.querySelectorAll('[id$="Modal"]')].some(m=>m.getClientRects().length)) return;   // V5.300 : une fenêtre est ouverte, le bloc est caché derrière
+  const top = kbTop(); if((top && !(top.id==='bigView' && top.classList.contains('drawer'))) || document.querySelector('dialog[open]') || kbShown(document.getElementById('menu'))) return;   // une fenêtre cache le bloc ; le volet « Options du bloc » de la grande vue, lui, propose le forage
   const tag = document.activeElement?.tagName;
   if(tag==='INPUT' || tag==='TEXTAREA') return;
   const drillBtn = document.getElementById('drillBtn');

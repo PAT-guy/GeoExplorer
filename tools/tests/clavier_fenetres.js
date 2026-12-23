@@ -1,10 +1,11 @@
-// Clavier dans la Zone 3D et le didacticiel (V5.300) : le focus entre dans la fenêtre, Tab et Maj+Tab n'en sortent pas, Échap ferme, le focus revient au bouton d'origine, et 8 ou 9 ne fore pas derrière une fenêtre.
+// Clavier dans la Zone 3D et le didacticiel (V5.300, calculatrice flottante comprise depuis la V5.301) : le focus entre dans la fenêtre, Tab et Maj+Tab n'en sortent pas, Échap ferme, le focus revient au bouton d'origine, et 8 ou 9 ne fore pas derrière une fenêtre.
 const { chromium } = require('playwright'); const path = require('path');
 (async()=>{ const br=await chromium.launch(); let ko=0; const ok=(c,m)=>{ if(!c){ko++; console.log('ECHEC',m);} else console.log('ok',m); }; const errs=[];
   const url='file://'+path.resolve(__dirname,'../../index.html');
   const page=async(seen)=>{ const pg=await (await br.newContext({viewport:{width:1300,height:850}})).newPage(); pg.on('pageerror',e=>errs.push(e.message)); if(seen) await pg.addInitScript(()=>{try{localStorage.setItem('geoexplorer_tutorialSeen','1');localStorage.setItem('geoexplorer_played','1')}catch(e){}}); await pg.goto(url); await pg.waitForTimeout(500); return pg; };
   const shown=(pg,id)=>pg.evaluate(id=>document.getElementById(id).getClientRects().length>0,id), inside=(pg,id)=>pg.evaluate(id=>document.getElementById(id).contains(document.activeElement),id);
-  const loop=async(pg,id,name)=>{ for(const k of ['Tab','Shift+Tab']){ let out=0; const seen=new Set(); for(let i=0;i<40;i++){ await pg.keyboard.press(k); if(!(await inside(pg,id))) out++; seen.add(await pg.evaluate(()=>document.activeElement.id||document.activeElement.textContent.slice(0,20))); } ok(out===0 && seen.size>=2,`${name}, ${k} : 40 appuis sans sortir de la fenêtre (${seen.size} commandes atteintes)`); } };
+  const loop=async(pg,id,name)=>{ for(const k of ['Tab','Shift+Tab']){ let out=0; const seen=new Set(); for(let i=0;i<40;i++){ await pg.keyboard.press(k); if(!(await inside(pg,id)) && !(await pg.evaluate(()=>!!document.activeElement.closest('#calcFab, #calcPanel')))) out++;   /* la calculatrice flotte au-dessus des fenêtres et reste atteignable */
+       seen.add(await pg.evaluate(()=>document.activeElement.id||document.activeElement.textContent.slice(0,20))); } ok(out===0 && seen.size>=2,`${name}, ${k} : 40 appuis sans sortir de la fenêtre (${seen.size} commandes atteintes)`); } };
 
   // Didacticiel ouvert tout seul à la première visite, puis par son bouton
   let pg=await page(false); ok(await shown(pg,'tutorialModal') && await inside(pg,'tutorialModal'),'première visite : le focus est dans le didacticiel');
