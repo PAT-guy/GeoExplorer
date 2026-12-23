@@ -50,11 +50,13 @@ const KB_MODALS = { tutorialModal:['tutoCloseBtn'], z3dModal:['z3dClose'], litho
   confirmModal:['confirmNo'], alertModal:['alertOkBtn'], logDetailModal:[()=>logDetailClose(),'Détail de l\'événement','Event detail'], lmModal:[()=>lmClose(),'Lame mince','Thin section'], miniGamesModal:['miniGamesClose','Mini-jeux','Mini-games'],
   drillRevealModal:[()=>{ kbShown(document.getElementById('drillRevealSkipBtn')) ? kbClick('drillRevealSkipBtn') : kbClick('drillRevealCloseBtn'); },'Résultat du forage','Drilling result'], tpTargetsModal:['tpTargetsCloseBtn','Mes cibles','My targets'],
   pauseMenu:[()=>{ const r = [...document.querySelectorAll('#pauseMenu .pause-back-btn')].find(kbShown); r ? r.click() : kbClick('pauseResumeBtn'); },'Pause','Pause'], endScreen:[null,'Bilan de la partie','Game summary'],
+  priceAlertModal:[()=>priceAlertClose(),'Alerte de prix','Price alert'], informantModal:[()=>informantClose(),'Informateur','Informant'], dataModal:[()=>{ if(DATA_VIEW){ DATA_VIEW = null; dataRenderModal(); } else dataClose(); },'Données','Data'],
+  progModal:[()=>progClose(),'Programme de forage','Drilling programme'], labOptModal:[()=>labOptClose(),'Options de la partie','Game options'], labCalModal:[()=>labCalClose(),'Calage temps-profondeur','Time-depth tie'],
   cardGameModal:[null,'Jeu de cartes','Card game'], quizModal:[null,'Quiz','Quiz'], gsGameModal:[null,'Portée et variogramme','Range and variogram'] };
 MG_MODALS.forEach(m=>{ if(!KB_MODALS[m[0]]) KB_MODALS[m[0]] = [null]; });
 const KB_FOCUS = 'button,a[href],input,select,textarea,summary,[tabindex]';
 const kbShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && (!el.checkVisibility || el.checkVisibility());
-const kbBox = el => el && el.closest ? el.closest(Object.keys(KB_MODALS).map(k=>'#'+k).join()) : null, kbCalc = el => !!(el && el.closest && el.closest('#calcPanel, #calcFab'));   // la calculatrice flotte au-dessus des fenêtres et reste utilisable
+const kbBox = el => el && el.closest ? el.closest(Object.keys(KB_MODALS).map(k=>'#'+k).join()) : null, kbCalc = el => !!(el && el.closest && el.closest('#calcPanel, #calcFab, #majBar'));   // la calculatrice et l'annonce de mise à jour flottent au-dessus des fenêtres et restent utilisables
 const kbList = root => [...root.querySelectorAll(KB_FOCUS)].filter(x=>!x.disabled && x.tabIndex>=0 && kbShown(x));
 // La fenêtre du dessus : plus grand z-index, puis la dernière dans la page. Un <dialog> natif ouvert se débrouille seul.
 function kbTop(){ if(document.querySelector('dialog[open]')) return null;
@@ -65,7 +67,7 @@ window.addEventListener('keydown', e=>{ if((e.key!=='Tab' && e.key!=='Escape') |
   if(e.key==='Escape'){ if(a && a.closest('#calcPanel')){ e.preventDefault(); e.stopPropagation(); kbClick('calcClose'); box.focus({ preventScroll:true }); return; }
     if((a && a.tagName==='SELECT' && box.contains(a)) || MG_MODALS.some(m=>m[0]===box.id)) return;
     e.preventDefault(); e.stopPropagation(); const c = KB_MODALS[box.id][0]; if(typeof c==='function') c(); else if(c) document.getElementById(c).click(); return; }
-  const f = [...kbList(box), ...['calcFab','calcPanel'].map(k=>document.getElementById(k)).filter(kbShown).flatMap(x=>x.matches(KB_FOCUS) ? [x] : kbList(x))]; if(!f.length){ e.preventDefault(); return; }
+  const f = [...kbList(box), ...['calcFab','calcPanel','majBar'].map(k=>document.getElementById(k)).filter(kbShown).flatMap(x=>x.matches(KB_FOCUS) ? [x] : kbList(x))]; if(!f.length){ e.preventDefault(); return; }
   if(box.contains(a) && a!==box && !f.includes(a)) return;
   const k = f.indexOf(a), n = k<0 ? (e.shiftKey ? f.length-1 : 0) : (k + (e.shiftKey ? -1 : 1) + f.length) % f.length, wrap = k<0 || (e.shiftKey ? k===0 : k===f.length-1);
   if(wrap || kbCalc(a) || kbCalc(f[n])){ e.preventDefault(); f[n].focus(); } }, true);
@@ -1202,6 +1204,11 @@ html[data-theme="dark"] #menu::before{opacity:.28;filter:brightness(.55);}
 /* Notification passagère : refus d'une action (budget, matériel…) sans devoir ouvrir le journal */
 #toast{position:fixed;left:50%;top:calc(var(--header-h, 56px) + 10px);transform:translateX(-50%);z-index:1500;max-width:min(92vw,520px);padding:11px 16px;border-radius:10px;background:var(--ink);color:var(--on-ink);font-size:13px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none;}
 #toast.show{display:block;}
+#majBar{position:fixed;left:50%;top:calc(var(--header-h, 56px) + 10px);transform:translateX(-50%);z-index:1700;width:max-content;max-width:min(94vw,560px);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 14px;padding:9px 12px 9px 16px;border-radius:10px;background:var(--panel);color:var(--text);border:2px solid var(--amber);font-size:13.5px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);}
+#majBar .maj-btns{display:flex;gap:8px;}
+#majBar button{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer;}
+#majBar .maj-go{background:var(--ink);color:var(--on-ink);border-color:var(--ink);}
+body.maj-on #toast{top:calc(var(--header-h, 56px) + 84px);} @media (max-width:560px){ body.maj-on #toast{top:calc(var(--header-h, 56px) + 112px);} }
 #confirmModal{position:fixed;inset:0;z-index:1320;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:20px;}
 #confirmModal.open{display:flex;}
 #confirmBox{background:var(--panel);border:1px solid var(--line);padding:24px;max-width:400px;width:100%;border-radius:12px;}
@@ -19812,6 +19819,39 @@ details.fold > summary::-webkit-details-marker{ display:none; }
 // Hors ligne et installation sur l'écran d'accueil (V4.45). Uniquement en http(s) : le fichier ouvert en local n'enregistre rien.
 if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
+// Nouvelle version en ligne (V5.302) : la page ouverte est comparée à celle du site. Rien à tenir à jour à la main, et sw.js, qui ne change pas à chaque version, n'entre pas en jeu.
+// Une requête légère (en-têtes seuls) toutes les 10 minutes et au retour sur l'onglet ; le contenu n'est relu que si l'étiquette du fichier a changé, car une publication sans rapport avec le jeu la change aussi.
+const MAJ = { url:location.href.split('#')[0], tag:null, txt:null, last:0, busy:false, skip:null, every:600000 };
+const majTag = r => (r.headers.get('etag') || r.headers.get('last-modified') || '').replace(/^W\//,'');
+async function majCheck(){
+  if(MAJ.busy || document.hidden || !navigator.onLine || Date.now()-MAJ.last < 60000) return; MAJ.busy = true; MAJ.last = Date.now();
+  try {
+    if(MAJ.txt===null){ const r = await fetch(MAJ.url,{ cache:'force-cache' }); if(!r.ok) return; MAJ.tag = majTag(r); MAJ.txt = await r.text(); }   // la copie que le navigateur vient d'afficher
+    const h = await fetch(MAJ.url,{ method:'HEAD', cache:'no-cache' }); if(!h.ok) return; const tag = majTag(h); if(!tag || tag===MAJ.tag || tag===MAJ.skip) return;
+    const n = await fetch(MAJ.url,{ cache:'no-cache' }); if(!n.ok || !/html/.test(n.headers.get('content-type')||'')) return; const nt = majTag(n), txt = await n.text();
+    if(txt===MAJ.txt){ MAJ.tag = nt; return; }
+    MAJ.next = nt; majShow();
+  } catch(e){ /* hors ligne : prochain essai plus tard */ } finally { MAJ.busy = false; }
+}
+function majShow(){
+  let el = document.getElementById('majBar'); if(!el){ el = document.createElement('div'); el.id = 'majBar'; el.setAttribute('role','status'); document.body.appendChild(el); }
+  el.innerHTML = `<span id="majTxt">${TR('Une nouvelle version est en ligne.','A new version is online.')}</span><span class="maj-btns"><button type="button" class="maj-go" id="majGo">${TR('Recharger','Reload')}</button><button type="button" id="majLater">${TR('Plus tard','Later')}</button></span>`;
+  document.body.classList.add('maj-on');
+  document.getElementById('majLater').onclick = ()=>{ MAJ.skip = MAJ.next; el.remove(); document.body.classList.remove('maj-on'); };
+  document.getElementById('majGo').onclick = majReload;
+}
+// La partie en cours est sauvegardée avant de recharger ; si la sauvegarde échoue, on ne recharge pas.
+async function majReload(){
+  const go = document.getElementById('majGo'), playing = blocks.length && G.mode && document.getElementById('menu').classList.contains('hidden') && document.getElementById('endScreen').style.display!=='flex';
+  if(go) go.disabled = true;
+  if(playing && !MAJ.force){ if(G.speed>0) setSpeed(0); for(let i=0;i<100 && _autoBusy;i++) await new Promise(r=>setTimeout(r,50));
+    if(!(await autoSaveNow())){ MAJ.force = true; if(go) go.disabled = false; document.getElementById('majTxt').textContent = TR('La partie n\'a pas pu être sauvegardée. Exportez-la depuis la pause, ou appuyez encore sur Recharger pour l\'abandonner.','The game could not be saved. Export it from the pause menu, or press Reload again to abandon it.'); return; } }
+  location.reload();
+}
+if(/^https?:$/.test(location.protocol)){
+  window.addEventListener('load', ()=>setTimeout(majCheck, 4000)); setInterval(majCheck, MAJ.every);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) majCheck(); });
 }
 </script>
 
