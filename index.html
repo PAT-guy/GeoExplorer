@@ -118,6 +118,9 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
   window.matLbl = function(c){ if(typeof G!=='undefined' && G && G.resource && G.resource!=='oil') return document.documentElement.lang==='en' ? 'Continuous basement charge' : 'Charge continue du socle'; if(document.documentElement.lang!=='en') return c; return c==='Fenêtre à huile' ? 'Oil window' : c==='Surmature (gaz)' ? 'Overmature (gas)' : c; };
   window.FRN = function(s){ return (s!=null && document.documentElement.lang==='en' && FRMAP[s]!==undefined) ? FRMAP[s] : s; };
   window.DEC = L==='en' ? '.' : ','; })();
+// V5.302 : la page pèse plus de 2 Mo. Tant que les scripts du bas ne sont pas lus, l'accueil ne répond pas : on affiche « Chargement » à la place de ses boutons.
+document.documentElement.classList.add('gx-loading');
+document.addEventListener('DOMContentLoaded', ()=>document.documentElement.classList.remove('gx-loading'));
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
@@ -131,6 +134,11 @@ const MG_META = {}; MINIGAMES.forEach(g=>{ MG_META[g.k] = [g.min, g.fmt, g.lvl];
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="GeoExplorer">
 <style>
+/* Chargement (V5.302) : visibility retire aussi les boutons du clic et du clavier, sans déplacer la page */
+#menuLoading{display:none;position:absolute;top:45%;left:20px;right:20px;text-align:center;font-size:15px;color:var(--ink);}
+#menuLoading button{margin-top:14px;min-height:44px;}
+html.gx-loading #menuLoading{display:block;}
+html.gx-loading #menu .menu-card,html.gx-loading #homeBurgerBtn,html.gx-loading #menuDerrick{visibility:hidden !important;}
 /* Découverte (V4.90) : interface allégée, seulement l'essentiel */
 body.simple-ui .hud-item:has(#hudCF), body.simple-ui #btnPriceAlert, body.simple-ui .lab-secchk, body.simple-ui #zoomIn, body.simple-ui #zoomOut, body.simple-ui #zoomLbl, body.simple-ui .rtab[data-tab="gisements"], body.simple-ui #toolLabel{display:none !important;}
 body.simple-ui:not(.simple-prod) .hud-item:has(#hudPrice), body.simple-ui:not(.simple-prod) #priceSparkline{display:none !important;}
@@ -1507,6 +1515,16 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
   <svg class="logo-mark menu-logo" width="96" height="96" role="img" aria-label="GeoExplorer"><use href="#logo-mark"/></svg>
   <div class="menu-title">GeoExplorer</div>
   <div class="menu-sub"><span class="i18n" data-fr="LIRE LE SOUS-SOL AVANT DE FORER" data-en="READ THE GROUND BEFORE YOU DRILL">LIRE LE SOUS-SOL AVANT DE FORER</span></div>
+  <div id="menuLoading" role="status"></div>
+  <script>
+  // Texte posé ici : la traduction de la page attend les scripts du bas. Au bout de 20 s, la connexion est sans doute coupée : on propose de recharger.
+  (function(){ const box = document.getElementById('menuLoading');
+    box.textContent = TR('Chargement du jeu…','Loading the game…');
+    setTimeout(()=>{ if(!document.documentElement.classList.contains('gx-loading')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'est-clear'; b.textContent = TR('Recharger la page','Reload the page'); b.onclick = ()=>location.reload();
+      box.replaceChildren(TR('Le chargement est plus long que prévu.','Loading is taking longer than expected.'), document.createElement('br'), b); }, 20000);
+  })();
+  </script>
   <div class="menu-card">
     <div class="menu-tabs">
       <button class="menu-tab active" data-tab="mode"><span class="i18n" data-fr="Mode" data-en="Mode">Mode</span></button>
