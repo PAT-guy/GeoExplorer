@@ -104,7 +104,7 @@ const LABO = 'file://' + require('path').resolve(__dirname, '../../index.html');
           const sorted = cand.filter(b=>b.estimate?.structPos!==undefined).sort((a,z)=>z.estimate.structPos-a.estimate.structPos);
           for(const b of sorted){ if(slots<=0) break; const d=bestDrill(b,0.12,50,false); if(!d||!canAfford(d.cost)) continue; if(drillOne(b,d)) slots--; }
         } else if(strat==='oracle'){
-          const scored = cand.map(b=>({b, d:bestDrill(b,Math.min(0.95,b.trueProbability*discoveryBoost(b)),b.trueQuality,true)})).filter(x=>x.d && canAfford(x.d.cost)).sort((a,z)=>z.d.ev-a.d.ev);
+          const scored = cand.map(b=>({b, d:bestDrill(b,Math.min(0.95,discoveryProb(b,b.trueProbability)),b.trueQuality,true)})).filter(x=>x.d && canAfford(x.d.cost)).sort((a,z)=>z.d.ev-a.d.ev);
           for(const x of scored){ if(slots<=0) break; if(x.d.ev<=0) break; if(drillOne(x.b,x.d)) slots--; }
         } else {
           const done = cand.filter(b=>b.estimate?.prob!==undefined && b.studies.some(s=>s.type==='seismic3d'));
