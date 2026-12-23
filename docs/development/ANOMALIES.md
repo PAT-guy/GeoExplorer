@@ -15,7 +15,7 @@ Référence 8141bb7, onglet Constats. La recette contractuelle reste ouverte.
 | TEC-002 | P1 | Validation de schéma et import partiellement appliqué | Corrigé partiellement. Restauration après quota et anciennes versions vérifiées. Les registres importés sont contrôlés, y compris les séries par complétion. La validation exhaustive du schéma reste ouverte. |
 | DRL-001 | P2 | Le programme conseillé contrôle surtout le pore | Conseil fondé sur les deux bornes et affichage des sections sans densité compatible. Tests synthétiques et programme_forage réussis. |
 | GEO-003 | P2 | Potentiel organique sans bilan explicite | À traiter. Expliciter potentiel, transformation et bilan. |
-| GEO-004 | P2 | Seal de faille réduit à un score | Ouvert. Limites du score de faille à relier au modèle. |
+| GEO-004 | P2 | Seal de faille réduit à un score | Verdict relié au modèle en V5.303 : roches (juxtaposition, SGR) et risque d'ouverture selon l'orientation, chance de retenir calibrée sur 94 mondes. Limite : dans ces colonnes les roches scellent presque toujours, seule l'ouverture distingue les failles. |
 | GEO-005 | P2 | Pétrophysique secondaire échantillonnée par rôle | Ouvert. Documenter les hypothèses par rôle. |
 | GEO-006 | P2 | ETA dépend du côté de la carte | L2 en recette. La compensation de grille intervient dans le score de charge. Le bilan conserve ses volumes par cuisine. |
 | GEO-007 | P2 | Probabilité positive malgré l’absence certaine de source | L2 en recette. Les pièges conventionnels sans apport modélisé et les systèmes secondaires sans potentiel ont une Pg nulle. Origine et conservation au rechargement testées. |
