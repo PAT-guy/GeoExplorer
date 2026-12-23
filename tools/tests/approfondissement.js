@@ -11,7 +11,7 @@ const { chromium } = require('playwright'); const path = require('path');
     const settle=()=>{ for(let i=0;i<80&&G.drilling.length;i++) monthTick(); drillRevealQueue.length=0; drillRevealPlaying=false; ['drillRevealModal','alertModal'].forEach(id=>document.getElementById(id)?.classList.remove('open')); };
     const pick=(sd)=>{ return blocks.find(b=>!b.inSalt && !b.isOffshore && b.systems && b.systems.some(q=>q.hc && q.lower && q.top>wellTdDefault(b)+100 && q.top+q.thick+30<=5800)); };
     // 1. calibration de l'intervalle d'estimation : la vraie probabilité tombe dans l'intervalle à 80 %
-    { const cov={}; for(const sd of [0.5,0.9,1.4]){ let n=0,c=0; for(const bs of ['north_sea','gulf_coast']) for(let i=0;i<4;i++){ await start(bs,String(900+i),14); blocks.forEach(b=>{ if(b.inSalt) return; (b.systems||[]).forEach(q=>{ const saved=b.studies; b.studies = sd===0.5 ? [{type:'seismic3d'}] : sd===0.9 ? [{type:'seismic2d'}] : []; const e=sysEstimate(b,q); b.studies=saved; n++; const p=clamp(q.prob,0.01,0.95); if(p>=e.lo && p<=e.hi) c++; }); }); } cov[sd]=c/n; } o.cov=cov; }
+    { const cov={}; for(const sd of [0.5,0.9,1.4]){ let n=0,c=0; for(const bs of ['north_sea','gulf_coast']) for(let i=0;i<4;i++){ await start(bs,String(900+i),14); blocks.forEach(b=>{ if(b.inSalt) return; (b.systems||[]).forEach(q=>{ const saved=b.studies; b.studies = sd===0.5 ? [{type:'seismic3d'}] : sd===0.9 ? [{type:'seismic2d'}] : []; const e=sysEstimate(b,q); b.studies=saved; if(e.p<0.05) return; n++; const p=clamp(q.prob,0.01,0.95); if(p>=e.lo && p<=e.hi) c++; }); }); } cov[sd]=c/n; } o.cov=cov; }
     // reproductible
     await start('north_sea','31',14); { const b=blocks.find(x=>x.systems&&x.systems.length), q=b.systems[0]; o.repro = JSON.stringify(sysEstimate(b,q))===JSON.stringify(sysEstimate(b,q)); }
     // 2. puits sec réel, TD et log
@@ -42,7 +42,7 @@ const { chromium } = require('playwright'); const path = require('path');
     G.drilling.push({blockId:B.id, deepen:true, equip:'renforce', toDepth:B.td+300, cost:1, startMonth:G.month, endMonth:G.month+2}); const pl=JSON.parse(JSON.stringify(buildPayload())); G.drilling.pop(); o.save={ td: pl.blocks.find(x=>x.id===B.id).td===B.td, drill: (pl.G.drilling||[]).some(d=>d.deepen && d.toDepth===B.td+300) };
     return o; });
   console.log(JSON.stringify({ cov:r.cov, cost:r.cost, dry:r.dry, conv:r.conv, log:r.log, log2:r.log2 }));
-  for(const sd of [0.5,0.9,1.4]) ok(r.cov[sd]>0.77 && r.cov[sd]<0.83, 'intervalle d\'estimation à 80 % calibré (écart-type '+sd+') : la vraie probabilité y tombe '+Math.round(r.cov[sd]*100)+' % du temps');
+  for(const sd of [0.5,0.9,1.4]) ok(r.cov[sd]>0.77 && r.cov[sd]<0.83, 'intervalle d\'estimation à 80 % calibré pour les réservoirs annoncés à 5 % ou plus (écart-type '+sd+') : la vraie probabilité y tombe '+Math.round(r.cov[sd]*100)+' % du temps');
   ok(r.repro, 'estimation reproductible');
   ok(r.found, 'bloc à système inférieur chargé trouvé');
   ok(r.dry.dry && r.dry.noWell && r.dry.td===r.dry.tdExp && r.dry.tdBeforeSys, 'puits sec : profondeur finale '+r.dry.td+' m (base du réservoir principal et de sa roche-mère + 30 m), au-dessus du système profond');

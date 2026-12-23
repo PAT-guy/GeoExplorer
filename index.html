@@ -4606,7 +4606,7 @@ const STUDIES = {
       // Ce que la carotte montre dépend du contenu RÉEL du réservoir carotté, pas de l'état du puits au
       // moment du carottage : b.charged (réservoir principal) et sysQ.hc (réservoir secondaire) sont fixés
       // à la génération de la carte (V5.285), donc une carotte prise avant même un forage complet (sur un
-      // simple sondage stratigraphique) montre la même vérité qu'une carotte prise après un puits producteur.
+      // simple sondage stratigraphique) garde la même vérité, cachée au joueur jusqu'au vrai puits (coreSeen, V5.299).
       const hcPresent = sysQ ? !!sysQ.hc : b.charged;
       const q = b.trueQuality; // 0-100
       const hcSat = sysQ ? sysQ.so*100 : hcSaturationOf(b)*100, gasHere = sysQ ? !!sysQ.gas : !!b.isGas;
@@ -5350,7 +5350,7 @@ function faultSealHtml(b){
 // gorges les plus étroites. Fluides : l'huile occupe les plus gros pores (roche mouillée à l'eau), l'eau le reste. Écoulement : équation de Laplace résolue sur le réseau de pores connecté de la face gauche à la face droite.
 // Indicatif : image 2D, échelle choisie pour montrer une douzaine de grains ; elle ne remplace pas une vraie lame.
 // V5.269 : une carotte par réservoir (coreChoices) : la lame mince se fait sur n'importe laquelle, plus seulement sur la dernière
-const coreResults = b => { const m = new Map(); (b.studies||[]).forEach(x=>{ if(x.type==='core' && x.result && !x.result.noReservoir) m.set(x.result.ri ?? -1, x.result); }); const last = b.estimate && b.estimate.core; if(last && !last.noReservoir) m.set(last.ri ?? -1, last); return [...m.values()]; };
+const coreResults = b => { const m = new Map(); (b.studies||[]).forEach(x=>{ if(x.type==='core' && x.result && !x.result.noReservoir) m.set(x.result.ri ?? -1, coreSeen(b, x.result)); }); const last = b.estimate && b.estimate.core; if(last && !last.noReservoir) m.set(last.ri ?? -1, last); return [...m.values()]; };
 function lmParams(b, core){
   const c = core || (b.estimate && b.estimate.core); if(!c || c.noReservoir) return null;
   const res = (c.ri!=null && b.horizons[c.ri]) || b.horizons.find(h=>isMainRes(h)), nm = res ? `${FRN(res.name)||''} ${FRN(res.lith)||''}`.toLowerCase() : '';
@@ -5669,7 +5669,7 @@ function lmRender(){
   document.getElementById('lmText').textContent = txt[LM.mode] + (xtra[LM.mode] || '') + hcHint;
   { const lg = document.getElementById('lmLegend'); if(lg) lg.innerHTML = lmLegendHtml(P, LM.mode); }
   const row = (l,v)=>`<div class="info-row"><span class="il">${l}</span><span>${v}</span></div>`;
-  document.getElementById('lmStats').innerHTML = (() => { const rs = LM.b.horizons.map((h,i)=>h.role==='reservoir' ? i : -1).filter(i=>i>=0), k = rs.indexOf(LM.c.ri); return rs.length>1 && k>=0 ? row(TR('Réservoir carotté','Cored reservoir'), `${TR(`n° ${k+1} sur ${rs.length}`,`no. ${k+1} of ${rs.length}`)}${LM.c.hcSaturation ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}`) : ''; })() + (LM.c.depth!==undefined ? row(TR('Échantillon prélevé à','Sample taken at'), `${fx(LM.c.depth)} m`) : '') + row(TR('Porosité de l\'image (carotte)','Image porosity (core)'), `${pc(st.phi)} (${fx(LM.c.porosity.toFixed(1))} %)`)
+  document.getElementById('lmStats').innerHTML = (() => { const rs = LM.b.horizons.map((h,i)=>h.role==='reservoir' ? i : -1).filter(i=>i>=0), k = rs.indexOf(LM.c.ri); return rs.length>1 && k>=0 ? row(TR('Réservoir carotté','Cored reservoir'), `${TR(`n° ${k+1} sur ${rs.length}`,`no. ${k+1} of ${rs.length}`)}${LM.c.hcSaturation || LM.c.noFluid ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}`) : ''; })() + (LM.c.depth!==undefined ? row(TR('Échantillon prélevé à','Sample taken at'), `${fx(LM.c.depth)} m`) : '') + row(TR('Porosité de l\'image (carotte)','Image porosity (core)'), `${pc(st.phi)} (${fx(LM.c.porosity.toFixed(1))} %)`)
     + row(TR('Pores reliés d\'un bord à l\'autre','Pores linked edge to edge'), pc(st.conn))
     + row(TR('Conductance relative de la lame','Relative conductance of the slice'), fx(st.keff.toFixed(3)))
     + row(TR('Perméabilité : Kozeny-Carman (carotte)','Permeability: Kozeny-Carman (core)'), `${fx(st.kcMd<10 ? st.kcMd.toFixed(1) : Math.round(st.kcMd))} mD (${fx(LM.c.permeability.toFixed(2))} mD)`)
@@ -5716,6 +5716,9 @@ function gsProdRange(b, estProd){
   const at = z => estProd * clamp(post.m + z*post.sd, 0, 100) / q0;
   return { p90: at(GS_Z.p90), p50: at(0), p10: at(GS_Z.p10), sd: post.sd };
 }
+// V5.299 : un sondage stratigraphique est foré à côté du sommet du piège. Sa carotte donne la roche, pas le fluide : tant qu'aucun vrai puits n'est foré, la saturation et la fluorescence restent cachées.
+// Elles donnaient le contenu exact du bloc pour 30 % du prix d'un puits, sous un texte qui affirmait le contraire.
+function coreSeen(b, c){ return b.strati && !b.well && !b.dryHole && c && !c.noReservoir ? { ...c, hcSaturation:null, odour:null, rti:null, noFluid:true } : c; }
 function updateBlockEstimate(b){
   const logStudy  = b.studies.find(s=>s.type==='welllog');
   const seis3dStudy = b.studies.find(s=>s.type==='seismic3d');
@@ -5754,21 +5757,25 @@ function updateBlockEstimate(b){
     est.structPos = gravStudy.result.structPos; est.depthPos = gravStudy.result.depthPos;
     est.saltHint = gravStudy.result.saltHint;
   }
+  // V5.299 : la diagraphie d'un sondage stratigraphique donne les couches, pas la probabilité ni la qualité. Elle figeait celles d'avant : une sismique 3D payée ensuite était ignorée.
+  const drilledWell = !!(b.well || b.dryHole), stratiLogOnly = !!logStudy && !!b.strati && !drilledWell && logStudy.result.probErr!==0;
+  if(stratiLogOnly && seis3dStudy){ const r = seis3dStudy.result; est.prob = r.probEst; est.probErr = r.probErr; est.quality = r.qualityEst; est.qualErr = r.qualErr; est.amplitude = r.amplitude; }
+  const logStops = !!logStudy && !(stratiLogOnly && seis3dStudy);   // après un vrai puits, plus aucune correction de la probabilité
   { const ctxS = b.studies.find(x=>x.type==='geocontext'); if(ctxS){ const r = ctxS.result; if(est.depth===undefined){ est.depth = r.depthEst; est.depthErr = r.depthErr; } if(est.quality===undefined){ est.quality = r.qualEst; est.qualErr = r.qualErr; } if(est.maturityClass===undefined) est.maturityClass = r.maturityClass; est.regionalCtx = true; } }   // V5.75 : rapports régionaux achetés aux voisins, jamais prioritaires sur une mesure propre
   if(coreStudy && !coreStudy.result.noReservoir){
-    est.core = coreStudy.result;
+    est.core = coreSeen(b, coreStudy.result);
   }
   if(rockevalStudy){
     est.rockeval = rockevalStudy.result;
   }
   const soilStudy = b.studies.find(s=>s.type==='soilgas');
   if(soilStudy){ est.soilgas = soilStudy.result; }
-  if(LABOPT.dhi && !logStudy && seis3dStudy && est.prob!==undefined){
+  if(LABOPT.dhi && !logStops && seis3dStudy && est.prob!==undefined){
     const pf = est.prob, cls = pf<0.08?0:pf<0.18?1:pf<0.32?2:3;
     est.probFine = pf; est.dhiClass = cls; est.prob = [0.01,0.13,0.25,0.55][cls]; est.probErr = [0.01,0.05,0.10,0.20][cls];   // V5.298 : taux de réussite mesuré de chaque classe (0,04 et 0,42 aux extrêmes avant) et rayon qui couvre deux blocs sur trois
     est.amplitude = [TR('pas d\'anomalie d\'amplitude','no amplitude anomaly'),TR('faible anomalie d\'amplitude','weak amplitude anomaly'),TR('anomalie d\'amplitude modérée','moderate amplitude anomaly'),TR('forte anomalie d\'amplitude (tache brillante)','strong amplitude anomaly (bright spot)')][cls];
   }
-  if(est.prob!==undefined && !logStudy && !b.well && !b.dryHole) { est.probOwn = est.prob; est.prob = clamp(discoveryProb(b, est.prob), 0.005, 0.95); }   // probOwn : avant l'effet des découvertes voisines
+  if(est.prob!==undefined && !logStops && !drilledWell) { est.probOwn = est.prob; est.prob = clamp(discoveryProb(b, est.prob), 0.005, 0.95); }   // probOwn : avant l'effet des découvertes voisines
   b.estimate = Object.keys(est).length ? est : null;
 }
 
@@ -6825,7 +6832,7 @@ function resolveDrillingCore(d){
   refreshNeighbors(b);
   teamVoice('drill', { b, geoOk, techOk, limiting:limitingFactor, tooDeep, isFrac });
   if(b.well && !isFrac) addLog(TR('🧭 Découverte : les blocs voisins (à moins de 3 cases) deviennent plus prometteurs.','🧭 Discovery: neighbouring blocks (within 3 cells) become more promising.'), 'ev');
-  else if(!isFrac && b.dryHoleInfo && !b.dryHoleInfo.techFail && !b.wrongTarget) addLog(TR('Les blocs voisins sont un peu moins prometteurs.','Neighbouring blocks are slightly less promising.'), 'ev');
+  else if(!isFrac && b.dryHoleInfo && !b.dryHoleInfo.techFail && !b.wrongTarget) addLog(TR('Ce puits ne teste que son propre bloc : l\'estimation des voisins ne change pas.','This well only tests its own block: the neighbours\' estimates do not change.'), 'ev');
   const calibHtml = isFrac ? '' : (d.est ? applyCalibration(d.est, geoOk, prodOut, b) : '') + labResultHtml(b, labMissed, labResIdx);
   renderBlock(b);
   updateHud();
@@ -6972,7 +6979,9 @@ function resolveSidetrack(d){
 // V5.81 : APPROFONDISSEMENT. Estimation de la probabilité d'un système non atteint : la vraie probabilité brouillée en logit (écart-type 1,4 sans sismique, 0,9 avec la sismique 2D, 0,5 avec la 3D), reproductible pour un bloc, un système et un niveau d'étude ; l'intervalle à 80 % est affiché, c'est ce que le joueur sait avant de payer.
 function sysEstimate(b, q){
   const sd = b.studies.some(s=>s.type==='seismic3d') ? 0.5 : b.studies.some(s=>s.type==='seismic2d') ? 0.9 : 1.4, lg = x=>Math.log(x/(1-x)), sg = x=>1/(1+Math.exp(-x)), p = clamp(q.prob, 0.01, 0.95);
-  const ph = sg(lg(p) + sd*gauss(SR('sysest', `${b.id}|${b.horizons?.[q.ri]?.sk ?? b.horizons?.[q.ri]?.oi ?? q.ri}|${sd}`)));
+  // V5.299 : les meilleures lectures sont aussi les plus gonflées par le bruit (80 % annoncés en 2D valaient 62 %). Comme pour la 3D, on ramène la lecture vers la moyenne : droite en cotes ajustée sur 24 mondes, contrôlée sur d'autres (tools/tests/apres_forage_calibre.js).
+  const [a0, k0] = sd===0.5 ? [-0.16, 0.986] : sd===0.9 ? [-0.51, 0.862] : [-1.12, 0.648];
+  const ph = sg(a0 + k0*(lg(p) + sd*gauss(SR('sysest', `${b.id}|${b.horizons?.[q.ri]?.sk ?? b.horizons?.[q.ri]?.oi ?? q.ri}|${sd}`))));
   return { p:ph, lo:sg(lg(ph)-1.28*sd), hi:sg(lg(ph)+1.28*sd), sd };
 }
 function deepenCost(b, equip, toDepth){ const eq = EQUIPMENT[equip]; return G.mode==='sandbox' ? 0 : Math.max(0, toDepth - wellTd(b)) * eq.costM * METHODS.vertical.costMult * siteCost(b, drillCostFactor()) * 1.25; }   // prime de 25 % : reprise du trou, diamètre réduit
@@ -8374,7 +8383,9 @@ function wellTdDefault(b){
 }
 const wellTd = b => (b.td!==undefined && b.td!==null) ? b.td : Infinity;
 function injectWellLog(b){
-  if(b.studies.some(s=>s.type==='welllog')) return;
+  { const old = b.studies.find(s=>s.type==='welllog');
+    if(old && !(b.strati && old.result.probErr!==0)) return;
+    if(old) b.studies.splice(b.studies.indexOf(old), 1); }   // V5.299 : le log d'un vrai puits remplace la diagraphie du sondage, qui gardait la qualité estimée avant forage
   if(G.stressAz!==undefined && !G.stressKnown){ G.stressKnown = true; const az = Math.round(G.stressAz*180/Math.PI)%180;
     addLog(TR(`🧭 Le log d'imagerie du puits (${b.x},${b.y}) montre des ovalisations du trou : la contrainte horizontale maximale de la région est d'azimut ${az}°. Les failles proches de cette direction tendent à rester ouvertes.`,`🧭 The image log of well (${b.x},${b.y}) shows borehole breakouts: the region's maximum horizontal stress has an azimuth of ${az}°. Faults close to that direction tend to stay open.`),'ev'); }
   b.studies.push({type:'welllog', cost:0, result:{
@@ -9570,7 +9581,7 @@ function whatNextHtml(b){
   const grav = blocks.some(x=>x.studies.some(q=>q.type==='gravity')), dr = G.drilling.find(x=>x.blockId===b.id);
   let t, why, btn = '';
   if(b.well){ t = TR('Laisser produire et surveiller','Let it produce and monitor'); why = TR('Le puits produit. Regardez le déclin et l\'eau ; EOR ou maintenance ne valent que si le puits en profite vraiment.','The well is producing. Watch decline and water; EOR or maintenance only pay if the well really benefits.'); }
-  else if(b.dryHole){ t = TR('Tourner la page','Move on'); why = TR('Puits sec : lisez le bilan pour comprendre le facteur limitant, puis regardez les blocs voisins (un peu moins prometteurs).','Dry hole: read the review for the limiting factor, then look at neighbouring blocks (slightly less promising).'); }
+  else if(b.dryHole){ t = TR('Tourner la page','Move on'); why = TR('Puits sec : lisez le bilan pour comprendre le facteur limitant, puis regardez les blocs voisins : leur estimation reste valable.','Dry hole: read the review for the limiting factor, then look at neighbouring blocks: their estimates still hold.'); }
   else if(dr){ t = TR('Attendre le forage','Wait for the drilling'); why = TR('Le forage est lancé. Vous pouvez étudier un autre bloc pendant l\'attente.','Drilling is under way. You can study another block while you wait.'); if(window.__wsg && dr.method!=='strati' && dr.method!=='frac' && !dr.wsg) btn = `<button class="study-btn study-btn-compact" onclick="__wsg.follow(${b.id})">${TR('🪨 Suivre ce forage','🪨 Follow this well')}</button>`; }
   else if(!grav){ t = TR('Lancer la gravimétrie régionale','Run the regional gravity survey'); why = TR('Une seule campagne pour toute la carte : elle dit où chercher avant de dépenser sur un bloc.','One campaign for the whole map: it tells where to look before spending on a block.'); btn = `<button class="study-btn study-btn-compact" onclick="performStudy(null,'gravity')">${TR('Lancer','Run')}</button>`; }
   else if(b.studyLevel < 2){ t = TR('Sismique 2D sur un profil par ce bloc','2D seismic on a profile through this block'); why = (p!==null && p < 0.12) ? TR('Probabilité estimée faible (moins de 12 %) : une sismique 2D peut l\'écarter à bon prix, ou la relever.','Low estimated probability (under 12 %): 2D seismic can rule it out cheaply, or raise it.') : TR('La gravimétrie ne voit que la structure d\'ensemble. Tracez une coupe A→B par ce bloc, puis lancez la sismique 2D.','Gravity only sees the overall structure. Draw an A→B section through this block, then run 2D seismic.'); }
@@ -9662,7 +9673,7 @@ function renderGeoPanel(b){
     if(c.hcSaturation) html+=infoRow(TR('Saturation HC','HC saturation'),`${c.hcSaturation} %`);
     if(c.odour) html+=`<div style="color:var(--amber);font-size:12.5px;margin-top:6px;">${c.odour}</div>`;
     const cr = coreResults(b);   // V5.269 : une lame par réservoir carotté
-    if(cr.length>1) cr.forEach(x=>{ html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id},${x.ri ?? -1})">🔬 ${TR('Lame mince','Thin section')} : ${x.horizon||''} (${x.depth} m)${x.hcSaturation ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}</button>`; });
+    if(cr.length>1) cr.forEach(x=>{ html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id},${x.ri ?? -1})">🔬 ${TR('Lame mince','Thin section')} : ${x.horizon||''} (${x.depth} m)${x.hcSaturation || x.noFluid ? '' : TR(' · sans hydrocarbure',' · no hydrocarbon')}</button>`; });
     else html+=`<button class="study-btn study-btn-compact" style="margin-top:8px;" onclick="lmOpenSoon(${b.id})">🔬 ${TR('Lame mince : fluides et écoulements','Thin section: fluids and flow')}</button>`;
   }
 
@@ -17097,10 +17108,10 @@ function _doStartGame(){
         supporte des charges fixes plus lourdes.`,`
         An offshore well produces about seven times more than an onshore well, but costs six times more and
         carries heavier fixed costs.`)}<br><br>${TR(`
-        Un puits productif rend ses voisins (à moins de trois cases) plus prometteurs. Un puits sec dont la
-        géologie a vraiment été testée les rend un peu moins prometteurs.`,`
-        A productive well makes its neighbours (within three cells) more promising. A dry well whose
-        geology was truly tested makes them a little less promising.`)}<br><br>${TR(`
+        Un puits productif rend ses voisins (à moins de trois cases) un peu plus prometteurs. Un puits sec ne
+        teste que son propre bloc : il ne change pas leur estimation.`,`
+        A productive well makes its neighbours (within three cells) slightly more promising. A dry well only
+        tests its own block: it does not change their estimates.`)}<br><br>${TR(`
         Fermez les puits marginaux depuis l'onglet `,`
         Close marginal wells from the `)}<b>${TR(`Gisements`,`Fields`)}</b>${TR(` quand ils coûtent plus qu'ils ne rapportent. Fermer un puits, ou le laisser s'épuiser, coûte son `,` tab when they cost more than they earn. Closing a well, or letting it deplete, costs its `)}<b>${TR(`abandon`,`abandonment`)}</b>${TR(` (12 % du coût de forage à terre, 18 % en mer) ; le récap de fin chiffre celui des puits encore actifs.
         Si un second réservoir existe plus profond, un side-track l'exploite sans forer un nouveau trou.`,` (12 % of the drilling cost onshore, 18 % offshore); the end recap shows the cost for the wells still active.
