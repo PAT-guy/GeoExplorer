@@ -42,6 +42,22 @@ document.addEventListener('keydown', e=>{ if(e.key!=='Escape' || e.defaultPreven
   if(MG_SIMS.includes(m[0])){ askConfirm(TR('Quitter la simulation ?','Leave the simulation?'), TR('La progression de cette séance sera perdue.','Progress in this session will be lost.'), TR('Quitter','Leave'), mgCloseCurrent); }
   else mgCloseCurrent(); }, true);
 document.addEventListener('click', e=>{ if(e.target.closest && e.target.closest('.mg-back')) mgCloseCurrent(); });
+// V5.300 : clavier dans les fenêtres. Le focus entre à l'ouverture, Tab et Maj+Tab y tournent en boucle, Échap ferme, puis le focus revient au bouton d'origine.
+// Pas de <dialog> natif : sa couche passerait devant la confirmation, l'alerte et la bibliothèque des roches, qui s'ouvrent par-dessus.
+const KB_MODALS = [['tutorialModal','tutoCloseBtn'],['z3dModal','z3dClose']];   // du plus haut au plus bas : fenêtre, bouton qui la ferme
+const kbShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+function kbTop(){ if(document.querySelector('#confirmModal.open, #alertModal.open, #lithoLib.open')) return null; return KB_MODALS.find(m=>kbShown(document.getElementById(m[0]))); }
+window.addEventListener('keydown', e=>{ if((e.key!=='Tab' && e.key!=='Escape') || e.defaultPrevented) return;
+  const m = kbTop(); if(!m) return; const box = document.getElementById(m[0]), a = document.activeElement;
+  if(e.key==='Escape'){ if(a && a.tagName==='SELECT' && box.contains(a)) return; e.preventDefault(); e.stopPropagation(); document.getElementById(m[1]).click(); return; }
+  const f = [...box.querySelectorAll('button,a[href],input,select,textarea,summary,[tabindex]')].filter(x=>!x.disabled && x.tabIndex>=0 && kbShown(x)); if(!f.length){ e.preventDefault(); return; }
+  const first = f[0], last = f[f.length-1], out = !box.contains(a) || a===box;
+  if(e.shiftKey ? (out || a===first) : (out || a===last)){ e.preventDefault(); (e.shiftKey ? last : first).focus(); } }, true);
+window.addEventListener('load', ()=>{ KB_MODALS.forEach(m=>{ const box = document.getElementById(m[0]); if(!box) return; box.tabIndex = -1; box.style.outline = 'none'; let was = false, from = null;
+  const sync = ()=>{ const on = kbShown(box); if(on===was) return; was = on; const a = document.activeElement;
+    if(on){ from = a && a!==document.body && !box.contains(a) ? a : null; if(!box.contains(a)) box.focus({ preventScroll:true }); }
+    else { if((!a || a===document.body || box.contains(a)) && kbShown(from)) from.focus({ preventScroll:true }); from = null; } };
+  new MutationObserver(sync).observe(box, { attributes:true, attributeFilter:['class','style'] }); sync(); }); });
 window.addEventListener('load', ()=>{ MG_MODALS.forEach(m=>{ const el = document.getElementById(m[0]); if(!el) return;
   new MutationObserver(()=>{ if(mgOpenModal()) return;
     if(window.__mgFromList){ window.__mgFromList = false; document.getElementById('quickMiniBtn')?.click(); }
@@ -1920,7 +1936,7 @@ div[style*="line-height:1.75"]:not([style*="text-align"]):not([style*="display:f
 </div>
 
 <!-- Tutoriel interactif -->
-<div id="tutorialModal" style="position:fixed;inset:0;z-index:1500;background:color-mix(in srgb, var(--ink) 55%, transparent);display:none;flex-direction:column;align-items:center;justify-content:center;overflow-y:auto;padding:20px 14px;">
+<div id="tutorialModal" role="dialog" aria-modal="true" aria-labelledby="tutoSlideTitle" style="position:fixed;inset:0;z-index:1500;background:color-mix(in srgb, var(--ink) 55%, transparent);display:none;flex-direction:column;align-items:center;justify-content:center;overflow-y:auto;padding:20px 14px;">
   <div class="menu-card tuto-card" style="max-width:760px;width:100%;">
     <div class="tuto-top">
       <span class="tuto-count" id="tutoCount"></span>
@@ -13711,6 +13727,7 @@ updateMobileLayoutClass();
 // sinon taper "8" ou "9" ailleurs déclencherait un forage par accident.
 document.addEventListener('keydown', e=>{
   if(e.key!=='8' && e.key!=='9') return;
+  if([...document.querySelectorAll('[id$="Modal"]')].some(m=>m.getClientRects().length)) return;   // V5.300 : une fenêtre est ouverte, le bloc est caché derrière
   const tag = document.activeElement?.tagName;
   if(tag==='INPUT' || tag==='TEXTAREA') return;
   const drillBtn = document.getElementById('drillBtn');
@@ -18916,6 +18933,7 @@ details.fold > summary::-webkit-details-marker{ display:none; }
     return Object.entries(by).map(([id,bs])=>{ const xs = bs.map(b=>b.x), ys = bs.map(b=>b.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), ids = []; for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const q = byXY(x,y); if(q) ids.push(q.id); } return { id, x0, x1, y0, y1, w:x1-x0+1, h:y1-y0+1, ids, month:bs[0].studies.find(s=>s.zone===id).month }; });
   }
   // ── Liens avec le jeu ──
+  $('z3dClose').setAttribute('aria-label', TR('Fermer','Close')); $('z3dModal').setAttribute('aria-label', TR('Sismique 3D','3D seismic'));
   window.z3dClick = z3dClick; window.z3dDrag = { start:z3dDragStart, move:z3dDragMove, end:z3dDragEnd, cancel:z3dDragCancel }; window.z3dZones = zonesAcquired; window.z3dOpenZone = (i,tab) => { const z = zonesAcquired()[i]; if(z) openModel(z,tab); };
   window.z3dRefreshTool = () => { const bt = $('toolZone'); if(bt) bt.style.display = (discOpen('zone') ? '' : 'none'); };
   $('z3dClose').addEventListener('click', () => { markZone(null); Zs.corner = null; $('z3dModal').classList.remove('open'); });
