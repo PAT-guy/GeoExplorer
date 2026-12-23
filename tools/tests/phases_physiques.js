@@ -24,7 +24,7 @@ for(const price of [0,20,80]){
   assert.deepEqual(JSON.parse(JSON.stringify(loaded.material.series)),[[12,0,1000],[12,40,500]]);
 }
 const geology={
-  G:{simple:false}, isRes:()=>false, vipReservesGame:()=>500,
+  G:{simple:false}, isRes:()=>false, vipReservesGame:()=>500, reservesUplift:()=>1,
   VIP_BLOCK_KM2:1, VIP_FILL_MED:0.15, VIP_FILL_SD:0.9,
   VIP_RF_GAS:{med:0.65,sd:0.12},VIP_RF_OIL:{med:0.27,sd:0.17},
   clamp:(v,lo,hi)=>Math.max(lo,Math.min(v,hi)),gauss:()=>0,SR:()=>()=>0.5,

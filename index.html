@@ -4351,7 +4351,7 @@ function vipTruth(b){
 function vipReservesGame(b){
   if(G.simple || b.res || isRes()) return null;
   if(b.__vipR === undefined){ const T = vipTruth(b); b.__vipR = T ? vipVolume(T, b, !!b.isGas)*T.RF*1e6 : null; }   // Mbbl ou Gpc en unités : ×10⁶ donne barils ou Mcf
-  return b.__vipR===null ? null : b.__vipR * Math.min(2.4, maintUplift(b) * eorUplift(b));
+  return b.__vipR===null ? null : b.__vipR * reservesUplift(b);
 }
 // Les horizons secondaires utilisent leur propre épaisseur, porosité et saturation.
 function horizonReserves(b, ri, gas){
@@ -4367,7 +4367,7 @@ function horizonReserves(b, ri, gas){
   const saturation=system?.so ?? hcSaturationOf(b);
   const prior=gas ? VIP_RF_GAS : VIP_RF_OIL;
   const rf=clamp(prior.med*Math.exp(prior.sd*gauss(SR('vipRF',key))),0.08,gas ? 0.9 : 0.55);
-  return vipVolume({A:area,H:thickness*ntg,P:porosity,S:clamp(saturation,0,1)},b,gas)*rf*1e6;
+  return vipVolume({A:area,H:thickness*ntg,P:porosity,S:clamp(saturation,0,1)},b,gas)*rf*1e6*reservesUplift(b, ri);
 }
 function horizonRemaining(b,ri,gas){
   const reserves=horizonReserves(b,ri,gas);
@@ -4385,7 +4385,10 @@ function debitHorizon(b,ri,volume){
 // V5.67 : le maintien de pression par réinjection de l'eau produite fait plus que gonfler le débit : il relève le taux de récupération du bloc (de l'ordre de 5 à 10 points sur 25 à 35 % pour une poussée par gaz dissous, bien moins avec un aquifère actif qui pousse déjà).
 // Facteur sur les réserves = 1 + 2,5 × (gain de débit du mécanisme) : gaz dissous ×1,38, chapeau de gaz ×1,20, aquifère ×1,08.
 const MAINT_RES_GAIN = 2.5;
-function maintUplift(b){ let u = 1; if(typeof G!=='undefined' && G.wells) G.wells.forEach(w=>{ if(w.blockId===b.id && w.maint && w.rd && DRIVE[w.rd.mech]) u = Math.max(u, 1 + MAINT_RES_GAIN*(DRIVE[w.rd.mech].boost-1)); }); return u; }
+// V5.304 : ri désigne le réservoir relevé (absent : le principal). Une méthode n'agit que sur le réservoir où son puits produit, pas sur les autres réservoirs du bloc.
+const liftsHorizon = (w, b, ri) => w.blockId===b.id && (w.deepSystem ?? null)===(ri ?? null);
+const reservesUplift = (b, ri) => Math.min(2.4, maintUplift(b, ri) * eorUplift(b, ri));
+function maintUplift(b, ri){ let u = 1; if(typeof G!=='undefined' && G.wells) G.wells.forEach(w=>{ if(liftsHorizon(w, b, ri) && w.maint && w.rd && DRIVE[w.rd.mech]) u = Math.max(u, 1 + MAINT_RES_GAIN*(DRIVE[w.rd.mech].boost-1)); }); return u; }
 function vipVolume(a, b, gas){ const m3 = a.A*1e6*a.H*(a.P/100)*a.S; return gas ? m3/VIP_BG*35.3147/1e9 : m3/VIP_BO*6.2898/1e6; }
 function vipTier(b){
   const t = new Set(b.studies.map(q=>q.type)), e = b.estimate || {}, drilled = !!(b.well || b.dryHole);
@@ -7525,11 +7528,12 @@ const EOR = {
 const EOR_NAMES = () => ({ steam:TR('Vapeur cyclique (thermique)','Cyclic steam (thermal)'), lowsal:TR('Eau à faible salinité','Low-salinity water'), polymer:TR('Polymère','Polymer') });
 const eorUnitCost = (w, id) => id==='steam' ? 6 + 0.04*G.price : EOR[id].unit;   // $ par baril supplémentaire : énergie et eau de la vapeur (environ 8 à 9 $), eau traitée, ou polymère
 function eorFacts(w){
-  const b = blocks[w.blockId], rh = b.horizons && b.horizons.find(h=>isMainRes(h)), nm = rh ? FRN((rh.name||'')+' '+(rh.lith||'')) : '', core = b.estimate && b.estimate.core;
+  const b = blocks[w.blockId], deep = w.deepSystem!=null, ctx = wellReservoir(w), rh = b.horizons && (deep ? b.horizons[w.deepSystem] : b.horizons.find(h=>isMainRes(h))), nm = rh ? FRN((rh.name||'')+' '+(rh.lith||'')) : '', core = deep ? null : b.estimate && b.estimate.core;   // la carotte vient du réservoir principal
+ 
   const perm = core && core.permeability!=null ? +core.permeability : (rh ? rh.permeability : null);
   const sand = /grès|sand|arkose|rudite|conglom/i.test(nm), carb = /calcaire|dolomi|limestone|carbonat|boundstone|récif|reef|grainstone/i.test(nm);
   const clay = (core && /Argil|Clay|kaolin/i.test(String(core.cement||''))) || (rh && (rh.vshale||0) >= 8);
-  return { api: w.fp ? w.fp.api : null, depth: b.topOfReservoir, temp: b.tempAtRes, perm, sand, carb, clay: !!clay, water: !!w.maint };
+  return { api: w.fp ? w.fp.api : null, depth: ctx.topOfReservoir, temp: ctx.tempAtRes, perm, sand, carb, clay: !!clay, water: !!w.maint };
 }
 // Criblage d'une famille : liste de critères { l, v, r, ok }
 function eorCriteria(w, id){
@@ -7564,7 +7568,7 @@ function eorEligible(w, id){
 }
 const eorBoost = w => { if(!w.eor) return 1; const E = EOR[w.eor.type], t = (w.monthsActive||0) - w.eor.since; return 1 + (w.eor.boost-1)*clamp(t/E.ramp, 0, 1); };
 // Réserves relevées par la famille active (réserves du bloc) ; multiplicatif avec le maintien de pression, plafonné
-function eorUplift(b){ let u = 1; if(typeof G!=='undefined' && G.wells) G.wells.forEach(w=>{ if(w.blockId===b.id && w.eor && w.eor.uplift) u = Math.max(u, w.eor.uplift); }); return u; }
+function eorUplift(b, ri){ let u = 1; if(typeof G!=='undefined' && G.wells) G.wells.forEach(w=>{ if(liftsHorizon(w, b, ri) && w.eor && w.eor.uplift) u = Math.max(u, w.eor.uplift); }); return u; }
 function eorStart(blockId, id){
   const b = blocks[blockId], w = b && b.well; if(!w) return; const why = eorEligible(w, id); if(why){ toast(why); return; }
   const cap = EOR[id].capex; if(G.budget < cap && G.mode!=='sandbox'){ toast(TR('Budget insuffisant.','Insufficient budget.')); return; }
@@ -7591,7 +7595,7 @@ function eorRowsHtml(w){
 }
 function eorRender(blockId){
   const m = document.getElementById('eorModal'); if(!m || !m.classList.contains('open')) return; const b = blocks[blockId], w = b && b.well; if(!w) return;
-  m.innerHTML = `<div class="fb-card"><h2>⚡ ${TR('Récupération assistée','Enhanced recovery')} · ${TR('puits','well')} (${b.x}, ${b.y})</h2><div class="fb-sub">${TR(`Huile ${w.fp?w.fp.api.toFixed(0):'–'} °API, ${Math.round(b.topOfReservoir)} m, ${Math.round(b.tempAtRes||0)} °C.`,`Oil ${w.fp?w.fp.api.toFixed(0):'–'} °API, ${Math.round(b.topOfReservoir)} m, ${Math.round(b.tempAtRes||0)} °C.`)}</div>${eorRowsHtml(w)}<div class="fb-row"><button class="btn" id="eorClose" style="margin-left:auto;">${TR('Fermer','Close')}</button></div></div>`;
+  m.innerHTML = `<div class="fb-card"><h2>⚡ ${TR('Récupération assistée','Enhanced recovery')} · ${TR('puits','well')} (${b.x}, ${b.y})</h2><div class="fb-sub">${TR(`Huile ${w.fp?w.fp.api.toFixed(0):'–'} °API, ${Math.round(wellReservoir(w).topOfReservoir)} m, ${Math.round(wellReservoir(w).tempAtRes||0)} °C.`,`Oil ${w.fp?w.fp.api.toFixed(0):'–'} °API, ${Math.round(wellReservoir(w).topOfReservoir)} m, ${Math.round(wellReservoir(w).tempAtRes||0)} °C.`)}</div>${eorRowsHtml(w)}<div class="fb-row"><button class="btn" id="eorClose" style="margin-left:auto;">${TR('Fermer','Close')}</button></div></div>`;
   document.getElementById('eorClose').onclick = eorClose; m.onclick = e => { if(e.target===m) eorClose(); };
 }
 function eorOpen(blockId){ const m = document.getElementById('eorModal'); if(!m) return; m.classList.add('open'); eorRender(blockId); }
@@ -7670,7 +7674,7 @@ function wellPressureRows(w){
   if(rh && !w.isGas){ const th = rh.thicknessLocal ?? rh.thickness, owc = rh.top + hcFracOf(b)*th; h += infoRow(TR('Contact eau-huile','Water-oil contact'), `${Math.round(owc)} m · ${TR('colonne d\'huile','oil column')} ${Math.round(hcFracOf(b)*th)} m / ${Math.round(th)} m`); }
   h += infoRow(TR('Mécanisme de drainage','Drive mechanism'), g ? `${nm[g]} ${TR('(déduit)','(inferred)')}` : (w.rd.mech==='gasdep' ? nm.gasdep : (w.monthsActive||0) < 18 ? TR('pas encore lisible (18 mois de production nécessaires)','not readable yet (18 months of production needed)') : TR('indéterminé','undetermined')));
   h += pvtRows(w);
-  if(w.maint){ const bl = blocks[w.blockId], up = maintUplift(bl);
+  if(w.maint){ const bl = blocks[w.blockId], up = maintUplift(bl, w.deepSystem);
     h += infoRow(TR('Maintien de pression','Pressure maintenance'), TR(`actif : +${Math.round((DRIVE[w.rd.mech].boost-1)*100)} % de production, réserves ×${up.toFixed(2).replace('.',DEC)}`,`active: +${Math.round((DRIVE[w.rd.mech].boost-1)*100)} % production, reserves ×${up.toFixed(2)}`)) + `<div style="font-size:12.5px;color:var(--muted);margin:-2px 0 4px;">${TR(`L'eau produite est renvoyée au réservoir : elle soutient la pression et chasse l'huile vers le puits, ce qui relève la récupération. En contrepartie, l'eau injectée finit par arriver au producteur : la percée d'eau (BSW) vient environ 30 % plus tôt et le BSW final monte de 8 points. Les puits de développement du bloc partagent ces réserves.`,`Produced water is sent back to the reservoir: it supports pressure and sweeps the oil toward the well, which raises recovery. In return, the injected water eventually reaches the producer: water breakthrough (BSW) comes about 30 % earlier and the final BSW rises by 8 points. Development wells on the block share these reserves.`)}</div>` + maintAnimHtml(); }
   else if(!w.offshore && w.rd.mech!=='tight' && w.rd.mech!=='gasdep') h += `<div style="text-align:right;margin-top:4px;"><button class="cg-close" style="padding:2px 8px;" ${G.budget>=MAINT.capex||G.mode==='sandbox'?'':'disabled'} title="${TR('Réinjecte l\'eau produite : plus de débit et de réserves, mais percée d\'eau plus précoce.','Reinjects produced water: more rate and reserves, but earlier water breakthrough.').replace(/"/g,'&quot;')}" onclick="maintBuy(${b.id})">${TR('💧 Maintenir la pression','💧 Maintain pressure')} · ${formatM(MAINT.capex)}</button></div>`;
   h += co2Rows(w);
