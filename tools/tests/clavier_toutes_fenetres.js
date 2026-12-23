@@ -20,7 +20,8 @@ const { chromium } = require('playwright'); const path = require('path');
     await pg.evaluate(()=>document.getElementById('quizModal').focus()); await pg.keyboard.press('Escape'); await pg.waitForTimeout(250); q=await st(pg,'miniGamesModal'); ok(q.on && q.in,'jeu fermé : le focus revient dans la liste'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150); ok(await pg.evaluate(()=>document.activeElement.id==='quickMiniBtn'),'liste fermée : le focus revient au bouton des mini-jeux'); await pg.close(); };
 
   const game=async()=>{ const pg=await start(true);
-    await visit(pg,'pauseMenu',`document.getElementById('btnMenu').click()`); await visit(pg,'infoHub',`openInfoHub()`); await visit(pg,'fbModal',`fbOpen()`);
+    await visit(pg,'pauseMenu',`document.getElementById('btnMenu').click()`); await pg.evaluate(()=>setSpeed(0));   /* quitter la pause relance le temps, et ce budget de test fait gagner la partie au premier mois */
+    await visit(pg,'infoHub',`openInfoHub()`); await visit(pg,'fbModal',`fbOpen()`);
     await visit(pg,'confirmModal',`askConfirm('Essai','','Oui',()=>{window.__oui=1})`); ok(await pg.evaluate(()=>!window.__oui),'Échap sur une confirmation ne confirme rien');
     await visit(pg,'alertModal',`(()=>{ const m=document.getElementById('alertModal'); document.getElementById('alertTitle').textContent='Essai'; m.classList.add('open'); })()`); await pg.evaluate(()=>setSpeed(0));
     await visit(pg,'tpTargetsModal',`document.getElementById('tpTargetsModal').style.display='flex'`,{});
@@ -31,6 +32,9 @@ const { chromium } = require('playwright'); const path = require('path');
     await pg.evaluate(()=>{ const b=blocks[window.__b]; b.well=b.well||{status:'producing',production:100,method:'vertical',blockId:b.id,startMonth:0,cost:1}; }); await visit(pg,'bigView',`openBigView('log',window.__b)`); await visit(pg,'fmModal',`fieldFormationOpen(window.__b)`);
     await visit(pg,'lmModal',`document.getElementById('lmModal').style.display='flex'`); await visit(pg,'lithoLib',`document.getElementById('lithoLib').classList.add('open')`); 
     await visit(pg,'eorModal',`(()=>{ const m=document.getElementById('eorModal'); m.classList.add('open'); m.innerHTML='<div><button id="eorA">A</button><button id="eorClose">Fermer</button></div>'; })()`);
+    // fenêtres créées à leur première ouverture, oubliées en V5.301
+    await visit(pg,'priceAlertModal',`priceAlertOpen()`); await visit(pg,'informantModal',`informantOpen()`); await visit(pg,'dataModal',`dataOpen()`); await visit(pg,'labOptModal',`labOptOpen('game')`); await visit(pg,'labCalModal',`(()=>{ const b=blocks.find(b=>labDrilled(b)&&labCalModel(b)); labOpenCal(b.id); })()`); await visit(pg,'progModal',`(()=>{ const b=blocks.find(b=>!b.well&&!b.dryHole&&!b.inSalt&&!b.isOffshore); progOpen(b.id,'vertical',Object.keys(EQUIPMENT)[0],0); })()`);
+    const miss=[...new Set([...require('fs').readFileSync(path.resolve(__dirname,'../../index.html'),'utf8').matchAll(/id ?= ?['"]([A-Za-z0-9]+Modal)['"]/g)].map(m=>m[1]))], known=await pg.evaluate(()=>Object.keys(KB_MODALS)); ok(miss.length>25 && miss.every(k=>known.includes(k)),'aucune fenêtre du fichier n\'est oubliée '+miss.filter(k=>!known.includes(k)).join());
     // contenu réécrit pendant l'usage : la même commande garde le focus
     await pg.evaluate(()=>{ const m=document.getElementById('eorModal'); m.classList.add('open'); m.innerHTML='<div><button id="eorA">A</button><button id="eorClose">Fermer</button></div>'; }); await pg.focus('#eorA'); await pg.evaluate(()=>{ const m=document.getElementById('eorModal'); m.innerHTML=m.innerHTML; }); await pg.waitForTimeout(60); ok(await pg.evaluate(()=>document.activeElement.id==='eorA'),'contenu réécrit : la commande utilisée garde le focus'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(80);
     // pause : Échap remonte d'un écran, puis reprend
