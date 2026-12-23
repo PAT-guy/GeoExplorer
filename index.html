@@ -4940,23 +4940,19 @@ function getProfileBlocks(idA, idB, pathArg){
   return [...seen.values()].map(({b,t})=>({b,t})).sort((a,b)=>a.t-b.t);
 }
 
-// Effet de voisinage : un puits productif prouve qu'un système pétrolier fonctionne (roche-mère mature, réservoir, couverture,
-// migration) ; les blocs voisins, qui partagent souvent le même piège, la même charge et le même réservoir, deviennent plus
-// prometteurs (+60 % à une case, +31 % à deux, +16 % à trois). Un puits sec dont la géologie a vraiment été testée pèse
-// dans l'autre sens (-20 % à une case). Un échec technique ou un horizon mal visé ne prouve rien et n'est pas compté.
+// Effet de voisinage : un puits productif prouve qu'un système pétrolier fonctionne (roche-mère mature, réservoir, couverture, migration), et les blocs voisins le partagent souvent.
+// V5.298 : l'effet est mesuré et non plus supposé. Avant, une découverte à une case multipliait la probabilité par 1,6 : un bloc estimé à 63 % par la 3D s'affichait au plafond de 95 % et réussissait 67 fois sur 100.
+// La 3D du bloc contient déjà presque toute l'information ; une découverte n'ajoute qu'un décalage en cotes, qui s'éteint avec la distance et pour les blocs déjà bons. Un puits sec ne teste que son propre bloc :
+// à 3D égale, ses voisins ne réussissent pas moins bien, il n'enlève donc plus rien (il retirait 20 %). Mesure : tools/tests/voisinage_calibre.js.
 const DISC_RADIUS = 3.5;
-function discoveryBoost(b){
-  let f = 1;
+function discoveryProb(b, p){
+  let k = 0;
   for(const o of blocks){
-    if(o===b) continue;
-    if(o.well?.method==='frac' || o.dryHoleInfo?.method==='frac') continue;   // une frac réussie ou ratée ne prouve rien sur les pièges conventionnels
-    const productif = !!o.well, secUtile = !!o.dryHole && !o.wrongTarget && o.dryHoleInfo && !o.dryHoleInfo.techFail;
-    if(!productif && !secUtile) continue;
-    const d = Math.hypot(o.x-b.x, o.y-b.y); if(d > DISC_RADIUS) continue;
-    const k = Math.exp(-(d-1)/1.5);
-    f *= productif ? 1 + 0.6*k : 1 - 0.2*k;
+    if(o===b || !o.well || o.well.method==='frac') continue;   // une frac réussie ne prouve rien sur les pièges conventionnels
+    const d = Math.hypot(o.x-b.x, o.y-b.y); if(d <= DISC_RADIUS) k += Math.exp(-(d-1)/1.5);
   }
-  return clamp(f, 0.5, 2.2);
+  if(!k) return p;
+  const q = clamp(p, 0.001, 0.999); return 1/(1+Math.exp(-(Math.log(q/(1-q)) + 0.55*Math.min(k, 1.5)*(1-q))));
 }
 function refreshNeighbors(b){
   blocks.forEach(o=>{
@@ -5769,10 +5765,10 @@ function updateBlockEstimate(b){
   if(soilStudy){ est.soilgas = soilStudy.result; }
   if(LABOPT.dhi && !logStudy && seis3dStudy && est.prob!==undefined){
     const pf = est.prob, cls = pf<0.08?0:pf<0.18?1:pf<0.32?2:3;
-    est.probFine = pf; est.dhiClass = cls; est.prob = [0.04,0.13,0.25,0.42][cls]; est.probErr = 0.08;
+    est.probFine = pf; est.dhiClass = cls; est.prob = [0.01,0.13,0.25,0.55][cls]; est.probErr = [0.01,0.05,0.10,0.20][cls];   // V5.298 : taux de réussite mesuré de chaque classe (0,04 et 0,42 aux extrêmes avant) et rayon qui couvre deux blocs sur trois
     est.amplitude = [TR('pas d\'anomalie d\'amplitude','no amplitude anomaly'),TR('faible anomalie d\'amplitude','weak amplitude anomaly'),TR('anomalie d\'amplitude modérée','moderate amplitude anomaly'),TR('forte anomalie d\'amplitude (tache brillante)','strong amplitude anomaly (bright spot)')][cls];
   }
-  if(est.prob!==undefined && !logStudy && !b.well && !b.dryHole) est.prob = clamp(est.prob*discoveryBoost(b), 0.005, 0.95);
+  if(est.prob!==undefined && !logStudy && !b.well && !b.dryHole) { est.probOwn = est.prob; est.prob = clamp(discoveryProb(b, est.prob), 0.005, 0.95); }   // probOwn : avant l'effet des découvertes voisines
   b.estimate = Object.keys(est).length ? est : null;
 }
 
@@ -6726,7 +6722,7 @@ function resolveDrillingCore(d){
   const rd = SR('drill', `${d.blockId}|${d.method}` + (d.reentry ? '|re' : ''));   // reprise : nouveau tirage pour la panne, pas de seconde chance sur la géologie
   const isFrac = d.method==='frac', sh = isFrac ? shaleTrue(b) : null;
   // V5.285 : la présence d'huile du réservoir principal est fixée à la génération (b.charged), plus
-  // tirée ici. discoveryBoost reste un effet d'estimation affichée (clamp sur est.prob plus bas dans
+  // tirée ici. discoveryProb reste un effet d'estimation affichée (clamp sur est.prob plus bas dans
   // le fichier), plus un effet sur le résultat réel. wsgP (suivi du géologue de sonde) devient purement
   // technique : il n'agit plus
   // que sur la fiabilité du matériel (voir techRel plus bas), jamais sur la présence d'huile.
@@ -9609,7 +9605,7 @@ function renderGeoPanel(b){
       const n3d = b.studies.some(st=>st.type==='seismic3d');
       html += `<div class="pcard"><div class="pc-top"><span>${TR(`Probabilité de succès estimée`,`Estimated probability of success`)}</span><span class="pc-val">${Math.round(pct)}<small> %</small></span></div>
         <div class="pc-bar"><i class="pc-band" style="left:${lo.toFixed(1)}%;width:${(hi-lo).toFixed(1)}%"></i><i class="pc-tick" style="left:${pct.toFixed(1)}%"></i></div>
-        <div class="pc-note">± ${Math.round(err)}${TR(` points d'incertitude annoncée.`,` points of stated uncertainty.`)}${(()=>{ const x = discoveryBoost(b); return Math.abs(x-1) > 0.03 ? `${TR(` Effet de voisinage (puits proches) : `,` Neighbourhood effect (nearby wells): `)}${x>1?'+':''}${Math.round((x-1)*100)} %.` : ''; })()}${n3d ? TR(' Un faux signal d\'amplitude reste possible : cette marge ne le couvre pas.',' A false amplitude signal is still possible: this margin does not cover it.') : ''}</div></div>`;
+        <div class="pc-note">± ${Math.round(err)}${TR(` points d'incertitude annoncée.`,` points of stated uncertainty.`)}${(()=>{ const x = e.probOwn===undefined ? 0 : Math.round(pct) - Math.round(e.probOwn*100); return x >= 1 ? TR(` Dont +${x} point${x>1?'s':''} grâce aux découvertes voisines.`,` Including +${x} point${x>1?'s':''} from nearby discoveries.`) : ''; })()}${n3d ? TR(' Un faux signal d\'amplitude reste possible : cette marge ne le couvre pas.',' A false amplitude signal is still possible: this margin does not cover it.') : ''}</div></div>`;
     } else {
       html += `<div class="pcard"><div class="pc-top"><span>${TR(`Probabilité de succès`,`Probability of success`)}</span><span class="pc-val" style="color:var(--muted)">?</span></div>
         <div class="pc-bar"></div><div class="pc-note">${e?.structPos!==undefined ? TR('Inconnue. Une sismique 3D donnera une première estimation.','Unknown. A 3D seismic survey will give a first estimate.') : TR('Inconnue. Commencez par le levé gravimétrique.','Unknown. Start with the gravity survey.')}</div></div>`;
@@ -12799,8 +12795,7 @@ function guideCompute(){
       const nb = nb0 && selectedBlock!=null ? (blocks.find(b=>b.id===selectedBlock && free(b) && !b.inSalt && !b.studies.some(st=>st.type==='seismic3d') && near(b) <= 2.5) || nb0) : nb0;
       if(nb){
         const c = (STUDIES.seismic2d.cost*(nb.isOffshore?STUDIES.seismic2d.offMult:1)) + (STUDIES.seismic3d.cost*(nb.isOffshore?STUDIES.seismic3d.offMult:1));
-        const boost = Math.round((discoveryBoost(nb)-1)*100);
-        return {cur:3, text:TR(`Votre découverte rend le bloc (${nb.x}, ${nb.y}) plus prometteur (${boost>0?'+':''}${boost} % de probabilité). Une sismique 2D puis 3D y précisera la profondeur et les indices de fluides.`,`Your discovery makes block (${nb.x}, ${nb.y}) more promising (${boost>0?'+':''}${boost} % probability). A 2D then 3D seismic survey there will refine the depth and fluid indicators.`),
+        return {cur:3, text:TR(`Votre découverte rend le bloc (${nb.x}, ${nb.y}) un peu plus prometteur : le système pétrolier fonctionne ici. Une sismique 2D puis 3D y précisera la profondeur et les indices de fluides.`,`Your discovery makes block (${nb.x}, ${nb.y}) slightly more promising: the petroleum system works here. A 2D then 3D seismic survey there will refine the depth and fluid indicators.`),
                 act:{label:TR(`Étudier le bloc (${nb.x}, ${nb.y}) en 2D et 3D · ${formatM(c)}`,`Study block (${nb.x}, ${nb.y}) in 2D and 3D · ${formatM(c)}`), call:`guideDo('ext',${nb.id})`, ok:money(c), why:TR(`Budget insuffisant (${formatM(c)} requis).`,`Insufficient budget (${formatM(c)} required).`)}};
       }
     }

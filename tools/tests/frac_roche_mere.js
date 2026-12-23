@@ -20,10 +20,10 @@ const { chromium } = require('playwright'); const path = require('path');
     // forage d'un bloc exploitable
     const pickFar = (arr, not)=>arr.find(b=>!not.some(z=>Math.hypot(z.x-b.x,z.y-b.y)<4)) || arr[arr.length-1];
     const b1=g0, b2=pickFar(bad,[b1]); b2.studyLevel=3; const nb = land.find(z=>z.id!==b1.id && Math.hypot(z.x-b1.x,z.y-b1.y)>0.9 && Math.hypot(z.x-b1.x,z.y-b1.y)<1.1 && !z.well && !z.dryHole);
-    const boost0 = discoveryBoost(nb);
+    const boost0 = discoveryProb(nb, 0.3);
     const pl = drillPlan(b1,'frac'); o.plan=!!pl.equip; const bud0=G.budget; drillBlock(b1.id,'frac',pl.equip||'renforce',null); o.paid = bud0-G.budget; o.expectCost = pl.cost; for(let i=0;i<24 && G.drilling.some(d=>d.blockId===b1.id); i++) monthTick(); flush();
     o.well = !!b1.well && b1.well.method==='frac'; o.dc = !!(b1.well && b1.well.comps[0].dc); o.ip = b1.well ? Math.round(b1.well.comps[0].q0) : 0;
-    o.shaleIp = b1.fracInfo ? Math.round(b1.fracInfo.ip) : 0; o.boostAfter = discoveryBoost(nb); o.boostSame = Math.abs(boost0-o.boostAfter)<1e-9;
+    o.shaleIp = b1.fracInfo ? Math.round(b1.fracInfo.ip) : 0; o.boostAfter = discoveryProb(nb, 0.3); o.boostSame = Math.abs(boost0-o.boostAfter)<1e-9;
     // déclin raide : après 12 mois, entre 25 et 45 % du débit initial (conventionnel : plus de 80 %)
     if(b1.well){ const w=b1.well; w.monthsActive=12; const r12=wellRate(w)/w.comps[0].q0; o.r12=+r12.toFixed(2); w.monthsActive=0; }
     const dcConv = declineFactor(12); o.conv12=+dcConv.toFixed(2);
