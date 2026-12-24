@@ -7194,6 +7194,31 @@ function deepenHtml(b){
   return head + `<div class="lab-note" style="margin-bottom:6px;">${TR(`Puits arrêté à ${td} m. Approfondir coûte 25 % de plus au mètre qu'un forage neuf (reprise du trou) et peut échouer ; si un système chargé est traversé, il est complété (un puits sec peut devenir producteur). ${seen ? 'Les probabilités ci-dessous sont des estimations, avec leur intervalle à 80 % : la sismique 3D les resserre.' : 'Sans sismique, on ne sait pas ce qu\'il y a dessous : faites au moins une sismique 2D pour voir les réservoirs profonds.'}`,`Well stopped at ${td} m. Deepening costs 25 % more per metre than a new well (re-entry) and can fail; if a charged system is crossed it is completed (a dry hole can become a producer). ${seen ? 'The probabilities below are estimates with their 80 % interval: 3D seismic narrows them.' : 'Without seismic you cannot know what lies below: run at least a 2D seismic to see the deep reservoirs.'}`)}</div>`
     + items.map(it=>`<div style="padding:6px 0;border-top:1px solid var(--line);"><div style="font-size:12.5px;margin-bottom:4px;">${it.q ? `${TR('Réservoir à','Reservoir at')} <b>${it.q.top} m</b> (${it.q.thick} m) : ${TR('probabilité estimée','estimated probability')} <b>${Math.round(it.est.p*100)} %</b> (${Math.round(it.est.lo*100)} ${TR('à','to')} ${Math.round(it.est.hi*100)} %) · ${TR('jusqu\'à','down to')} ${it.to} m` : `${TR('Sans cible connue : approfondir de 400 m, jusqu\'à','No known target: deepen by 400 m, down to')} ${it.to} m`}</div>${chips(it.to)}</div>`).join('');
 }
+const sidetrackCost = (b, top) => top * EQUIPMENT.standard.costM * 0.45 * siteCost(b);
+// V5.306 : ce qu'un side-track peut rapporter en dix ans, avant de payer, et le cours du brut sous lequel il perd de l'argent.
+// Débit d'après le log (épaisseur, qualité), fluides et eau attendus dans la région. Le volume du bloc n'est pas connu : moyenne sur 9 surfaces de la loi régionale (il limite rarement dix ans de production). Jamais la surface réelle.
+const SIDE_AREA_Z = [-1.59, -0.97, -0.59, -0.28, 0, 0.28, 0.59, 0.97, 1.59];   // milieux de 9 tranches égales de la loi normale
+function sidetrackEstimate(b, q){
+  if(!b.systems?.includes(q) || isRes()) return null;
+  const h = b.horizons[q.ri], gas = !!q.gas, like = { ...b, estimate:{ ...b.estimate, isGas:gas } };
+  const q0 = prodIdx(q.quality, h.thicknessLocal||20, h.permeability) * (PROD_BASE_SIDETRACK/PROD_BASE) * prodSite(b), cost = G.mode==='sandbox' ? 0 : sidetrackCost(b, q.top);
+  const wat = waterCfg(like, false), fl = fluidCfg(like, false), fp = G.advOn ? fluidPrior(like, false) : null, dc = G.advOn && !gas ? { Di:DECL.Di*DRIVE.solgas.di, b:DECL.b } : undefined;
+  const perPrice = gas ? 0.18*gasIdxNow() + (fp ? fp.cgr/1000*FLUID.condPremium : 0) : fluidPf(fp);   // recette par unité et par dollar de cours
+  const unit = (gas ? G.price*0.18*gasIdxNow() : G.price*fluidPf(fp)) + (fl ? fl.gasPerBbl : 0) - ((b.isOffshore?14:4)+6);
+  const body = { H:q.thick*clamp(1-(h.vshale||0)/100, 0.3, 0.95), P:q.porosity ?? h.porosity, S:clamp(q.so ?? hcSaturationOf(b), 0, 1) }, rf = (gas ? VIP_RF_GAS : VIP_RF_OIL).med;
+  let vol = 0, net = 0;
+  for(const z of SIDE_AREA_Z){
+    let left = G.simple ? Infinity : vipVolume({ A:VIP_BLOCK_KM2*clamp(VIP_FILL_MED*Math.exp(VIP_FILL_SD*z), 0.02, 0.6), ...body }, b, gas)*rf*1e6;
+    for(let m=0; m<120; m++){ const v = Math.min(left, q0*declineFactor(m, dc)); if(v<5) break; left -= v; vol += v/SIDE_AREA_Z.length; net += (v*unit - (wat ? v*bswToWor(wat.fn(m), gas)*wat.unit : 0))/SIDE_AREA_Z.length; }
+  }
+  net -= cost;
+  return { q0, cost, net, even: vol>0 ? Math.max(0, G.price - net/(perPrice*vol)) : Infinity };
+}
+function sidetrackHint(e){
+  if(!e || !Number.isFinite(e.even)) return '';
+  const bad = e.net<=0, col = bad ? 'var(--red)' : e.even > G.price*0.75 ? 'var(--amber)' : 'var(--green)', ev = Math.round(e.even), pr = Math.round(G.price);
+  return `<div style="font-size:12.5px;margin:-2px 0 8px;"><b style="color:${col};">${bad ? TR(`Perte probable : ${formatM(-e.net)} en dix ans`,`Likely loss: ${formatM(-e.net)} over ten years`) : TR(`Gain attendu : ${formatM(e.net)} en dix ans`,`Expected gain: ${formatM(e.net)} over ten years`)}</b>${TR(`, coût déduit. ${bad ? `Il faudrait un brut à environ ${ev} $ pour ne rien perdre` : `Rentable si le brut reste au-dessus d'environ ${ev} $`} (aujourd'hui ${pr} $). Si l'opération échoue (${Math.round((1-EQUIPMENT.standard.reliability)*100)} % des cas), le coût est perdu.`,`, cost deducted. ${bad ? `Crude would have to reach about $${ev} to break even` : `Profitable if crude stays above about $${ev}`} (today $${pr}). If the operation fails (${Math.round((1-EQUIPMENT.standard.reliability)*100)} % of cases), the cost is lost.`)}</div>`;
+}
 function launchSidetrack(blockId, sysRi){
   const b = blocks[blockId];
   const w = b?.well;
@@ -7205,7 +7230,7 @@ function launchSidetrack(blockId, sysRi){
   // Coût réduit par rapport à un puits neuf : on réutilise le forage déjà en
   // place jusqu'à une certaine profondeur, seule la déviation latérale et la
   // complétion du second réservoir sont facturées en plus.
-  const cost = info.depth * EQUIPMENT.standard.costM * 0.45 * siteCost(b);
+  const cost = sidetrackCost(b, info.depth);
   if(G.budget < cost && G.mode!=='sandbox'){ addLog(TR(`Budget insuffisant pour ce side-track (${formatM(cost)}).`,`Insufficient budget for this side-track (${formatM(cost)}).`),'bad'); return; }
   if(G.mode!=='sandbox') G.budget -= cost;
   const months = Math.max(1, Math.round(info.depth/900));
@@ -10536,7 +10561,7 @@ function renderStudiesPanel(b){
       const list = Array.isArray(b.systems) && stInfo.all ? stInfo.all : [stInfo.sys || { ri:null, top:stInfo.depth, thick:Math.round(stInfo.horizon.thicknessLocal||20), gas:false }];
       html+=`<div class="ps-section" style="margin-top:10px;">${TR(`Systèmes superposés confirmés`,`Confirmed stacked systems`)}</div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:6px;">${TR(`Le log montre des hydrocarbures dans un ou plusieurs réservoirs plus profonds. Un side-track réutilise le forage déjà en place pour en compléter un, moins cher qu'un puits neuf. Un fluide différent de celui du puits est ramené à sa valeur (le gaz se vend 18 % du prix du brut par unité).`,`The log shows hydrocarbons in one or more deeper reservoirs. A side-track reuses the existing wellbore to complete one, cheaper than a new well. A fluid different from the well's is brought back to its value (gas sells at 18 % of the crude price per unit).`)}</div>
-      ${list.map(q=>{ const c = (q.top ?? stInfo.depth) * EQUIPMENT.standard.costM * 0.45 * siteCost(b); return `<button class="study-btn study-btn-compact" style="margin:0 6px 6px 0;" onclick="launchSidetrack(${b.id}${q.ri!=null ? ','+q.ri : ''})">${TR(`🛠 Side-track ${fl(q)} à `,`🛠 Side-track ${fl(q)} at `)}${q.top} m · ${G.mode==='sandbox'?TR('Gratuit','Free'):formatM(c)}</button>`; }).join('')}`;
+      ${list.map(q=>{ const c = sidetrackCost(b, q.top ?? stInfo.depth); return `<button class="study-btn study-btn-compact" style="margin:0 6px 6px 0;" onclick="launchSidetrack(${b.id}${q.ri!=null ? ','+q.ri : ''})">${TR(`🛠 Side-track ${fl(q)} à `,`🛠 Side-track ${fl(q)} at `)}${q.top} m · ${G.mode==='sandbox'?TR('Gratuit','Free'):formatM(c)}</button>${sidetrackHint(sidetrackEstimate(b, q))}`; }).join('')}`;
     } else if(w.sidetrackDone && !(Array.isArray(b.systems) && b.systems.some(q=>q.hc))){
       html+=`<div style="font-size:12.5px;color:var(--muted);margin-top:8px;">${TR(`${TR(`Side-track déjà tenté sur ce puits.`,`Side-track already attempted on this well.`)}`,`Side-track already attempted on this well.`)}</div>`;
     }
