@@ -5978,6 +5978,38 @@ function addCompletion(w,ri,gas,q0){
   if(!w.comps) w.comps=[{q0:w.production,t0:w.monthsActive||0}];
   w.comps.push({ri,phase:gas?'gas':'oil',q0,t0:w.monthsActive||0,cumulative:0});
 }
+// V5.305 : une complétion ajoutée suit les mêmes règles que le réservoir de départ (déclin du mécanisme, eau, gaz associé, qualité du fluide).
+// Ces champs manquent sur les complétions des anciennes parties et sans production avancée : elles gardent alors leur économie.
+function equipCompletion(b,c){
+  if(!G.advOn || isRes()) return;
+  const q=b.systems?.find(z=>z.ri===c.ri), sh=systemShadow(b,c.ri,q,c.phase==='gas');
+  c.fp=fluidParams(sh,false); c.wp=waterParams(sh,false);
+  if(c.phase==='oil') c.dc={Di:DECL.Di*DRIVE.solgas.di,b:DECL.b};
+}
+// Eau, gaz et prix d'une complétion pour un volume mensuel donné. age : mois depuis la complétion.
+function completionFluids(w,b,c,rate,age){
+  const out={pf:1,bsw:0,waterBbl:0,waterCost:0,assocMcf:0,gasRev:0,fluidCost:0};
+  if(c.wp){ out.bsw=bswAt(c.wp,Math.max(0,age)); out.waterBbl=rate*bswToWor(out.bsw,c.phase==='gas'); out.waterCost=out.waterBbl*waterUnit(w); }
+  if(c.fp?.kind==='oil'){
+    const st=gasState(), pr=completionPressure(b,c), p=pr ? pr.currentBar/pr.initialBar : 1, pb=DRIVE.solgas.pb;
+    out.pf=fluidPf(c.fp); out.assocMcf=rate*c.fp.gor/1000*(1+3*Math.max(0,(pb-p)/pb));
+    if(w.gasInj) out.fluidCost=out.assocMcf*GASINJ.compress;
+    else if(st.mode==='sell' && st.plant) out.gasRev=out.assocMcf*gasNetPrice();
+    else out.fluidCost=out.assocMcf*FLUID.flareFee;
+  } else if(c.fp){ out.gasRev=rate/1000*c.fp.cgr*G.price*FLUID.condPremium; if(c.fp.sour) out.fluidCost=rate*FLUID.sweeten; }
+  return out;
+}
+// Ce que rapportent ce mois-ci les complétions ajoutées d'un puits (affichage et conseils ; le tour de mois passe par recordFlows).
+function addedCompletions(w){
+  const b=blocks[w.blockId], st=infraState(), f=st && !w.offshore ? infraFactor() : 1, road=st && !w.offshore ? infraRoute(st).cost : 0, varOp=(w.offshore?14:4)+6;
+  const rows=(w.comps||[]).filter(c=>c.phase).map(c=>{
+    const raw=completionRate(b,c,w.monthsActive||0), rate=c.phase==='oil' ? raw*f : raw, x=completionFluids(w,b,c,rate,(w.monthsActive||0)-c.t0);
+    const sale=c.phase==='gas' ? rate*G.price*0.18*gasIdxNow() : rate*G.price*x.pf*(st && !w.offshore ? 1-infraDp() : 1);
+    return {c,rate,...x,net:sale+x.gasRev-rate*(varOp+(c.phase==='oil' ? road : 0))-x.waterCost-x.fluidCost};
+  });
+  const sum=k=>rows.reduce((t,q)=>t+q[k],0);
+  return {rows,net:sum('net'),waterBbl:sum('waterBbl'),waterCost:sum('waterCost'),assocMcf:sum('assocMcf')};
+}
 // V5.285 : les sauvegardes d'avant la charge géologique fixée (b.charged) n'ont pas ce champ sur
 // leurs blocs. On le reconstitue à partir de l'historique réel du bloc plutôt que de le tirer au
 // hasard, pour ne jamais contredire un puits déjà joué.
@@ -6230,7 +6262,7 @@ function recordFlows(w,econ,b,oilRoute){
     waterBbl:econ.waterBbl, associatedGasMcf:econ.assocMcf,
     crudeHandledBbl:!w.isGas ? econ.prodEffective : null,
     crudeDeferredBbl:!w.isGas ? (econ.deferred ?? 0) : null,
-    extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,deferredOilBbl:0,secondaryTransport:0};
+    extraRevenue:0,extraOpex:0,secondaryOilBbl:0,secondaryGasMcf:0,processedOilBbl:0,processedOilValue:0,deferredOilBbl:0,secondaryTransport:0,secondaryWaterBbl:0,secondaryWaterCost:0,secondaryAssocMcf:0,secondaryGasRev:0,secondaryFluidCost:0};
   const primary=econ.prodRaw ?? econ.prodEffective;
   if(ledger.mixedLegacyRate) ledger.legacyEquivalent+=primary;
   else if(w.isGas) flow.gasMcf=primary;
@@ -6250,13 +6282,20 @@ function recordFlows(w,econ,b,oilRoute){
       flow.oilBbl+=rate;
       flow.secondaryOilBbl+=rate;
     }
+    const out=c.fp || c.wp ? completionFluids(w,b,c,gas ? rate : rate*(oilRoute?.factor ?? 1),w.monthsActive-1-c.t0) : null;
+    if(out){
+      flow.waterBbl+=out.waterBbl; flow.associatedGasMcf+=out.assocMcf;
+      flow.secondaryWaterBbl+=out.waterBbl; flow.secondaryWaterCost+=out.waterCost;
+      flow.secondaryAssocMcf+=out.assocMcf; flow.secondaryGasRev+=out.gasRev; flow.secondaryFluidCost+=out.fluidCost;
+      flow.extraRevenue+=out.gasRev; flow.extraOpex+=out.waterCost+out.fluidCost;
+    }
     if(gas){
       flow.extraRevenue+=rate*G.price*0.18*gasIdxNow();
       flow.extraOpex+=rate*econ.varOp;
     } else {
       const processed=rate*(oilRoute?.factor ?? 1);
       const transport=processed*(oilRoute?.cost ?? 0);
-      flow.processedOilBbl+=processed;
+      flow.processedOilBbl+=processed; flow.processedOilValue+=processed*(out?.pf ?? 1);
       flow.deferredOilBbl+=rate-processed;
       flow.crudeHandledBbl=(flow.crudeHandledBbl ?? 0)+processed;
       flow.crudeDeferredBbl=(flow.crudeDeferredBbl ?? 0)+rate-processed;
@@ -7052,7 +7091,7 @@ function resolveSidetrack(d){
   if(info && w && geoOk && techOk){
     const gas=info.gas ?? w.isGas;
     const addedProd = prodIdx(info.trueQuality2, info.horizon.thicknessLocal||20, info.horizon.permeability) * (PROD_BASE_SIDETRACK/PROD_BASE) * prodSite(b);
-    addCompletion(w,info.sys?.ri ?? b.horizons.indexOf(info.horizon),gas,addedProd);
+    addCompletion(w,info.sys?.ri ?? b.horizons.indexOf(info.horizon),gas,addedProd); equipCompletion(b,w.comps.at(-1));
     addLog(TR(`✓ Side-track productif : bloc (${b.x},${b.y}), +${Math.round(addedProd)} ${gas?'Mcf':'barils'}/mois depuis le 2e réservoir.`,`✓ Productive side-track: block (${b.x},${b.y}), +${Math.round(addedProd)} ${gas?'Mcf':'barrels'}/month from the 2nd reservoir.`),'good');
   } else {
     addLog(TR(`✗ Side-track infructueux : bloc (${b.x},${b.y}). Le puits principal continue de produire normalement, le coût du side-track est perdu.`,`✗ Unsuccessful side-track: block (${b.x},${b.y}). The main well keeps producing normally, the side-track cost is lost.`),'bad');
@@ -7100,9 +7139,13 @@ function reservoirContext(b, ri, depth){
   return { id:b.id*1000 + ri, topOfReservoir:top, pressureRes:top*0.0098, tempAtRes:14+top/1000*b.gradient };
 }
 const wellReservoir = w => reservoirContext(blocks[w.blockId],w.deepSystem);
+function systemShadow(b, ri, q, gas){
+  // sans système décrit (anciennes parties) : maturité et piège du bloc
+  return { ...reservoirContext(b,ri,q?.top), isGas:gas, maturity: q ? (q.matClass==='Surmature (gaz)' ? 0.85 : 0.6) : b.maturity, trapFactor: q ? (q.hcFrac-0.35)/0.6 : b.trapFactor, horizons:[b.horizons[ri]], gradient:b.gradient };
+}
 function buildSystemWell(b, q, equip, cost){
   // puits productif depuis un système profond : fluide, eau et mécanisme propres au système (le bloc fantôme porte les champs que lisent fluidParams, waterParams et driveParams)
-  const sh = { ...reservoirContext(b,q.ri,q.top), isGas:q.gas, maturity: q.matClass==='Surmature (gaz)' ? 0.85 : 0.6, trapFactor:(q.hcFrac-0.35)/0.6, horizons:[b.horizons[q.ri]], gradient:b.gradient };
+  const sh = systemShadow(b, q.ri, q, q.gas);
   const initProd = prodIdx(q.quality, q.thick, undefined, sh.pressureRes) * METHODS.vertical.prodMult * prodSite(b), fac = { 'piège':q.trap ?? 0.5, 'réservoir':q.res ?? 0.5, 'couverture':q.seal ?? 0.5, 'charge':q.src ?? 0.5 };
   const w = { blockId:b.id, method:'vertical', equip, cost, studyLevelAtDrill:b.studyLevel, limitingFactor:Object.entries(fac).sort((u,v)=>u[1]-v[1])[0][0], factors:fac, month:G.month, production:initProd, comps:[{ q0:initProd, t0:0 }],
     wp: G.advOn ? waterParams(sh, false) : null, fp: G.advOn ? fluidParams(sh, false) : null, rd:null, cum:0, monthsActive:0, status:'producing', isGas:q.gas, offshore:b.isOffshore, eorActive:false, eorMonthsLeft:0, deepSystem:q.ri, sysDone:[q.ri], sidetrackDone:true };
@@ -7131,7 +7174,7 @@ function resolveDeepen(d){
       refreshNeighbors(b);
     } else if(b.well && !(b.well.sysDone||[]).includes(q.ri)){
       const w = b.well, add = prodIdx(q.quality, q.thick) * (PROD_BASE_SIDETRACK/PROD_BASE) * prodSite(b);
-      addCompletion(w,q.ri,q.gas,add); (w.sysDone || (w.sysDone = [])).push(q.ri); w.sidetrackDone = true;
+      addCompletion(w,q.ri,q.gas,add); equipCompletion(b,w.comps.at(-1)); (w.sysDone || (w.sysDone = [])).push(q.ri); w.sidetrackDone = true;
       addLog(TR(`✓ Système complété : bloc (${b.x},${b.y}), ${lab} à ${q.top} m, +${Math.round(add)} ${q.gas?'Mcf':'barils'}/mois.`,`✓ System completed: block (${b.x},${b.y}), ${lab} at ${q.top} m, +${Math.round(add)} ${q.gas?'Mcf':'barrels'}/month.`),'good');
     }
   }
@@ -7282,13 +7325,13 @@ function waterBuild(kind){
 }
 function waterCardHtml(){
   const st = waterState(), prod = G.wells.filter(w=>w.status==='producing' && w.wp);
-  const oil = prod.reduce((s,w)=>s+w.production*(w.eorActive?1.35:1),0), wat = prod.reduce((s,w)=>s+wellEconomics(w).waterBbl,0);
+  const oil = prod.reduce((s,w)=>s+w.production*(w.eorActive?1.35:1)+addedCompletions(w).rows.reduce((t,q)=>t+(q.c.phase==='oil' && q.c.wp ? q.rate : 0),0),0), wat = prod.reduce((s,w)=>s+wellEconomics(w).waterBbl+addedCompletions(w).waterBbl,0);
   const unit = (m, ok, name, capex, rate, extra) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;margin:3px 0;"><span>${st.mode===m?'● ':''}<b>${name}</b> <span style="color:var(--muted);">${rate.toFixed(1)} $/bbl${extra||''}</span></span>${ok ? `<button class="cg-close" style="padding:2px 8px;" ${st.mode===m?'disabled':''} onclick="waterSetMode('${m}')">${st.mode===m?TR('Actif','Active'):TR('Choisir','Select')}</button>` : `<button class="cg-close" style="padding:2px 8px;" ${G.budget>=capex||G.mode==='sandbox'?'':'disabled'} onclick="waterBuild('${m}')">${TR('Construire','Build')} · ${formatM(capex)}</button>`}</div>`;
   return `<div class="ps-section" style="margin-top:0;">${TR('💧 Eau et BSW','💧 Water and BSW')}</div>
     <div class="study-card" style="padding:8px 10px;">
       <div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--muted);">${TR('Eau produite ce mois','Water produced this month')}</span><span>${Math.round(wat).toLocaleString()} ${TR('barils','barrels')}</span></div>
       <div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--muted);" title="${TR('BSW : eau et sédiments dans le liquide produit','BSW: basic sediment and water in the produced liquid')}">${TR('BSW moyen','Average BSW')}</span><span>${oil+wat>0 ? Math.round(wat/(oil+wat)*100) : 0} %</span></div>
-      <div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--muted);">${TR('Coût de l\'eau ce mois','Water cost this month')}</span><span>${formatM(prod.reduce((s,w)=>s+wellEconomics(w).waterCost,0))}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;"><span style="color:var(--muted);">${TR('Coût de l\'eau ce mois','Water cost this month')}</span><span>${formatM(prod.reduce((s,w)=>s+wellEconomics(w).waterCost+addedCompletions(w).waterCost,0))}</span></div>
       <div style="font-size:12.5px;margin:6px 0 2px;color:var(--muted);">${TR('Gestion de l\'eau produite (à terre)','Produced water management (onshore)')}</div>
       ${unit('truck', true, TR('Camion','Trucking'), 0, WATER.truck)}
       ${unit('swd', st.swd, TR('Injection (SWD)','Injection (SWD)'), WATER.swdCapex, WATER.swd)}
@@ -7338,7 +7381,7 @@ function gasBuild(){
 }
 function fluidCardHtml(){
   const st = gasState(), prod = G.wells.filter(w=>w.status==='producing' && w.fp), oil = prod.filter(w=>w.fp.kind==='oil');
-  const bbl = oil.reduce((s,w)=>s+w.production*(w.eorActive?1.35:1),0), mcf = oil.reduce((s,w)=>s+wellEconomics(w).assocMcf,0), pf = bbl>0 ? oil.reduce((s,w)=>s+wellEconomics(w).pf*w.production,0)/oil.reduce((s,w)=>s+w.production,0) : 1;
+  const bbl = oil.reduce((s,w)=>s+w.production*(w.eorActive?1.35:1),0), mcf = prod.reduce((s,w)=>s+(w.fp.kind==='oil' ? wellEconomics(w).assocMcf : 0)+addedCompletions(w).assocMcf,0), pf = bbl>0 ? oil.reduce((s,w)=>s+wellEconomics(w).pf*w.production,0)/oil.reduce((s,w)=>s+w.production,0) : 1;
   const wapi = oil.length ? oil.reduce((s,w)=>s+w.fp.api*w.production,0)/oil.reduce((s,w)=>s+w.production,0) : null;
   const btn = (m, ok, name, capex, desc) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px;margin:3px 0;"><span>${st.mode===m?'● ':''}<b>${name}</b> <span style="color:var(--muted);">${desc}</span></span>${ok ? `<button class="cg-close" style="padding:2px 8px;" ${st.mode===m?'disabled':''} onclick="gasSetMode('${m}')">${st.mode===m?TR('Actif','Active'):TR('Choisir','Select')}</button>` : `<button class="cg-close" style="padding:2px 8px;" ${G.budget>=capex||G.mode==='sandbox'?'':'disabled'} onclick="gasBuild()">${TR('Construire','Build')} · ${formatM(capex)}</button>`}</div>`;
   return `<div class="ps-section" style="margin-top:14px;">${TR('🔥 Qualité et gaz associé','🔥 Quality and associated gas')}</div>
@@ -7817,7 +7860,7 @@ function infraLoad(st=infraState(),services){   // charge actuelle des puits bri
       if(c.phase!=='oil') continue;
       const rate=completionRate(block,c,w.monthsActive||0);
       oil+=rate;
-      liquid+=rate;
+      liquid+=rate+(c.wp ? rate*bswToWor(bswAt(c.wp,Math.max(0,(w.monthsActive||0)-c.t0)),false) : 0);
     }
   }
   const r = st ? infraRoute(st) : null;
@@ -8017,14 +8060,25 @@ function monthTick(){
       const flow=recordFlows(w,econ,bl,oilRoute);
       flow.attributedOpex=(econ.opex+flow.extraOpex)*wi+service;
       const quality=oilRoute ? 1-infraDp() : 1;
-      const available=flow.processedOilBbl*wi;
-      const soldSecondaryOil=stocking ? stockOil(available,quality) : available;
-      revenue+=(flow.extraRevenue*wi+soldSecondaryOil*G.price*quality)*taxMult;
+      const available=flow.processedOilBbl*wi, pfAdded=flow.processedOilBbl>0 ? flow.processedOilValue/flow.processedOilBbl : 1;
+      const soldSecondaryOil=stocking ? stockOil(available,quality*pfAdded) : available;
+      revenue+=(flow.extraRevenue*wi+soldSecondaryOil*G.price*quality*pfAdded)*taxMult;
+      if(flow.secondaryWaterBbl>0){
+        waterAll+=flow.secondaryWaterBbl; if(!w.offshore) waterOn+=flow.secondaryWaterBbl;
+        waterByRoute[waterRoute(w)]+=flow.secondaryWaterBbl;
+      }
+      if(flow.secondaryAssocMcf>0){
+        const gs=gasState();
+        if(w.gasInj) gasReinjected+=flow.secondaryAssocMcf;
+        else if(gs.mode==='sell' && gs.plant){ gs.soldMcf+=flow.secondaryAssocMcf; gasSold+=flow.secondaryAssocMcf; }
+        else { gs.flaredMcf+=flow.secondaryAssocMcf; gasFlared+=flow.secondaryAssocMcf; }
+      }
+      if(G.advOn && (flow.secondaryWaterCost || flow.secondaryFluidCost || flow.secondaryGasRev)){ const os=G.ops || (G.ops={ water:0, transport:0, flare:0, gasRev:0, hold:0 }); os.water+=flow.secondaryWaterCost; os.flare+=flow.secondaryFluidCost; os.gasRev+=flow.secondaryGasRev; }
       if(oilRoute){
         defOil+=flow.deferredOilBbl;
         soldOil+=flow.processedOilBbl;
-        soldLiquid+=flow.processedOilBbl;
-        pfNum+=flow.processedOilBbl;
+        soldLiquid+=flow.processedOilBbl+flow.secondaryWaterBbl;
+        pfNum+=flow.processedOilValue;
         if(G.ops) G.ops.transport+=flow.secondaryTransport;
       }
       opex+=flow.extraOpex*wi;
@@ -8347,6 +8401,12 @@ function renderGisementsPanel(){
         const horizon=Number.isFinite(depth) ? ' · '+fmt(depth)+' m' : '';
         body+=infoRow(TR('Complétion secondaire','Secondary completion')+horizon,
           fmt(c.cumulative)+' '+unit);
+        const now=w.status==='producing' ? addedCompletions(w).rows.find(q=>q.c===c) : null;
+        if(now){
+          const fluid=c.fp?.kind==='oil' ? ` · ${c.fp.api.toFixed(0)} °API` : '', bsw=c.wp ? ` · BSW ${Math.round(now.bsw*100)} %` : '';
+          body+=infoRow(TR('Débit et net de la complétion','Completion rate and net'),
+            `${fmt(now.rate)} ${unit}${TR('/mois','/month')}${fluid}${bsw} · <span style="color:${now.net>=0?'var(--green)':'var(--red)'};">${formatM(now.net)}</span>`);
+        }
         const pressure=completionPressure(b,c);
         if(pressure){
           body+=infoRow(TR('Pression estimée de la complétion','Estimated completion pressure'),
@@ -12789,12 +12849,12 @@ function guideOps(){
     if(extra*margin*36 > cap*1.3) return { cur:4, text:TR(`Exploitation : le puits (${b.x}, ${b.y}) produit une huile lourde (${w.fp.api.toFixed(0)} °API) à ${Math.round(b.topOfReservoir)} m. La vapeur cyclique relève son débit d'environ ${Math.round((e.boost-1)*100)} % et ses réserves de ${Math.round((e.uplift-1)*100)} %, et se rembourse en moins de trois ans.`,`Operations: well (${b.x}, ${b.y}) produces a heavy oil (${w.fp.api.toFixed(0)} °API) at ${Math.round(b.topOfReservoir)} m. Cyclic steam raises its rate by about ${Math.round((e.boost-1)*100)} % and its reserves by ${Math.round((e.uplift-1)*100)} %, and pays back in under three years.`),
       act:{ label:TR(`Vapeur cyclique · ${formatM(cap)}`,`Cyclic steam · ${formatM(cap)}`), call:`eorStart(${b.id},'steam')`, ok:money(cap), why:TR(`Budget insuffisant (${formatM(cap)} plus une réserve).`,`Insufficient budget (${formatM(cap)} plus a reserve).`) } }; }
   // 2. eau : un puits d'injection se rentabilise quand le volume est grand
-  const ws = waterState(), waterMonth = prod.reduce((a,w)=>a + (w.offshore ? 0 : wellEconomics(w).waterBbl), 0);
+  const ws = waterState(), waterMonth = prod.reduce((a,w)=>a + (w.offshore ? 0 : wellEconomics(w).waterBbl+addedCompletions(w).waterBbl), 0);
   if(!ws.swd && waterMonth*(WATER.truck-WATER.swd)*36 > WATER.swdCapex*1.3)
     return { cur:4, text:TR(`Exploitation : vos puits produisent ${Math.round(waterMonth).toLocaleString()} barils d'eau par mois, évacués par camion à ${WATER.truck.toFixed(1)} $/bbl. Un puits d'injection (SWD) ramène le coût à ${WATER.swd.toFixed(1)} $/bbl et se rembourse en moins de trois ans.`,`Operations: your wells produce ${Math.round(waterMonth).toLocaleString()} barrels of water per month, trucked at ${WATER.truck.toFixed(1)} $/bbl. A disposal well (SWD) brings the cost down to ${WATER.swd.toFixed(1)} $/bbl and pays back in under three years.`),
       act:{ label:TR(`Construire un SWD · ${formatM(WATER.swdCapex)}`,`Build a SWD · ${formatM(WATER.swdCapex)}`), call:"waterBuild('swd')", ok:money(WATER.swdCapex), why:TR('Budget insuffisant.','Insufficient budget.') } };
   // 3. gaz associé brûlé : une unité de traitement le vend
-  const gs = gasState(), mcf = prod.reduce((a,w)=>a + wellEconomics(w).assocMcf, 0);
+  const gs = gasState(), mcf = prod.reduce((a,w)=>a + wellEconomics(w).assocMcf + addedCompletions(w).assocMcf, 0);
   if(!gs.plant && mcf*gasNetPrice()*36 > FLUID.gasPlantCapex*1.3)
     return { cur:4, text:TR(`Exploitation : ${Math.round(mcf).toLocaleString()} Mcf de gaz associé partent à la torche chaque mois. Une unité de traitement les vendrait environ ${gasNetPrice().toFixed(1)} $/Mcf net.`,`Operations: ${Math.round(mcf).toLocaleString()} Mcf of associated gas are flared every month. A processing unit would sell them for about ${gasNetPrice().toFixed(1)} $/Mcf net.`),
       act:{ label:TR(`Construire l'unité de gaz · ${formatM(FLUID.gasPlantCapex)}`,`Build the gas unit · ${formatM(FLUID.gasPlantCapex)}`), call:'gasBuild()', ok:money(FLUID.gasPlantCapex), why:TR('Budget insuffisant.','Insufficient budget.') } };
