@@ -4338,7 +4338,7 @@ function hcSaturationOf(b){
 // Estimation : chaque facteur est une loi log-normale, a priori régional, resserrée par les études faites (inférence bayésienne : l'intervalle à 90 % couvre donc la vérité 9 fois sur 10).
 // Les facteurs sont indépendants et log-normaux, donc le volume l'est aussi : médiane et intervalle sont exacts, sans tirage aléatoire. N'alimente PAS l'économie du jeu (qui reste portée par qualité × épaisseur).
 // V5.62 : échelle du jeu, 1 km² par bloc. À 25 km² le volume récupérable d'un bloc valait en moyenne 100 fois ce qu'un puits en tire (mesuré : EUR d'un puits 0,22 Mbbl, réserves du bloc 22,8 Mbbl) ; à 1 km², un puits type en récupère 24 % et un bloc porte environ quatre puits.
-const VIP_BLOCK_KM2 = 1, VIP_FILL_MED = 0.15, VIP_FILL_SD = 0.9, VIP_BO = 1.2, VIP_BG = 0.0045, VIP_RF_OIL = { med:0.27, sd:0.17 }, VIP_RF_GAS = { med:0.65, sd:0.12 };
+const VIP_BLOCK_KM2 = 1, VIP_FILL_MED = 0.15, VIP_FILL_SD = 0.9, VIP_BO = 1.2, VIP_RF_OIL = { med:0.27, sd:0.17 }, VIP_RF_GAS = { med:0.65, sd:0.12 };
 // A priori régionaux = distribution réelle du générateur (mesurée sur 7 300 blocs de 16 mondes) : la surface varie d'un facteur 17 d'un bloc à l'autre, l'épaisseur utile, la porosité et la saturation beaucoup moins.
 const VIP_PRIOR = { A:{ med:0.144*VIP_BLOCK_KM2, sd:0.84 }, H:{ k:0.81, sd:0.15 }, P:{ med:11.2, sd:0.30 }, S:{ med:0.60, sd:0.06 } };
 function vipTruth(b){
@@ -4367,7 +4367,7 @@ function horizonReserves(b, ri, gas){
   const saturation=system?.so ?? hcSaturationOf(b);
   const prior=gas ? VIP_RF_GAS : VIP_RF_OIL;
   const rf=clamp(prior.med*Math.exp(prior.sd*gauss(SR('vipRF',key))),0.08,gas ? 0.9 : 0.55);
-  return vipVolume({A:area,H:thickness*ntg,P:porosity,S:clamp(saturation,0,1)},b,gas)*rf*1e6*reservesUplift(b, ri);
+  return vipVolume({A:area,H:thickness*ntg,P:porosity,S:clamp(saturation,0,1)},b,gas,system?.top ?? h.top)*rf*1e6*reservesUplift(b, ri);
 }
 function horizonRemaining(b,ri,gas){
   const reserves=horizonReserves(b,ri,gas);
@@ -4389,7 +4389,21 @@ const MAINT_RES_GAIN = 2.5;
 const liftsHorizon = (w, b, ri) => w.blockId===b.id && (w.deepSystem ?? null)===(ri ?? null);
 const reservesUplift = (b, ri) => Math.min(2.4, maintUplift(b, ri) * eorUplift(b, ri));
 function maintUplift(b, ri){ let u = 1; if(typeof G!=='undefined' && G.wells) G.wells.forEach(w=>{ if(liftsHorizon(w, b, ri) && w.maint && w.rd && DRIVE[w.rd.mech]) u = Math.max(u, 1 + MAINT_RES_GAIN*(DRIVE[w.rd.mech].boost-1)); }); return u; }
-function vipVolume(a, b, gas){ const m3 = a.A*1e6*a.H*(a.P/100)*a.S; return gas ? m3/VIP_BG*35.3147/1e9 : m3/VIP_BO*6.2898/1e6; }
+// V5.307 : facteur de compressibilité Z d'un gaz naturel : équation de Hall et Yarborough, constantes pseudo-critiques de Sutton. P en psia, T en °F, gg = densité du gaz par rapport à l'air (0,65 : gaz sec).
+const GAS_GG = 0.65;
+function gasZ(P, Tf, gg = GAS_GG){
+  const pr = Math.max(14.7, P)/(756.8 - 131*gg - 3.6*gg*gg), t = (169.2 + 349.5*gg - 74*gg*gg)/(Tf + 459.67);
+  const a = 0.06125*t*Math.exp(-1.2*(1-t)**2), B = 14.76*t - 9.76*t*t + 4.58*t**3, C = 90.7*t - 242.2*t*t + 42.4*t**3, D = 2.18 + 2.82*t;
+  let lo = 1e-9, hi = 0.99;   // densité réduite y, par dichotomie : toujours convergente
+  for(let i=0; i<40; i++){ const y = (lo+hi)/2; if((y + y*y + y**3 - y**4)/(1-y)**3 - B*y*y + C*Math.pow(y, D) > a*pr) hi = y; else lo = y; }
+  return a*pr*2/(lo+hi);
+}
+// Gaz du réservoir à une profondeur : pression hydrostatique et gradient thermique du bloc. Bg = volume au réservoir / volume en surface (15,6 °C, 1 atm).
+function gasAtDepth(b, depth){
+  const MPa = depth*0.0098, Tc = 14 + depth/1000*b.gradient, Z = gasZ(MPa*145.038, Tc*1.8+32);
+  return { Z, Bg: 0.101325/288.71*Z*(Tc+273.15)/MPa };
+}
+function vipVolume(a, b, gas, depth){ const m3 = a.A*1e6*a.H*(a.P/100)*a.S; return gas ? m3/gasAtDepth(b, depth ?? b.topOfReservoir).Bg*35.3147/1e9 : m3/VIP_BO*6.2898/1e6; }
 function vipTier(b){
   const t = new Set(b.studies.map(q=>q.type)), e = b.estimate || {}, drilled = !!(b.well || b.dryHole);
   return { drilled, logs: b.studyLevel>=4 || drilled, core: !!e.core, s3d: t.has('seismic3d'), s2d: t.has('seismic2d'), grav: t.has('gravity') || b.studyLevel>=1, q: e.quality!==undefined ? e.qualErr : null };
@@ -4418,10 +4432,11 @@ function vipEstimate(b, phase){
   const sS = t.core ? 0.08 : t.logs ? 0.12 : null;
   const F = { A: vipFactor('A', b, T.A, VIP_PRIOR.A, sA), H: vipFactor('H', b, T.H, { med:T.nominal*VIP_PRIOR.H.k, sd:VIP_PRIOR.H.sd }, sH), P: vipFactor('P', b, T.P, VIP_PRIOR.P, sP), S: vipFactor('S', b, T.S, VIP_PRIOR.S, sS) };
   const rfp = gas ? VIP_RF_GAS : VIP_RF_OIL, Frf = { mu:Math.log(rfp.med), sd:rfp.sd };   // taux de récupération : a priori seul, aucune étude ne le mesure avant plusieurs mois de production
-  const unitK = gas ? 35.3147/1e9/VIP_BG : 6.2898/1e6/VIP_BO, mu = Math.log(1e6*0.01*unitK) + F.A.mu + F.H.mu + F.P.mu + F.S.mu, v = F.A.sd**2 + F.H.sd**2 + F.P.sd**2 + F.S.sd**2, sd = Math.sqrt(v)*1.03;  // 1,03 : a priori de surface tronqué aux deux bouts dans le générateur, la vérité sort un peu plus souvent qu'une loi log-normale pure
+  const depth = t.drilled ? b.topOfReservoir : Math.max(200, drillDepthEstimate(b)), gz = gas ? gasAtDepth(b, depth) : null;   // avant forage, la profondeur estimée, jamais la vraie
+  const unitK = gas ? 35.3147/1e9/gz.Bg : 6.2898/1e6/VIP_BO, mu = Math.log(1e6*0.01*unitK) + F.A.mu + F.H.mu + F.P.mu + F.S.mu, v = F.A.sd**2 + F.H.sd**2 + F.P.sd**2 + F.S.sd**2, sd = Math.sqrt(v)*1.03;  // 1,03 : a priori de surface tronqué aux deux bouts dans le générateur, la vérité sort un peu plus souvent qu'une loi log-normale pure
   const share = Object.fromEntries(Object.entries(F).map(([k,f])=>[k, f.sd**2/v]));
   const sdR = Math.sqrt(v + Frf.sd**2)*1.03, muR = mu + Frf.mu, shareR = Object.fromEntries(Object.entries({ ...F, R:Frf }).map(([k,f])=>[k, f.sd**2/(v+Frf.sd**2)]));
-  return { gas, p50: Math.exp(mu), lo: Math.exp(mu-1.645*sd), hi: Math.exp(mu+1.645*sd), sd, share, F, truth: vipVolume(T, b, gas), r50: Math.exp(muR), rlo: Math.exp(muR-1.645*sdR), rhi: Math.exp(muR+1.645*sdR), shareR, truthR: vipVolume(T, b, gas)*T.RF };
+  return { gas, depth, gz, p50: Math.exp(mu), lo: Math.exp(mu-1.645*sd), hi: Math.exp(mu+1.645*sd), sd, share, F, truth: vipVolume(T, b, gas), r50: Math.exp(muR), rlo: Math.exp(muR-1.645*sdR), rhi: Math.exp(muR+1.645*sdR), shareR, truthR: vipVolume(T, b, gas)*T.RF };
 }
 
 function vipFmt(v, gas){ const d = v>=100 ? 0 : v>=10 ? 0 : v>=1 ? 1 : 2, r = v>=100 ? Math.round(v/10)*10 : v>=10 ? Math.round(v/ (v>=30?5:1))*(v>=30?5:1) : +v.toFixed(d); return String(r).replace('.', DEC); }
@@ -4479,12 +4494,13 @@ function vipHtml(b){
   const up = maintUplift(b); if(up>1){ E.r50 *= up; E.rlo *= up; E.rhi *= up; }   // maintien de pression actif : réserves relevées
   const eur = vipWellEur(b), k = E.gas ? 1e6 : 1e6, nw = eur ? v => v*k/eur : null, nwTxt = nw ? TR(`Un puits type du bloc en récupère environ ${vipFmt(eur/k, E.gas)} ${ush} : le piège peut en porter environ ${vipFmt(nw(E.r50),false)} (9 fois sur 10 entre ${vipFmt(nw(E.rlo),false)} et ${vipFmt(nw(E.rhi),false)}). Les puits de développement de cet horizon se partagent ces réserves. Un horizon secondaire possède ses propres réserves.`, `A typical well on this block recovers about ${vipFmt(eur/k, E.gas)} ${ush}: the trap can carry about ${vipFmt(nw(E.r50),false)} of them (9 times out of 10 between ${vipFmt(nw(E.rlo),false)} and ${vipFmt(nw(E.rhi),false)}). Development wells in this horizon share these reserves. A secondary horizon has its own reserves.`) : '';
   const prod = (b.cumProd||0) > 0 ? TR(` Déjà produit : ${vipFmt(b.cumProd/1e6, E.gas)} ${ush}, soit ${Math.round(100*b.cumProd/1e6/E.r50)} % de la valeur médiane estimée.`, ` Produced so far: ${vipFmt(b.cumProd/1e6, E.gas)} ${ush}, i.e. ${Math.round(100*b.cumProd/1e6/E.r50)} % of the estimated median.`) : '';
+  const gasNote = E.gz ? TR(` À ${Math.round(E.depth/50)*50} m, 1 m³ de gaz du réservoir donne environ ${Math.round(1/E.gz.Bg)} m³ en surface (facteur Z ${E.gz.Z.toFixed(2).replace('.',DEC)}).`,` At ${Math.round(E.depth/50)*50} m, 1 m³ of reservoir gas gives about ${Math.round(1/E.gz.Bg)} m³ at surface (Z factor ${E.gz.Z.toFixed(2)}).`) : '';
   return `<div class="ps-section">${TR('Volume en place et réserves','Volume in place and reserves')}</div>` +
     infoRow(E.gas ? TR('Gaz en place (si le piège est plein)','Gas in place (if the trap is full)') : TR('Huile en place (si le piège est plein)','Oil in place (if the trap is full)'), `≈ ${vipFmt(E.p50, E.gas)} ${ush}`) +
     `<div style="font-size:12.5px;color:var(--muted);margin:-2px 0 4px;">${TR(`9 fois sur 10 entre ${vipFmt(E.lo,E.gas)} et ${vipFmt(E.hi,E.gas)} ${unit}.`,`9 times out of 10 between ${vipFmt(E.lo,E.gas)} and ${vipFmt(E.hi,E.gas)} ${unit}.`)}</div>` +
     infoRow(TR('Réserves récupérables','Recoverable reserves'), `≈ ${vipFmt(E.r50, E.gas)} ${ush}`) +
     `<div style="font-size:12.5px;color:var(--muted);margin:-2px 0 4px;">${TR(`9 fois sur 10 entre ${vipFmt(E.rlo,E.gas)} et ${vipFmt(E.rhi,E.gas)} ${unit}.`,`9 times out of 10 between ${vipFmt(E.rlo,E.gas)} and ${vipFmt(E.rhi,E.gas)} ${unit}.`)}</div>` +
-    fold(TR('Combien de puits, ce qui pèse, comment réduire l\'incertitude','How many wells, what drives it, how to cut the uncertainty'), `<div style="font-size:12.5px;color:var(--muted);margin:0 0 4px;">${nwTxt}${prod} ${TR(`Le facteur qui pèse le plus est ${name} (${pct} % de l'incertitude). ${cure}`,`The biggest driver is ${name} (${pct} % of the uncertainty). ${cure}`)} ${TR('Ces volumes supposent le piège rempli : la probabilité de succès reste celle affichée plus haut.','These volumes assume a full trap: the success probability stays the one shown above.')}</div>`);
+    fold(TR('Combien de puits, ce qui pèse, comment réduire l\'incertitude','How many wells, what drives it, how to cut the uncertainty'), `<div style="font-size:12.5px;color:var(--muted);margin:0 0 4px;">${nwTxt}${prod}${gasNote} ${TR(`Le facteur qui pèse le plus est ${name} (${pct} % de l'incertitude). ${cure}`,`The biggest driver is ${name} (${pct} % of the uncertainty). ${cure}`)} ${TR('Ces volumes supposent le piège rempli : la probabilité de succès reste celle affichée plus haut.','These volumes assume a full trap: the success probability stays the one shown above.')}</div>`);
 }
 // Tirage normal centré réduit (Box-Muller) à partir du générateur fourni.
 function gauss(rng){
@@ -7208,7 +7224,7 @@ function sidetrackEstimate(b, q){
   const body = { H:q.thick*clamp(1-(h.vshale||0)/100, 0.3, 0.95), P:q.porosity ?? h.porosity, S:clamp(q.so ?? hcSaturationOf(b), 0, 1) }, rf = (gas ? VIP_RF_GAS : VIP_RF_OIL).med;
   let vol = 0, net = 0;
   for(const z of SIDE_AREA_Z){
-    let left = G.simple ? Infinity : vipVolume({ A:VIP_BLOCK_KM2*clamp(VIP_FILL_MED*Math.exp(VIP_FILL_SD*z), 0.02, 0.6), ...body }, b, gas)*rf*1e6;
+    let left = G.simple ? Infinity : vipVolume({ A:VIP_BLOCK_KM2*clamp(VIP_FILL_MED*Math.exp(VIP_FILL_SD*z), 0.02, 0.6), ...body }, b, gas, q.top)*rf*1e6;
     for(let m=0; m<120; m++){ const v = Math.min(left, q0*declineFactor(m, dc)); if(v<5) break; left -= v; vol += v/SIDE_AREA_Z.length; net += (v*unit - (wat ? v*bswToWor(wat.fn(m), gas)*wat.unit : 0))/SIDE_AREA_Z.length; }
   }
   net -= cost;
@@ -7447,7 +7463,7 @@ function pvtOf(w){
   const A = Math.pow(Rsi/gg, 0.83) * Math.pow(10, 0.00091*Tf - 0.0125*api), PbS = Math.max(14.7, 18.2*(A - 1.4)), saturated = PbS >= pi, Pb = saturated ? pi : PbS;
   const k10 = Math.pow(10, 0.0125*api - 0.00091*Tf), RsAt = P => P >= Pb ? Rsi : Rsi*Math.pow((P/18.2 + 1.4)/(Pb/18.2 + 1.4), 1.2048);
   const BoAt = P => { const rs = RsAt(P), bob = 0.9759 + 0.00012*Math.pow(Rsi*Math.pow(gg/go, 0.5) + 1.25*Tf, 1.2); return P >= Pb ? bob*Math.exp(-1.5e-5*(P - Pb)) : 0.9759 + 0.00012*Math.pow(rs*Math.pow(gg/go, 0.5) + 1.25*Tf, 1.2); };
-  const BgAt = P => 0.00504*0.9*(Tf + 460)/Math.max(14.7, P);   // rb/scf, z = 0,9
+  const BgAt = P => 0.00504*gasZ(P, Tf, gg)*(Tf + 460)/Math.max(14.7, P);   // rb/scf
   return { gg, PbS, Pb, saturated, pi, Tf, RsAt, BoAt, BgAt, pbRel: clamp(Pb/pi, 0.3, 1) };
 }
 const bar = psia => psia/14.504;
@@ -14094,8 +14110,8 @@ const REALITY_ENTRIES = [
     'Le rapport net/brut (NTG) du modèle volumétrique est estimé à partir de la fraction argileuse et borné entre 30 et 95 %. Le volume en place est supérieur au volume récupérable. Les facteurs de récupération médians du jeu sont de 27 % pour l’huile et de 65 % pour le gaz.',
     'The volumetric model estimates net-to-gross (NTG) from shale content and limits it to 30–95%. Only part of the volume in place is recoverable. Median recovery factors in the game are 27% for oil and 65% for gas.')},
   {tag:'approx', term:TR('Pression, température et PVT','Pressure, temperature and PVT'), def:TR(
-    'La pression initiale suit un gradient de 9,8 MPa/km. La température part de 14 °C et suit le gradient local. Le calcul volumétrique utilise Bo = 1,2 et Bg = 0,0045. La simulation PVT utilise la corrélation de Standing et un facteur de compressibilité du gaz Z fixé à 0,9. Ces approximations pédagogiques ne permettent pas de dimensionner un forage réel.',
-    'Initial pressure follows a gradient of 9.8 MPa/km. Temperature starts at 14 °C and follows the local gradient. Volumetrics use Bo = 1.2 and Bg = 0.0045. The PVT simulation uses the Standing correlation and fixes the gas compressibility factor Z at 0.9. These teaching approximations cannot be used to design a real well.')},
+    'La pression initiale suit un gradient de 9,8 MPa/km. La température part de 14 °C et suit le gradient local. Le calcul volumétrique utilise Bo = 1,2 pour l\'huile. Pour le gaz, Bg suit la pression et la température du réservoir, avec un facteur de compressibilité Z calculé par la méthode de Hall et Yarborough. La simulation PVT de l\'huile utilise la corrélation de Standing. Ces approximations pédagogiques ne permettent pas de dimensionner un forage réel.',
+    'Initial pressure follows a gradient of 9.8 MPa/km. Temperature starts at 14 °C and follows the local gradient. Volumetrics use Bo = 1.2 for oil. For gas, Bg follows reservoir pressure and temperature, with a compressibility factor Z from the Hall and Yarborough method. The oil PVT simulation uses the Standing correlation. These teaching approximations cannot be used to design a real well.')},
   {tag:'jeu', term:TR('Maturation et indices sismiques','Maturity and seismic indicators'), def:TR(
     'Les seuils thermiques de 60 et 150 °C simplifient une histoire qui dépend aussi du temps et du type de matière organique. Une anomalie d’amplitude (DHI) peut avoir une origine lithologique. Elle ne prouve ni la présence ni le volume des hydrocarbures.',
     'The 60 and 150 °C thresholds simplify a history that also depends on time and organic matter type. An amplitude anomaly (DHI) may reflect lithology. It cannot prove the presence or volume of hydrocarbons.')},
