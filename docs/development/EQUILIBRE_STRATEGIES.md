@@ -36,3 +36,14 @@ Soixante mondes par mode, à terre, les mêmes pour tous les joueurs. Hasard du 
 `GEO_SIM_ROWS=1 GEO_SIM_RANDOM=1 node tools/tests/sim_equilibrage.js junior 60 t_hasard`
 
 Joueurs : `t_rien`, `t_hasard`, `t_gravi`, `t_sommet`, `t_3d`, `t_tout`, `t_omni`, et `base` pour le guide.
+
+## Réglage de la Découverte (V5.308)
+Un puits y coûte 2,5 fois plus cher. Budget, objectif et durée inchangés. Réglage choisi sur 60 mondes, puis contrôlé sur 180 mondes jamais utilisés pour le choisir :
+
+| Coût des puits | Guide | Au hasard | Mondes |
+|---|---|---|---|
+| ×1 (avant) | 97 % | 90 % | 60 |
+| ×2,5 (retenu) | 88 % | 52 % | 180 |
+| ×3 | 87 % | 35 % | 120 |
+
+Le guide figeait le temps quand l'action conseillée dépassait la trésorerie : les puits ne rapportaient plus rien et la partie restait coincée. Avec des puits plus chers, cela aurait bloqué une partie sur trois environ. Le temps s'écoule maintenant dans ce cas.
