@@ -5928,7 +5928,9 @@ let OFFSHORE_COST_MULT = 6, OFFSHORE_OPEX = 80000;
 let DRILL_COST_LEVEL = 1.4;
 // V5.98 : les prix des services suivent le brut avec un retard (moyenne mobile exponentielle sur SVC_LAG mois), comme le commentaire ci-dessus l'annoncait sans que le code le fasse.
 const SVC_LAG = 9;
-const drillCostFactor = () => DRILL_COST_LEVEL * clamp(Math.pow(((G.svcPrice ?? G.price) || 80)/80, 0.6), 0.7, 1.5);
+// V5.308 : en Découverte, un puits coûte 2,5 fois plus cher. Avant, forer au hasard gagnait 9 parties sur 10 : étudier ne servait à rien. Fixé au départ de chaque partie (G.wellCost) : les parties en cours gardent leurs prix.
+let SIMPLE_WELL_COST = 2.5;
+const drillCostFactor = () => DRILL_COST_LEVEL * (G.wellCost || 1) * clamp(Math.pow(((G.svcPrice ?? G.price) || 80)/80, 0.6), 0.7, 1.5);
 const siteCost = (b, cf) => (b && b.isOffshore ? OFFSHORE_COST_MULT : 1) * (cf ?? drillCostFactor());
 // À terre : ×1,2 depuis la V4.38 (environ 55 bbl/j médian au lieu de 46). Un puits conventionnel de bassin mature donne
 // plutôt de 30 à 150 bbl/j ; l'ancienne valeur était dans le bas de la fourchette.
@@ -13175,8 +13177,10 @@ function guideCoachApply(g){
   if(_coachEl){ _coachEl.classList.remove('coach-hl','gx-halo'); _coachEl = null; coachTagPlace(null); }
   const cap = document.getElementById('guideCoach'); if(!cap){ G.guideWaiting = false; return; }   // V5.242 : guide masqué = pas de légende, donc plus d'attente (le temps restait figé pour toujours)
   const endOn = document.getElementById('endScreen')?.style.display==='flex', info = (G.simple && !guideHidden && !endOn) ? guideCoachInfo(g) : null;
-  cap.textContent = info ? info.text : ''; G.guideWaiting = !!(info && info.el);
-  if(info && info.el){ info.el.classList.add('coach-hl','gx-halo'); _coachEl = info.el; coachTagPlace(info.el); const sig = info.text; if(sig!==_coachSig){ _coachSig = sig; try { info.el.scrollIntoView({block:'nearest', inline:'nearest', behavior:'smooth'}); } catch(e){} } }
+  // V5.308 : action conseillée trop chère : le temps doit s'écouler pour que les puits la financent. Le figer coinçait la partie.
+  const poor = G.simple && !guideHidden && !endOn && !!g?.act && !g.act.ok;
+  cap.textContent = poor ? (G.wells.length ? TR('Pas assez d\'argent pour l\'instant : le temps passe et vos puits rapportent chaque mois.','Not enough money for now: time goes by and your wells earn every month.') : TR('Pas assez d\'argent pour cette action.','Not enough money for this action.')) : info ? info.text : ''; G.guideWaiting = !poor && !!(info && info.el);
+  if(!poor && info && info.el){ info.el.classList.add('coach-hl','gx-halo'); _coachEl = info.el; coachTagPlace(info.el); const sig = info.text; if(sig!==_coachSig){ _coachSig = sig; try { info.el.scrollIntoView({block:'nearest', inline:'nearest', behavior:'smooth'}); } catch(e){} } }
 }
 function guideShowMe(){
   const g = guideCompute(), info = g ? guideCoachInfo(g) : null;
@@ -14973,7 +14977,7 @@ function applyPayload(payload, persist){
 function installPayload(payload,nextGame,nextBlocks,nextOptions){
   document.getElementById('menu').classList.add('hidden');
   document.getElementById('endScreen').style.display = 'none';
-  G.firstPickId = null; G.discOpen = null; Object.assign(G, nextGame);
+  G.firstPickId = null; G.discOpen = null; G.wellCost = 1; Object.assign(G, nextGame);
   G.roseV = nextGame.roseV;
   LABOPT = nextOptions;
   blocks = nextBlocks;
@@ -15057,6 +15061,7 @@ function _doStartGame(){
     resource:       RESOURCE_BASINS[menuConfig.basinType] || 'oil',
     financeMode:    menuConfig.financeMode,
     simple:         !!m.simple,
+    wellCost:       m.simple ? SIMPLE_WELL_COST : 1,
     advOn:          !m.simple && !!LABOPT.advfluids,
     infraOn:        !m.simple && !!LABOPT.advfluids,
     uncertaintyLevel: menuConfig.uncertainty,
